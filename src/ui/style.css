@@ -759,21 +759,6 @@ img {
   border: 1px solid #ffffff50;
   letter-spacing: 0.01em;
 }
-.atlas .map:after {
-  content: "";
-  pointer-events: none;
-  position: absolute;
-  inset: 0;
-  background-image:
-    radial-gradient(circle, #fff9 1px, transparent 2px),
-    radial-gradient(circle, #ffffff85 1.5px, transparent 2.5px);
-  background-position:
-    13px 12px,
-    27px 39px;
-  background-size:
-    83px 103px,
-    147px 173px;
-}
 .atlas .stack {
   z-index: 4;
 }
@@ -782,4 +767,171 @@ img {
   padding: 0;
   font-size: 10px;
   white-space: normal;
+}
+.atlas {
+  background: #6faec1;
+  border: 4px solid #fffaf1;
+  box-shadow:
+    0 0 0 1px #d5dcd5,
+    0 12px 34px #3b767627;
+}
+.atlas .map .map-count {
+  color: #326653;
+  background: linear-gradient(#fffef6, #fff0d3);
+  border: 3px solid #fff;
+  box-shadow:
+    0 0 0 3px #36755d,
+    0 6px 14px #553b2836;
+}
+.atlas .map-count:before {
+  background: #c43143;
+  border-bottom: 5px solid #fff9ed;
+  top: -13px;
+  left: 2px;
+  width: 32px;
+}
+.atlas .map-count:after {
+  top: -19px;
+  left: 12px;
+}
+.atlas .map-profile span {
+  background: #b52f43;
+}
+.atlas .maplibregl-ctrl-group {
+  background: #fffaf0;
+}
+.atlas .maplibregl-ctrl-group button:hover {
+  background: #e4f1e5;
+}
+.atlas .maplibregl-ctrl-attrib {
+  background: #fffaf0d9;
+}
+.garland {
+  position: absolute;
+  z-index: 3;
+  inset: 0 0 auto;
+  height: 49px;
+  pointer-events: none;
+  background: url("/festoon.svg") center top repeat-x;
+  background-size: 280px 49px;
+  filter: drop-shadow(0 2px 3px #62433633);
+}
+.my-globe,
+.my-host {
+  pointer-events: none !important;
+}
+.my-globe {
+  width: 64px;
+  height: 80px;
+  background: url(/my-globe.svg) center bottom/56px auto no-repeat;
+  filter: drop-shadow(0 3px 3px #47212638);
+  z-index: 3;
+}
+.my-globe span {
+  display: block;
+  color: #fff7de;
+  background: #125545;
+  border: 1px solid #ffeeaf;
+  font: bold 11px/19px sans-serif;
+  text-align: center;
+  border-radius: 15px;
+}
+.map-choices {
+  position: absolute;
+  bottom: 32px;
+  left: 12px;
+  z-index: 3;
+  display: flex;
+  border-radius: 24px;
+  padding: 3px;
+  background: #fffcf1;
+  box-shadow: 0 3px 12px #29425238;
+}
+.map-choices button {
+  font-size: 12px;
+  padding: 7px 11px;
+  color: #266456;
+  border-radius: 20px;
+}
+.map-choices button:first-child {
+  color: white;
+  background: #a72a3d;
+}
+.map-choices button:first-child:before {
+  content: "";
+  width: 20px;
+  height: 22px;
+  background: url(/my-globe.svg) center/contain no-repeat;
+}
+.location-note {
+  position: absolute;
+  top: 48px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 3;
+  border-radius: 16px;
+  background: #fffaf0f5;
+  color: #783742;
+  padding: 7px 10px;
+  text-align: center;
+  font-weight: bold;
+  font-size: 12px;
+  width: max-content;
+  max-width: 88%;
+}
+.far-view .my-globe {
+  background-size: 32px auto;
+  background-position: center top;
+  height: 69px;
+}
+.far-view .my-globe span {
+  display: none;
+}
+.far-view .my-host .my-globe {
+  height: 80px;
+}
+.snowfall {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+.snowfall i {
+  position: absolute;
+  opacity: var(--opacity);
+  color: #e9bf85;
+  font: 15px/1 sans-serif;
+}
+.snowfall i:empty {
+  width: var(--radius);
+  height: var(--radius);
+  background: white;
+  border-radius: 50%;
+  box-shadow: 0 0 3px #fffa;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .snowfall i {
+    top: -20px !important;
+    animation-name: fall-softly;
+    animation-iteration-count: infinite;
+    animation-timing-function: linear;
+  }
+}
+@keyframes fall-softly {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  33% {
+    transform: translate3d(var(--sway), calc(var(--fall) * 0.33), 0);
+  }
+  72% {
+    transform: translate3d(
+      calc(var(--sway) * -0.5),
+      calc(var(--fall) * 0.72),
+      0
+    );
+  }
+  100% {
+    transform: translate3d(var(--sway), var(--fall), 0);
+  }
 }

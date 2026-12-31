@@ -1,3 +1,6 @@
+import Snowfall from "./Snowfall";
+import { locate } from "./locate";
+import { decorate } from "./storybook.mjs";
 import SnowPhoto from "./Photo";
 import { groups } from "./groups.mjs";
 import React, { useEffect, useRef, useState } from "react";
@@ -25,10 +28,14 @@ export default function SnowMap({
   open,
   area = "",
 }) {
-  const reload = useRef();
+  const reload = useRef(),
+    controls = useRef(),
+    query = useRef(area);
+  const [notice, say] = useState(open ? "내 위치를 찾는 중…" : "");
   useEffect(() => {
+    query.current = area;
     reload.current?.();
-  }, [version]);
+  }, [version, area]);
   const ref = useRef(),
     active = useRef(),
     current = useRef();
@@ -74,11 +81,46 @@ export default function SnowMap({
     const { pos, pick, open } = current.current,
       container = ref.current;
     const center = pos || [36.35, 127.8];
+    let version = 0,
+      last;
+    function attach(focus, overview) {
+      const globe = document.createElement("div");
+      globe.className = "my-globe";
+      globe.setAttribute("aria-label", "내 위치");
+      globe.innerHTML = "<span>내 위치</span>";
+      async function here() {
+        const id = ++version;
+        say("내 위치를 찾는 중…");
+        try {
+          const xy = await locate();
+          if (dead || id !== version) return;
+          last = xy;
+          focus(xy, globe);
+          say("");
+        } catch {
+          if (!dead && id === version)
+            say("위치 권한을 허용하고 ‘내 위치’를 눌러 주세요.");
+        }
+      }
+      controls.current = {
+        here,
+        all: () => {
+          version++;
+          say("");
+          overview();
+        },
+      };
+      if (last) focus(last, globe);
+      else
+        queueMicrotask(() => {
+          if (!dead) here();
+        });
+    }
     async function load(bounds, show) {
       const n = ++serial;
       try {
         const r = await fetch(
-          "/api/posts?" + new URLSearchParams({ bounds, area }),
+          "/api/posts?" + new URLSearchParams({ bounds, area: query.current }),
         );
         if (!r.ok) throw Error();
         const rows = await r.json();
@@ -124,6 +166,34 @@ export default function SnowMap({
         );
       if (pos) active.current(pos);
       if (open) {
+        m.on("zoom", () =>
+          container.classList.toggle("far-view", m.getZoom() < 12),
+        );
+        let mine;
+        attach(
+          (xy, globe) => {
+            mine?.remove();
+            mine = L.marker(xy, {
+              interactive: false,
+              keyboard: false,
+              icon: L.divIcon({
+                className: "my-host",
+                html: globe,
+                iconSize: [64, 80],
+                iconAnchor: [32, 80],
+              }),
+            }).addTo(m);
+            m.setView(xy, 16);
+          },
+          () =>
+            m.fitBounds(
+              [
+                [33.15, 125.8],
+                [38.55, 129.85],
+              ],
+              { paddingTopLeft: [30, 60], paddingBottomRight: [30, 105] },
+            ),
+        );
         const update = () => {
           const b = m.getBounds();
           load(
@@ -185,17 +255,18 @@ export default function SnowMap({
         leaflet();
         return;
       }
-      if (!pos)
+      const overview = () =>
         m.fitBounds(
           [
             [125.8, 33.15],
             [129.85, 38.55],
           ],
           {
-            padding: { top: 68, bottom: 48, left: 30, right: 30 },
+            padding: { top: 62, bottom: open ? 105 : 48, left: 30, right: 30 },
             duration: 0,
           },
         );
+      if (!pos) overview();
       m.addControl(
         new NavigationControl({ showCompass: false }),
         "bottom-right",
@@ -203,6 +274,11 @@ export default function SnowMap({
       let pin,
         marks = [],
         failed = false;
+      m.once("load", () =>
+        decorate(m, () => dead || failed).catch(() =>
+          warn("겨울 장식을 불러오지 못했어요."),
+        ),
+      );
       function fallback() {
         if (dead || failed) return;
         failed = true;
@@ -237,6 +313,15 @@ export default function SnowMap({
       if (pick)
         m.on("click", ({ lngLat: v }) => current.current.pick([v.lat, v.lng]));
       if (open) {
+        let mine;
+        m.on("zoom", () =>
+          container.classList.toggle("far-view", m.getZoom() < 11),
+        );
+        attach(([lat, lng], globe) => {
+          if (!mine) mine = new Marker({ element: globe, anchor: "bottom" });
+          mine.setLngLat([lng, lat]).addTo(m);
+          m.jumpTo({ center: [lng, lat], zoom: 15 });
+        }, overview);
         const update = () => {
           const b = m.getBounds();
           load(
@@ -266,13 +351,14 @@ export default function SnowMap({
     }
     atlas();
     return () => {
+      controls.current = null;
       reload.current = null;
       dead = true;
       cleanup?.();
       active.current = null;
       container?.replaceChildren();
     };
-  }, [area]);
+  }, []);
   const [lat, lng] = pos || [];
   useEffect(() => {
     active.current?.(lat ? [lat, lng] : null);
@@ -280,7 +366,37 @@ export default function SnowMap({
   return (
     <div className="mapbox atlas">
       <div ref={ref} className="map" />
-      {open && <div className="snow-key">❄ &nbsp; 눈사람을 찾아보세요</div>}
+      <Snowfall />
+      {open && (
+        <>
+          <div aria-hidden="true" className="garland" />
+          <div className="map-choices">
+            <button
+              type="button"
+              onClick={() => {
+                setStack([]);
+                controls.current?.here();
+              }}
+            >
+              내 위치
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setStack([]);
+                controls.current?.all();
+              }}
+            >
+              전국 보기
+            </button>
+          </div>
+          {notice && (
+            <div role="status" className="location-note">
+              {notice}
+            </div>
+          )}
+        </>
+      )}
       {stack.length > 0 && (
         <div className="stack">
           <button onClick={() => setStack([])}>닫기 ×</button>

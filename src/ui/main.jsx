@@ -1,4 +1,5 @@
-import { FeedLocation, locate } from "./Location";
+import { FeedLocation } from "./Location";
+import { locate } from "./locate";
 import SnowPhoto from "./Photo";
 import React, { useEffect, useState, useRef } from "react";
 
@@ -212,7 +213,7 @@ export default function App() {
             {
               [
                 "눈사람 피드",
-                "전국 눈사람 지도",
+                "눈사람 마을",
                 "전국 인기 눈사람",
                 me.name + "님의 기록",
               ][page]
