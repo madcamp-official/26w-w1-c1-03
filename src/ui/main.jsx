@@ -52,8 +52,13 @@ function Picture({ p, detail = false }) {
   if (p.image)
     return (
       <SnowPhoto
-        src={"/api/photo/posts/" + p.id + "?v=" + p.observed}
-        alt={p.name}
+        src={
+          (detail ? "/api/photo/posts/" : "/api/photo/art/") +
+          p.id +
+          "?v=" +
+          p.observed
+        }
+        alt={detail ? p.name : p.name + " 일러스트"}
       />
     );
   if (p.instagram)
@@ -255,7 +260,7 @@ export default function App() {
           </div>
         )}
         {page === 1 ? (
-          <SnowMap key={rev} apiKey={me.map} open={open} area={area} />
+          <SnowMap version={rev} apiKey={me.map} open={open} area={area} />
         ) : (
           <>
             <div className="grid">
@@ -459,9 +464,15 @@ function Editor({ me, p, open }) {
         ))}
       </div>
       {b.photo ? (
-        <SnowPhoto alt="등록 미리보기" src={b.photo} />
+        <>
+          <SnowPhoto alt="등록 미리보기" src={b.photo} />
+          <small>
+            직접 찍었거나 공유·변형할 권한이 있는 사진만 올려주세요. 피드와
+            지도에는 캐릭터가, 상세 화면에는 실제 사진이 공개돼요.
+          </small>
+        </>
       ) : p.image ? (
-        <Picture p={p} />
+        <Picture p={p} detail />
       ) : (
         <input
           placeholder="또는 공개 Instagram 게시물 URL"

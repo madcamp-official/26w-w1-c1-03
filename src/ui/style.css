@@ -533,3 +533,61 @@ img {
   height: auto !important;
   aspect-ratio: 3/2 !important;
 }
+.art-pin {
+  filter: drop-shadow(0 2px 4px #14366750);
+}
+.mapbox {
+  position: relative;
+}
+.map .map-count,
+.map .map-profile {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border-radius: 50%;
+  position: relative;
+  filter: drop-shadow(0 2px 4px #14366755);
+}
+.map .map-count {
+  width: 42px;
+  height: 42px;
+  background: #2476ed;
+  color: white;
+  border: 3px solid white;
+  font: bold 16px sans-serif;
+}
+.map .map-profile,
+.map .map-profile img {
+  width: 54px !important;
+  height: 54px !important;
+  background: none;
+  max-width: none !important;
+  aspect-ratio: 1;
+  object-fit: contain;
+}
+.map-profile span {
+  position: absolute;
+  right: -4px;
+  top: -4px;
+  border-radius: 20px;
+  background: #2476ed;
+  color: white;
+  font: bold 13px/22px sans-serif;
+  min-width: 22px;
+}
+.stack {
+  position: absolute;
+  bottom: 18px;
+  left: 5%;
+  width: 90%;
+  background: white;
+  box-shadow: 0 4px 20px #13275044;
+  border-radius: 18px;
+  padding: 10px;
+  max-height: 230px;
+  overflow: auto;
+}
+.stack img {
+  width: 46px;
+  height: 46px;
+}

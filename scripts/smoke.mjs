@@ -54,6 +54,18 @@ await call("", "", draft, "POST", 401);
 const { id } = await call(a, "", draft);
 const path = "/" + id;
 try {
+  const images = await Promise.all(
+    ["posts", "art", "pin"].map(async (variant) => {
+      const res = await fetch(base + "/api/photo/" + variant + path);
+      assert.equal(res.status, 200);
+      return sharp(Buffer.from(await res.arrayBuffer())).metadata();
+    }),
+  );
+  assert.deepEqual(
+    images.map((p) => p.width),
+    [32, 960, 128],
+  );
+  assert.equal(images[2].hasAlpha, true);
   const post = await call(b, path);
   assert.equal(post.lat, 36.37);
   assert.equal(post.lng, 127.36);

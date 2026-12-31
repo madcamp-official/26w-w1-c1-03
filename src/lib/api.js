@@ -3,7 +3,8 @@ import { predict, weather } from "./melt.mjs";
 import { NextResponse } from "next/server";
 import sharp from "sharp";
 import { randomUUID } from "node:crypto";
-import { mkdir, writeFile, readFile, unlink } from "node:fs/promises";
+import { mkdir, writeFile, readFile } from "node:fs/promises";
+import { thumbnail, clearFiles } from "./illustrate.mjs";
 const env = process.env,
   prod = env.NODE_ENV === "production",
   base = env.BASE_URL || "http://localhost:3000";
@@ -265,7 +266,7 @@ async function mutate(id, uid, b, action) {
     await c.query("COMMIT");
   } catch (e) {
     await c.query("ROLLBACK");
-    if (fresh) await unlink(filename(fresh)).catch(() => {});
+    if (fresh) await clearFiles(filename(fresh)).catch(() => {});
     throw e;
   } finally {
     c.release();
@@ -273,7 +274,7 @@ async function mutate(id, uid, b, action) {
   await Promise.allSettled(
     removed
       .filter((x) => x.image_url.startsWith("/api/photo/"))
-      .map(async (x) => unlink(filename(x.image_url))),
+      .map(async (x) => clearFiles(filename(x.image_url))),
   );
   return json({ id });
 }
@@ -368,6 +369,14 @@ export async function handle(req) {
           action,
         );
         check(p, "사진 없음", 404);
+        if (id === "art" || id === "pin") {
+          return new Response(await thumbnail(filename(p.image_url), id), {
+            headers: {
+              "Content-Type": id === "art" ? "image/jpeg" : "image/png",
+              "Cache-Control": "no-store",
+            },
+          });
+        }
         return new Response(await readFile(filename(p.image_url)), {
           headers: {
             "Content-Type": "image/jpeg",
