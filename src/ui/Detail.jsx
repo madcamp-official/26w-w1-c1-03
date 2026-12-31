@@ -145,7 +145,7 @@ export default function Detail({ id, me, close, login, edit }) {
           </>
         )}
       </div>
-      <SnowMap apiKey={me.map} pos={[p.lat, p.lng]} />
+      <SnowMap pos={[p.lat, p.lng]} />
       <h3>변화 기록</h3>
       <p>
         {date(p.taken)} · {p.size}cm · {p.shape}
