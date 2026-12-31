@@ -189,33 +189,142 @@
 
 <!-- ERD 이미지 또는 테이블 정의 -->
 
-### 저장할 데이터
+### ERD
 
-테이블 설계 전 단계로, 다음 정보를 저장할 예정입니다.
+```mermaid
+erDiagram
+    users ||--o{ snowmen : "등록한다"
+    users ||--o{ comments : "작성한다"
+    users ||--o{ likes : "누른다"
+    users |o--o{ status_logs : "남긴다"
+    snowmen ||--o{ photos : "가진다"
+    snowmen ||--o{ comments : "받는다"
+    snowmen ||--o{ likes : "받는다"
+    snowmen ||--o{ status_logs : "변화한다"
+    snowmen ||--o{ ai_analyses : "분석된다"
+    snowmen ||--o{ survival_predictions : "예측된다"
+    status_logs |o--o{ photos : "첨부한다"
+    photos |o--o{ ai_analyses : "사용된다"
 
-- 사용자 정보
-- 눈사람 게시물 정보
-- 사진 및 인스타그램 게시물 정보
-- 위치 좌표 및 지역 정보
-- 댓글 및 좋아요
-- 기상 데이터
-- AI 이미지 분석 결과
-- 예상 생존 시간 및 실제 생존 이력
+    users {
+        bigint id PK
+        text kakao_id UK
+        text nickname
+    }
+    snowmen {
+        bigint id PK
+        bigint user_id FK
+        text name
+        text source "camera, upload, instagram"
+        float latitude
+        float longitude
+        text location_source "gps, manual"
+        text status "alive, melting, gone"
+        timestamptz made_at
+        timestamptz gone_at
+    }
+    photos {
+        bigint id PK
+        bigint snowman_id FK
+        bigint status_log_id FK
+        text image_url
+    }
+    comments {
+        bigint id PK
+        bigint snowman_id FK
+        bigint user_id FK
+        text content
+    }
+    likes {
+        bigint snowman_id PK, FK
+        bigint user_id PK, FK
+    }
+    status_logs {
+        bigint id PK
+        bigint snowman_id FK
+        bigint user_id FK
+        text status
+        timestamptz observed_at
+    }
+    ai_analyses {
+        bigint id PK
+        bigint snowman_id FK
+        bigint photo_id FK
+        int height_cm
+        text sun_exposure
+    }
+    survival_predictions {
+        bigint id PK
+        bigint snowman_id FK
+        timestamptz predicted_gone_at
+        text model_version
+    }
+    weather_cache {
+        numeric grid_lat PK
+        numeric grid_lng PK
+        timestamptz forecast_at PK
+        real temperature_c
+    }
+```
+
+주요 컬럼만 표시했습니다. 전체 컬럼은 [`db/migrations/001_init.sql`](db/migrations/001_init.sql)에 있습니다. `weather_cache`는 눈사람 하나에 속하지 않고, 눈사람의 좌표를 0.01도(약 1km) 단위로 반올림해 찾습니다.
 
 ### 테이블 목록
 
 | 테이블명 | 설명 |
 |---|---|
-|  |  |
-|  |  |
+| `users` | 카카오 로그인으로 가입한 사용자 |
+| `snowmen` | 눈사람 게시물. 이름, 소개, 등록 방식, 인스타그램 URL, 위치와 지역, 현재 상태 |
+| `photos` | 눈사람 사진의 주소. 처음 등록한 사진과 상태 업데이트 사진 |
+| `comments` | 댓글 |
+| `likes` | 좋아요. 한 사람이 한 눈사람에 한 번만 가능 |
+| `status_logs` | 생존 중, 녹는 중, 사라짐으로 이어지는 상태 변화 기록 |
+| `ai_analyses` | AI가 사진에서 추정한 크기, 형태, 주변 환경, 햇빛 노출 |
+| `survival_predictions` | 융해 모델이 계산한 예상 생존 시간 기록 |
+| `weather_cache` | 가까운 눈사람끼리 함께 쓰는 시간별 기상 데이터 |
 
 ### 주요 테이블 스키마
 
 ```sql
--- 예시
 CREATE TABLE users (
-  id INT PRIMARY KEY AUTO_INCREMENT,
-  ...
+  id                BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  kakao_id          TEXT NOT NULL UNIQUE,
+  nickname          TEXT NOT NULL,
+  profile_image_url TEXT,
+  created_at        TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE snowmen (
+  id                  BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  user_id             BIGINT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  name                TEXT NOT NULL,
+  description         TEXT NOT NULL DEFAULT '',
+  is_maker            BOOLEAN NOT NULL DEFAULT true,      -- true: 직접 만듦, false: 길에서 발견함
+  source              TEXT NOT NULL CHECK (source IN ('camera', 'upload', 'instagram')),
+  instagram_url       TEXT,
+  latitude            DOUBLE PRECISION NOT NULL CHECK (latitude BETWEEN -90 AND 90),
+  longitude           DOUBLE PRECISION NOT NULL CHECK (longitude BETWEEN -180 AND 180),
+  location_source     TEXT NOT NULL CHECK (location_source IN ('gps', 'manual')),
+  location_visibility TEXT NOT NULL DEFAULT 'exact' CHECK (location_visibility IN ('exact', 'approximate')),
+  address             TEXT,
+  sido                TEXT,                               -- 시/도 (예: 대전광역시)
+  sigungu             TEXT,                               -- 시/군/구 (예: 유성구)
+  height_cm           INTEGER CHECK (height_cm > 0),      -- 사용자가 입력하거나 고친 키
+  snow_hardness       TEXT CHECK (snow_hardness IN ('soft', 'normal', 'hard')),
+  status              TEXT NOT NULL DEFAULT 'alive' CHECK (status IN ('alive', 'melting', 'gone')),
+  made_at             TIMESTAMPTZ NOT NULL,               -- 만들었거나 촬영한 시각
+  gone_at             TIMESTAMPTZ,                        -- 실제로 사라진 것을 확인한 시각
+  created_at          TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at          TIMESTAMPTZ NOT NULL DEFAULT now(),
+  -- 인스타그램 게시물이면 URL이 꼭 있고, 아니면 URL이 없어야 함
+  CHECK ((source = 'instagram') = (instagram_url IS NOT NULL))
+);
+
+CREATE TABLE likes (
+  snowman_id BIGINT NOT NULL REFERENCES snowmen (id) ON DELETE CASCADE,
+  user_id    BIGINT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (snowman_id, user_id)
 );
 ```
 
@@ -255,26 +364,48 @@ CREATE TABLE users (
 
 ### 실행 방법
 
+[Node.js](https://nodejs.org/) LTS 버전이 필요합니다. 개발용 DB는 `npm install`로 함께 설치되므로 PostgreSQL이나 Docker를 따로 설치하지 않아도 됩니다.
+
 ```bash
-# 환경 설정
+# 환경 설정 (API 키는 비워 두어도 첫 화면은 실행됩니다)
 cp .env.example .env
 
 # 의존성 설치
-npm install   # 또는 pip install -r requirements.txt 등
+npm install
+
+# 개발용 DB 실행 (이 터미널은 닫지 않습니다)
+npm run db:start
+```
+
+새 터미널을 열어 이어서 실행합니다.
+
+```bash
+# 테이블 만들기
+npm run db:migrate
+
+# 예시 데이터 넣기 (선택)
+npm run db:seed
 
 # 실행
 npm run dev
 ```
 
+<http://localhost:3000>을 열어 "DB 연결됨"이 보이면 준비가 끝난 것입니다. 다음부터는 `npm run db:start`와 `npm run dev`만 실행하면 됩니다.
+
+- Windows PowerShell에서 `npm` 실행이 막히면 `npm.cmd`로 바꿔 입력하거나 명령 프롬프트(cmd)를 사용합니다. cmd에서는 `cp` 대신 `copy`를 씁니다.
+- 테이블을 바꿀 때는 `db/migrations`에 `002_설명.sql`처럼 새 파일을 추가하고 `npm run db:migrate`를 다시 실행합니다.
+- 개발용 DB를 처음부터 다시 만들려면 DB를 끄고 `.pgdata` 폴더를 지웁니다.
+- 실제 키가 든 `.env`는 GitHub에 올리지 않습니다.
+
 ### 기술 스택
 
-현재 검토 중인 기술이며, 세부 프레임워크와 배포 방식은 팀원의 개발 경험과 프로젝트 환경을 고려하여 결정할 예정입니다.
+프론트엔드와 백엔드는 Next.js 하나로 만들고, DB는 PostgreSQL을 사용합니다. 이미지 저장소와 배포 방식은 검토 중입니다.
 
 | 분류 | 사용 기술 |
 |---|---|
-| Frontend | React, Vite 또는 Next.js / Tailwind CSS |
-| Backend | Node.js 또는 Python 기반 웹 프레임워크 |
-| Database | PostgreSQL 또는 MySQL |
+| Frontend | Next.js (React, TypeScript) / Tailwind CSS |
+| Backend | Next.js Route Handlers (Node.js) |
+| Database | PostgreSQL (개발용: PGlite) |
 | Deployment | Docker 및 제공되는 클라우드 서버 |
 | 기타 | 이미지 저장: 무료 이용 범위가 제공되는 Object Storage<br>지도: Kakao Maps<br>AI: Gemini API 등 무료 이미지 분석 API<br>이미지 생성: HTML Canvas |
 

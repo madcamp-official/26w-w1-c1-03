@@ -54,3 +54,8 @@ DerivedDataCache/
 
 # Godot
 .godot/
+
+# 개발용 DB 데이터 / 자동 생성 파일
+.pgdata/
+next-env.d.ts
+*.tsbuildinfo
