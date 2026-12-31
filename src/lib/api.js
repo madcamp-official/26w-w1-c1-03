@@ -1,4 +1,5 @@
 import { db } from "./db";
+import { mix } from "./mix.mjs";
 import { predict, weather } from "./melt.mjs";
 import { NextResponse } from "next/server";
 import sharp from "sharp";
@@ -282,7 +283,7 @@ let day,
   count = 0;
 async function list(params, uid) {
   const { bounds, sort, area = "", offset = 0, filter } = params;
-  const args = [uid, "%" + area.slice(0, 50) + "%"];
+  const args = [uid, sort === "popular" ? "%" : "%" + area.slice(0, 50) + "%"];
   let sql = select + " where area ilike $2";
   if (bounds) {
     const box = bounds.split(",").map(Number);
@@ -296,6 +297,36 @@ async function list(params, uid) {
       " and exists(select from likes where snowman_id=f.id and user_id=$1)";
   if (filter === "archive") sql += " and status='사라짐'";
   check(Number.isSafeInteger(+offset) && +offset >= 0);
+  if (sort === "mix" && !bounds) {
+    const located = params.lat != null && params.lng != null;
+    const lat = Number(params.lat),
+      lng = Number(params.lng);
+    check(!located || (Math.abs(lat) <= 90 && Math.abs(lng) <= 180));
+    const km = located
+      ? `12742*asin(sqrt(least(1,
+      power(sin(radians(lat-$3::float8)/2),2)+
+      cos(radians(lat))*cos(radians($3::float8))*power(sin(radians(lng-$4::float8)/2),2)
+    )))`
+      : "null::float8";
+    if (located) args.push(lat, lng);
+    const ranked = await q(
+      `with distances as (
+      select candidates.*,area ilike $2 as eligible, ${km} km from (${select} where status<>'사라짐') candidates
+    ), ranked as (
+      select distances.*,row_number() over(order by eligible desc,km,id desc) local_rank,
+      row_number() over(order by hearts desc,id desc) pop_rank from distances
+    ) select * from ranked where local_rank<=${Number(offset) + 24} or pop_rank<=${Number(offset) + 24}`,
+      ...args,
+    );
+    return json(
+      mix(ranked, located, +offset).map((row) => {
+        delete row.eligible;
+        delete row.local_rank;
+        delete row.pop_rank;
+        return publicRow(row);
+      }),
+    );
+  }
   const rows = await q(
     sql +
       " order by " +

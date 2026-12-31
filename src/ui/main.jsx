@@ -1,3 +1,4 @@
+import { FeedLocation, locate } from "./Location";
 import SnowPhoto from "./Photo";
 import React, { useEffect, useState, useRef } from "react";
 
@@ -85,7 +86,8 @@ function Badge({ p }) {
 export default function App() {
   const [me, user] = useState({}),
     [page, go] = useState(0),
-    [sort, order] = useState("recent"),
+    [sort, order] = useState("mix"),
+    [center, near] = useState(null),
     [filter, choose] = useState("mine"),
     [area, search] = useState(""),
     [rows, set] = useState([]),
@@ -106,6 +108,9 @@ export default function App() {
     new URLSearchParams({
       area,
       sort: page === 2 ? "popular" : sort,
+      ...(page === 0 && sort === "mix" && center
+        ? { lat: center.point[0].toFixed(3), lng: center.point[1].toFixed(3) }
+        : {}),
       filter:
         page === 3 ? filter : page === 0 && filter === "archive" ? filter : "",
     });
@@ -147,7 +152,7 @@ export default function App() {
     if (i === 3 && !me.name) return login();
     go(i);
     choose("mine");
-    order("recent");
+    order(i === 0 ? "mix" : "recent");
     search("");
     window.scrollTo(0, 0);
   }
@@ -208,7 +213,7 @@ export default function App() {
               [
                 "눈사람 피드",
                 "전국 눈사람 지도",
-                "인기 눈사람",
+                "전국 인기 눈사람",
                 me.name + "님의 기록",
               ][page]
             }
@@ -220,14 +225,16 @@ export default function App() {
               로그아웃
             </button>
           )}
-          <label className="search">
-            <Search />
-            <input
-              placeholder="지역 검색"
-              value={area}
-              onChange={(e) => search(e.target.value)}
-            />
-          </label>
+          {page !== 2 && sort !== "popular" && (
+            <label className="search">
+              <Search />
+              <input
+                placeholder={sort === "mix" ? "지역 검색" : "지역 검색"}
+                value={area}
+                onChange={(e) => search(e.target.value)}
+              />
+            </label>
+          )}
         </div>
         {(page === 0 || page === 3) && (
           <div className="filters">
@@ -237,8 +244,9 @@ export default function App() {
                   ["liked", "좋아요"],
                 ]
               : [
+                  ["mix", "추천"],
                   ["recent", "최신순"],
-                  ["popular", "인기순"],
+                  ["popular", "전국 인기순"],
                   ["archive", "아카이브"],
                 ]
             ).map(([k, t]) => (
@@ -250,8 +258,9 @@ export default function App() {
                     : ""
                 }
                 onClick={() => {
+                  if (k === "popular") search("");
                   choose(k);
-                  order(k === "popular" ? k : "recent");
+                  order(k === "mix" || k === "popular" ? k : "recent");
                 }}
               >
                 {t}
@@ -259,8 +268,25 @@ export default function App() {
             ))}
           </div>
         )}
+        {page === 0 && sort === "mix" && (
+          <section className="nearby">
+            <button onClick={() => show({ location: true })}>
+              <LocateFixed />
+              {center
+                ? (center.gps ? "현재 위치" : "선택 위치") + " · 변경"
+                : "주변 위치 설정"}
+            </button>
+            <small>
+              {!center
+                ? "위치를 정하면 주변 글과 전국 인기 글이 번갈아 나와요."
+                : rows.some((p) => p.reason === "주변")
+                  ? "10km 내 가까운 순과 전국 인기순을 번갈아 보여드려요."
+                  : "10km 내 게시물이 없어 전국 인기순으로 보여드려요."}
+            </small>
+          </section>
+        )}
         {page === 1 ? (
-          <SnowMap version={rev} apiKey={me.map} open={open} area={area} />
+          <SnowMap version={rev} open={open} area={area} />
         ) : (
           <>
             <div className="grid">
@@ -269,6 +295,16 @@ export default function App() {
                   <div className="cover">
                     <Picture p={p} />
                     <Badge p={p} />
+                    {page === 0 && sort === "mix" && p.reason && (
+                      <strong>
+                        {p.reason === "주변"
+                          ? "주변 " +
+                            (p.km < 0.1 ? "100m 이내" : p.km.toFixed(1) + "km")
+                          : p.reason === "인기"
+                            ? "전국 인기"
+                            : p.reason}
+                      </strong>
+                    )}
                     {page === 2 && <strong>#{i + 1}</strong>}
                   </div>
                   <div className="caption">
@@ -305,7 +341,16 @@ export default function App() {
       </main>
       {modal && (
         <Dialog close={close}>
-          {modal.login ? (
+          {modal.location ? (
+            <FeedLocation
+              center={center}
+              apply={(c) => {
+                near(c);
+                search("");
+                close();
+              }}
+            />
+          ) : modal.login ? (
             <>
               <h2>눈사람 지도 로그인</h2>
               {me.kakao && (
@@ -393,24 +438,39 @@ function Editor({ me, p, open }) {
     value: b[k],
     onChange: (e) => patch({ [k]: e.target.value }),
   });
-  async function position([lat, lng], gps = false) {
-    patch({ lat, lng, gps });
-    if (me.kakao) {
-      const area = await api("/area?lat=" + lat + "&lng=" + lng).catch(
-        () => "",
-      );
-      if (area)
-        set((v) => (v.lat === lat && v.lng === lng ? { ...v, area } : v));
-    }
+  const request = useRef(0);
+  const [mode, change] = useState(p.gps ? "gps" : "map"),
+    [lookup, info] = useState("");
+  function manual() {
+    request.current++;
+    change("map");
+    info("");
+    patch({ lat: null, lng: null, area: "", gps: false });
   }
-  function gps() {
-    if (navigator.geolocation)
-      navigator.geolocation.getCurrentPosition(
-        (x) => position([x.coords.latitude, x.coords.longitude], true),
-        () => alert("지도에서 직접 선택하세요."),
-        { timeout: 10000 },
-      );
-    else alert("지도에서 직접 선택하세요.");
+  async function position([lat, lng], gps = false) {
+    const n = ++request.current;
+    change(gps ? "gps" : "map");
+    patch({ lat, lng, gps, area: "" });
+    info("지역 확인 중…");
+    const area = me.kakao
+      ? await api("/area?lat=" + lat + "&lng=" + lng).catch(() => "")
+      : "";
+    if (n !== request.current) return;
+    patch({ area });
+    info(area ? "" : "지역을 직접 입력해 주세요.");
+  }
+  async function gps() {
+    const n = ++request.current;
+    info("현재 위치 확인 중…");
+    try {
+      const xy = await locate();
+      if (n === request.current) await position(xy, true);
+    } catch (e) {
+      if (n === request.current) {
+        manual();
+        info(e.message);
+      }
+    }
   }
   async function upload(e, camera) {
     const file = e.target.files[0];
@@ -540,25 +600,38 @@ function Editor({ me, p, open }) {
           }
         />
       </label>
-      <button type="button" onClick={gps}>
-        <LocateFixed />
-        현재 위치 사용
-      </button>
-      <SnowMap
-        apiKey={me.map}
-        pick={(x) => position(x)}
-        pos={b.lat ? [b.lat, b.lng] : null}
-      />
+      <div className="position-mode">
+        <button
+          type="button"
+          className={mode === "gps" ? "selected" : ""}
+          onClick={gps}
+        >
+          <LocateFixed />
+          현재 위치 사용
+        </button>
+        <button
+          type="button"
+          className={mode === "map" ? "selected" : ""}
+          onClick={manual}
+        >
+          <MapPin />
+          지도에서 선택
+        </button>
+      </div>
+      <SnowMap pick={(x) => position(x)} pos={b.lat ? [b.lat, b.lng] : null} />
+      <div className="place" role="status">
+        <MapPin />
+        {lookup || b.area || "지도에서 등록할 위치를 눌러 주세요."}
+      </div>
+      {b.lat && lookup === "지역을 직접 입력해 주세요." && (
+        <label>
+          지역
+          <input required placeholder="예: 대전 유성구" {...field("area")} />
+        </label>
+      )}
       <small>
-        {b.lat
-          ? b.lat.toFixed(5) + ", " + b.lng.toFixed(5)
-          : "지도에서 눌러 선택하세요"}{" "}
-        · 대략적 위치는 약 1km 격자로 저장합니다. 민감한 장소는 피하세요.
+        대략적 위치는 약 1km 격자로 저장합니다. 민감한 장소는 피하세요.
       </small>
-      <label>
-        지역
-        <input required placeholder="예: 대전 유성구" {...field("area")} />
-      </label>
       <div className="pair">
         <label>
           높이 (cm)
@@ -599,7 +672,7 @@ function Editor({ me, p, open }) {
           </label>
         ))}
       </div>
-      <button disabled={busy} className="primary">
+      <button disabled={busy || lookup.endsWith("…")} className="primary">
         저장하기
       </button>
     </form>

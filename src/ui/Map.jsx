@@ -9,22 +9,17 @@ function iconUrl(p) {
   if (!p.instagram) return "/pins/" + p.sample + ".png";
   return null;
 }
-let sdk;
-function initialize(key) {
-  return (sdk ??= new Promise((ok, no) => {
-    const s = document.createElement("script");
-    s.src =
-      "https://dapi.kakao.com/v2/maps/sdk.js?appkey=" +
-      encodeURIComponent(key) +
-      "&autoload=false";
-    s.onload = () => (window.kakao?.maps ? window.kakao.maps.load(ok) : no());
-    s.onerror = no;
-    document.head.append(s);
-  }));
-}
+import {
+  Map as Atlas,
+  setWorkerUrl,
+  Marker,
+  NavigationControl,
+} from "maplibre-gl";
+import "maplibre-gl/dist/maplibre-gl.css";
+import { winter } from "./winter.mjs";
 export default function SnowMap({
   version,
-  apiKey,
+
   pos,
   pick,
   open,
@@ -118,8 +113,10 @@ export default function SnowMap({
       let marker;
       active.current = (xy) => {
         marker?.remove();
-        marker = pin(xy, "위치").addTo(m);
-        m.panTo(xy);
+        if (!xy) return;
+        marker = pin(xy, "위치", "/pins/0.png").addTo(m);
+        if (pick && m.getZoom() < 14) m.setView(xy, 15);
+        else m.panTo(xy);
       };
       if (pick)
         m.on("click", (e) =>
@@ -165,70 +162,109 @@ export default function SnowMap({
       }
       cleanup = () => m.remove();
     }
-    function kakao() {
-      if (dead) return;
-      const K = window.kakao.maps,
-        point = (xy) => new K.LatLng(...xy);
-      const m = new K.Map(ref.current, {
-        center: point(center),
-        level: pos ? 3 : 13,
+    function atlas() {
+      let m;
+      try {
+        setWorkerUrl("/map-worker");
+        m = new Atlas({
+          container,
+          style: winter(),
+          center: [center[1], center[0]],
+          zoom: pos ? 15 : 6.1,
+          minZoom: 4,
+          maxZoom: 18,
+          dragRotate: false,
+          pitchWithRotate: false,
+          renderWorldCopies: false,
+          localIdeographFontFamily:
+            "Malgun Gothic, Apple SD Gothic Neo, sans-serif",
+          attributionControl: { compact: true },
+        });
+      } catch {
+        container.replaceChildren();
+        leaflet();
+        return;
+      }
+      if (!pos)
+        m.fitBounds(
+          [
+            [125.8, 33.15],
+            [129.85, 38.55],
+          ],
+          {
+            padding: { top: 68, bottom: 48, left: 30, right: 30 },
+            duration: 0,
+          },
+        );
+      m.addControl(
+        new NavigationControl({ showCompass: false }),
+        "bottom-right",
+      );
+      let pin,
+        marks = [],
+        failed = false;
+      function fallback() {
+        if (dead || failed) return;
+        failed = true;
+        serial++;
+        m.remove();
+        container.replaceChildren();
+        leaflet();
+      }
+      m.on("error", (e) => {
+        if (e.sourceId === "world" && !m.isSourceLoaded("world"))
+          queueMicrotask(fallback);
       });
-      m.addControl(new K.ZoomControl(), K.ControlPosition.RIGHT);
-      let marker;
       active.current = (xy) => {
-        marker?.setMap(null);
-        marker = new K.Marker({ map: m, position: point(xy) });
-        m.panTo(point(xy));
+        if (!xy) {
+          pin?.remove();
+          return;
+        }
+        const [lat, lng] = xy;
+        pin?.remove();
+        const img = document.createElement("img");
+        img.src = "/pins/0.png";
+        img.className = "focus-snow";
+        img.alt = "선택 위치";
+        pin = new Marker({ element: img }).setLngLat([lng, lat]).addTo(m);
+        m.easeTo({
+          center: [lng, lat],
+          zoom: Math.max(14, m.getZoom()),
+          duration: 400,
+        });
       };
       if (pos) active.current(pos);
       if (pick)
-        K.event.addListener(m, "click", (e) =>
-          current.current.pick([e.latLng.getLat(), e.latLng.getLng()]),
-        );
+        m.on("click", ({ lngLat: v }) => current.current.pick([v.lat, v.lng]));
       if (open) {
-        let overlays = [];
         const update = () => {
-          const b = m.getBounds(),
-            s = b.getSouthWest(),
-            n = b.getNorthEast();
-          load([s.getLat(), n.getLat(), s.getLng(), n.getLng()], (rows) => {
-            overlays.forEach((o) => o.setMap(null));
-            const near = m.getLevel() <= 7,
-              proj = m.getProjection();
-            overlays = groups(
-              rows,
-              (p) => proj.containerPointFromCoords(point([p.lat, p.lng])),
-              near,
-            ).map((g) => {
-              const p = g.rows[0],
-                position = point([p.lat, p.lng]);
-              const content = button(g.rows, near, () => {
-                m.setCenter(position);
-                m.setLevel(Math.min(7, m.getLevel() - 2));
-              });
-              return new K.CustomOverlay({
-                map: m,
-                position,
-                content,
-                clickable: true,
-                xAnchor: 0.5,
-                yAnchor: 0.5,
-              });
-            });
-          });
+          const b = m.getBounds();
+          load(
+            [b.getSouth(), b.getNorth(), b.getWest(), b.getEast()],
+            (rows) => {
+              if (failed) return;
+              marks.forEach((pin) => pin.remove());
+              const near = m.getZoom() >= 11;
+              marks = groups(rows, (p) => m.project([p.lng, p.lat]), near).map(
+                (g) => {
+                  const p = g.rows[0],
+                    xy = [p.lng, p.lat];
+                  const element = button(g.rows, near, () =>
+                    m.flyTo({ center: xy, zoom: 12, duration: 720 }),
+                  );
+                  return new Marker({ element }).setLngLat(xy).addTo(m);
+                },
+              );
+            },
+          );
         };
-        K.event.addListener(m, "idle", update);
         reload.current = update;
+        m.on("moveend", update);
         update();
-        cleanup = () => {
-          K.event.removeListener(m, "idle", update);
-          overlays.forEach((o) => o.setMap(null));
-        };
       }
-      if (current.current.pos) active.current(current.current.pos);
+      cleanup = () => m.remove();
     }
-    if (apiKey) initialize(apiKey).then(kakao).catch(leaflet);
-    else leaflet();
+    atlas();
     return () => {
       reload.current = null;
       dead = true;
@@ -236,14 +272,15 @@ export default function SnowMap({
       active.current = null;
       container?.replaceChildren();
     };
-  }, [area, apiKey]);
+  }, [area]);
   const [lat, lng] = pos || [];
   useEffect(() => {
-    if (lat) active.current?.([lat, lng]);
+    active.current?.(lat ? [lat, lng] : null);
   }, [lat, lng]);
   return (
-    <div className="mapbox">
+    <div className="mapbox atlas">
       <div ref={ref} className="map" />
+      {open && <div className="snow-key">❄ &nbsp; 눈사람을 찾아보세요</div>}
       {stack.length > 0 && (
         <div className="stack">
           <button onClick={() => setStack([])}>닫기 ×</button>
