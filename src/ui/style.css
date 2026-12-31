@@ -935,3 +935,61 @@ img {
     transform: translate3d(var(--sway), var(--fall), 0);
   }
 }
+
+.melt {
+  background: linear-gradient(140deg, #effaff, #e5f5ef);
+  color: #245365;
+  font-size: 14px;
+  line-height: 1.65;
+}
+.melt-head,
+.melt-next span {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-weight: 700;
+}
+.melt svg {
+  width: 17px;
+  height: 17px;
+}
+.melt h3 {
+  margin: 4px 0;
+  color: #10554e;
+  font-size: 20px;
+}
+.melt-next {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  margin-top: 10px;
+}
+.melt-next span {
+  flex-direction: column;
+  background: #ffffffbf;
+  border-radius: 14px;
+  padding: 10px 0;
+  gap: 1px;
+}
+.melt-next span:first-child svg {
+  color: #dc861a;
+}
+.melt small {
+  display: block;
+  margin-top: 4px;
+  font-weight: 400;
+}
+.melt details,
+.site-options,
+.melt-now {
+  border-top: 1px solid #bddcde;
+  padding-top: 10px;
+  margin: 10px 0;
+  font-size: 13px;
+}
+.melt summary,
+.site-options summary {
+  cursor: pointer;
+  font-weight: bold;
+  margin-bottom: 6px;
+}
