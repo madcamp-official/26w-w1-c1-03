@@ -1,9 +1,11 @@
 import { db } from "./db";
+import { mix } from "./mix.mjs";
 import { predict, weather } from "./melt.mjs";
 import { NextResponse } from "next/server";
 import sharp from "sharp";
 import { randomUUID } from "node:crypto";
-import { mkdir, writeFile, readFile, unlink } from "node:fs/promises";
+import { mkdir, writeFile, readFile } from "node:fs/promises";
+import { thumbnail, clearFiles } from "./illustrate.mjs";
 const env = process.env,
   prod = env.NODE_ENV === "production",
   base = env.BASE_URL || "http://localhost:3000";
@@ -265,7 +267,7 @@ async function mutate(id, uid, b, action) {
     await c.query("COMMIT");
   } catch (e) {
     await c.query("ROLLBACK");
-    if (fresh) await unlink(filename(fresh)).catch(() => {});
+    if (fresh) await clearFiles(filename(fresh)).catch(() => {});
     throw e;
   } finally {
     c.release();
@@ -273,7 +275,7 @@ async function mutate(id, uid, b, action) {
   await Promise.allSettled(
     removed
       .filter((x) => x.image_url.startsWith("/api/photo/"))
-      .map(async (x) => unlink(filename(x.image_url))),
+      .map(async (x) => clearFiles(filename(x.image_url))),
   );
   return json({ id });
 }
@@ -281,7 +283,7 @@ let day,
   count = 0;
 async function list(params, uid) {
   const { bounds, sort, area = "", offset = 0, filter } = params;
-  const args = [uid, "%" + area.slice(0, 50) + "%"];
+  const args = [uid, sort === "popular" ? "%" : "%" + area.slice(0, 50) + "%"];
   let sql = select + " where area ilike $2";
   if (bounds) {
     const box = bounds.split(",").map(Number);
@@ -295,6 +297,36 @@ async function list(params, uid) {
       " and exists(select from likes where snowman_id=f.id and user_id=$1)";
   if (filter === "archive") sql += " and status='사라짐'";
   check(Number.isSafeInteger(+offset) && +offset >= 0);
+  if (sort === "mix" && !bounds) {
+    const located = params.lat != null && params.lng != null;
+    const lat = Number(params.lat),
+      lng = Number(params.lng);
+    check(!located || (Math.abs(lat) <= 90 && Math.abs(lng) <= 180));
+    const km = located
+      ? `12742*asin(sqrt(least(1,
+      power(sin(radians(lat-$3::float8)/2),2)+
+      cos(radians(lat))*cos(radians($3::float8))*power(sin(radians(lng-$4::float8)/2),2)
+    )))`
+      : "null::float8";
+    if (located) args.push(lat, lng);
+    const ranked = await q(
+      `with distances as (
+      select candidates.*,area ilike $2 as eligible, ${km} km from (${select} where status<>'사라짐') candidates
+    ), ranked as (
+      select distances.*,row_number() over(order by eligible desc,km,id desc) local_rank,
+      row_number() over(order by hearts desc,id desc) pop_rank from distances
+    ) select * from ranked where local_rank<=${Number(offset) + 24} or pop_rank<=${Number(offset) + 24}`,
+      ...args,
+    );
+    return json(
+      mix(ranked, located, +offset).map((row) => {
+        delete row.eligible;
+        delete row.local_rank;
+        delete row.pop_rank;
+        return publicRow(row);
+      }),
+    );
+  }
   const rows = await q(
     sql +
       " order by " +
@@ -368,6 +400,14 @@ export async function handle(req) {
           action,
         );
         check(p, "사진 없음", 404);
+        if (id === "art" || id === "pin") {
+          return new Response(await thumbnail(filename(p.image_url), id), {
+            headers: {
+              "Content-Type": id === "art" ? "image/jpeg" : "image/png",
+              "Cache-Control": "no-store",
+            },
+          });
+        }
         return new Response(await readFile(filename(p.image_url)), {
           headers: {
             "Content-Type": "image/jpeg",

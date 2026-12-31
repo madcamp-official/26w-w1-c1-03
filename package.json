@@ -10,13 +10,14 @@
     "db:start": "node --env-file=.env scripts/db-start.mjs",
     "db:migrate": "node --env-file=.env scripts/db-migrate.mjs",
     "db:seed": "node --env-file=.env scripts/db-seed.mjs",
-    "test": "node --test scripts/melt.test.mjs",
+    "test": "node --test scripts/melt.test.mjs scripts/art.test.mjs scripts/mix.test.mjs",
     "test:api": "node scripts/smoke.mjs"
   },
   "dependencies": {
     "leaflet": "^1.9.4",
     "leaflet.markercluster": "^1.5.3",
     "lucide-react": "^1.98.0",
+    "maplibre-gl": "^6.23.1",
     "next": "16.5.3",
     "pg": "^8.23.1",
     "react": "19.3.1",
