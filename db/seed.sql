@@ -4,12 +4,16 @@ DELETE FROM users WHERE kakao_id LIKE 'sample-%';
 
 INSERT INTO users (kakao_id, nickname) VALUES
   ('sample-1', '예시 눈송이'),
-  ('sample-2', '예시 당근코');
+  ('sample-2', '예시 당근코'),('sample-3','예시 겨울숲'),('sample-4','예시 노을'),('sample-5','예시 한강'),('sample-6','예시 첫눈');
 
 INSERT INTO snowmen
   (user_id, name, description, is_maker, source, latitude, longitude, location_source, sido, sigungu, height_cm, status, made_at)
 SELECT u.id, v.name, v.description, v.is_maker, v.source, v.latitude, v.longitude, v.location_source, v.sido, v.sigungu, v.height_cm, v.status, now() - v.age
 FROM (VALUES
+  ('sample-6','첫눈이','한라산의 예시 눈사람',false,'upload',33.4,126.53,'manual','제주특별자치도','제주시',40,'gone',interval '4 days'),
+  ('sample-5','한강이','강가의 예시 눈사람',true,'upload',37.53,126.93,'manual','서울특별시','영등포구',70,'alive',interval '2 hours'),
+  ('sample-4','노을이','해변의 예시 눈사람',false,'upload',35.16,129.16,'manual','부산광역시','해운대구',40,'melting',interval '1 day'),
+  ('sample-3','숲속의 눈송이','숲속의 예시 눈사람',true,'upload',37.68,128.73,'manual','강원특별자치도','평창군',90,'alive',interval '4 hours'),
   ('sample-1', '꽁꽁이', '첫눈으로 만든 예시 눈사람', true,  'camera', 36.3721, 127.3604, 'gps',    '대전광역시', '유성구', 60, 'alive',   interval '3 hours'),
   ('sample-2', '녹지마', '공원에서 발견한 예시 눈사람', false, 'upload', 37.5284, 126.9327, 'manual', '서울특별시', '영등포구', 90, 'melting', interval '1 day')
 ) AS v (kakao_id, name, description, is_maker, source, latitude, longitude, location_source, sido, sigungu, height_cm, status, age)

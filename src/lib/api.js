@@ -1,0 +1,539 @@
+import { db } from "./db";
+import { predict, weather } from "./melt.mjs";
+import { NextResponse } from "next/server";
+import sharp from "sharp";
+import { randomUUID } from "node:crypto";
+import { mkdir, writeFile, readFile, unlink } from "node:fs/promises";
+const env = process.env,
+  prod = env.NODE_ENV === "production",
+  base = env.BASE_URL || "http://localhost:3000";
+const key = env.KAKAO_REST_API_KEY,
+  redirect = base + "/api/auth/kakao/callback",
+  ai = !!(env.GEMINI_API_KEY && env.GEMINI_MODEL);
+const json = (data) =>
+  NextResponse.json(data, { headers: { "Cache-Control": "no-store" } });
+const opts = { httpOnly: true, sameSite: "lax", secure: prod, path: "/" };
+const q = async (sql, ...args) => (await db.query(sql, args)).rows;
+const one = async (...args) => (await q(...args))[0];
+function check(ok, msg = "입력값을 확인하세요", status = 400) {
+  if (!ok) throw Object.assign(Error(msg), { status });
+}
+const clean = (x, n) =>
+  String(x ?? "")
+    .trim()
+    .slice(0, n);
+const status = (x) =>
+  ({ "생존 중": "alive", "녹는 중": "melting", 사라짐: "gone" })[x];
+const select = `select f.*,user_id=$1 mine,exists(select from likes where snowman_id=f.id and user_id=$1) liked from feed f`;
+function publicRow(row) {
+  delete row.user_id;
+  return row;
+}
+async function login(id, name) {
+  const u = await one(
+    "insert into users(kakao_id,nickname) values($1,$2) on conflict(kakao_id) do update set nickname=$2 returning id",
+    id,
+    name,
+  );
+  const token = randomUUID();
+  await q("delete from sessions where expires<now()");
+  await q("insert into sessions(token,user_id) values($1,$2)", token, u.id);
+  const r = NextResponse.redirect(base, 303);
+  r.cookies.set("sid", token, { ...opts, maxAge: 604800 });
+  r.cookies.delete("state");
+  return r;
+}
+async function auth(req, path, params) {
+  check(key, "카카오 키가 필요합니다");
+  if (path === "auth/kakao") {
+    const state = randomUUID();
+    const r = NextResponse.redirect(
+      "https://kauth.kakao.com/oauth/authorize?" +
+        new URLSearchParams({
+          client_id: key,
+          redirect_uri: redirect,
+          response_type: "code",
+          state,
+        }),
+    );
+    r.cookies.set("state", state, { ...opts, maxAge: 600 });
+    return r;
+  }
+  check(
+    params.code &&
+      params.state &&
+      params.state === req.cookies.get("state")?.value,
+    "로그인을 다시 시작하세요",
+  );
+  const body = new URLSearchParams({
+    grant_type: "authorization_code",
+    client_id: key,
+    redirect_uri: redirect,
+    code: params.code,
+  });
+  if (env.KAKAO_CLIENT_SECRET)
+    body.set("client_secret", env.KAKAO_CLIENT_SECRET);
+  const token = await fetch("https://kauth.kakao.com/oauth/token", {
+    method: "POST",
+    body,
+  }).then((r) => r.json());
+  check(token.access_token, "카카오 키와 리다이렉트 주소를 확인하세요");
+  const user = await fetch("https://kapi.kakao.com/v2/user/me", {
+    headers: { Authorization: "Bearer " + token.access_token },
+  }).then((r) => r.json());
+  check(user.id, "로그인 실패");
+  return login(String(user.id), user.properties?.nickname || "눈꽃 친구");
+}
+async function photo(data) {
+  check(
+    typeof data === "string" &&
+      /^data:image\/(jpeg|png|webp);base64,/.test(data),
+    "사진 형식 오류",
+  );
+  const img = sharp(Buffer.from(data.split(",")[1], "base64"), {
+    limitInputPixels: 40000000,
+  });
+  check(["jpeg", "png", "webp"].includes((await img.metadata()).format));
+  return img
+    .rotate()
+    .resize(1280, 1280, { fit: "inside", withoutEnlargement: true })
+    .jpeg({ quality: 84 })
+    .toBuffer();
+}
+const filename = (url) => {
+  check(/^\/api\/photo\/[a-f0-9-]{36}$/.test(url));
+  return ".uploads/" + url.slice(-36) + ".jpg";
+};
+async function mutate(id, uid, b, action) {
+  const c = await db.connect();
+  let fresh,
+    removed = [];
+  try {
+    await c.query("BEGIN");
+    const run = async (sql, ...args) => (await c.query(sql, args)).rows;
+    const old =
+      id &&
+      (
+        await run(
+          "select * from snowmen where user_id=$1 and id=$2 for update",
+          uid,
+          id,
+        )
+      )[0];
+    check(!id || old, "작성자만 변경할 수 있습니다", 403);
+    let log = null;
+    if (action === "delete") {
+      removed = await run(
+        "select image_url from photos where snowman_id=$1",
+        id,
+      );
+      await run("delete from snowmen where id=$1", id);
+    } else {
+      const st = status(b.status);
+      check(st);
+      if (action === "history") {
+        await run(
+          "update snowmen set status=$1,gone_at=case when $1='gone' then now() end,updated_at=now() where id=$2",
+          st,
+          id,
+        );
+        log = (
+          await run(
+            "insert into status_logs(snowman_id,user_id,status,note) values($1,$2,$3,$4) returning id",
+            id,
+            uid,
+            st,
+            clean(b.estimate, 50),
+          )
+        )[0].id;
+      } else {
+        const insta = clean(b.instagram, 160) || null;
+        check(
+          !insta ||
+            /^https:\/\/(www\.)?instagram\.com\/(p|reel)\/[\w-]+\/?$/.test(
+              insta,
+            ),
+          "인스타그램 링크를 확인하세요",
+        );
+        check(
+          (old && old.source !== "instagram") || b.photo || insta,
+          "사진 또는 링크가 필요합니다",
+        );
+        check(
+          clean(b.name, 35) &&
+            clean(b.area, 60) &&
+            b.lat >= 32 &&
+            b.lat <= 40 &&
+            b.lng >= 124 &&
+            b.lng <= 132.5 &&
+            b.taken > 0 &&
+            b.taken <= Date.now() + 60000 &&
+            Number.isInteger(+b.size) &&
+            b.size >= 1 &&
+            b.size <= 500 &&
+            b.sun >= 0.2 &&
+            b.sun <= 1,
+        );
+        const exact = b.visibility === "exact",
+          round = (x) => (exact ? +x : Math.round(x * 100) / 100);
+        const [sido, sigungu] = clean(b.area, 60).split(/\s+/);
+        const fields =
+          "user_id,name,description,is_maker,source,instagram_url,latitude,longitude,location_source,location_visibility,address,sido,sigungu,height_cm,snow_hardness,status,made_at,sun,shape,gone_at";
+        const args = [
+          uid,
+          clean(b.name, 35),
+          clean(b.intro, 500),
+          b.maker !== "found",
+          insta ? "instagram" : b.source === "camera" ? "camera" : "upload",
+          insta,
+          round(b.lat),
+          round(b.lng),
+          b.gps ? "gps" : "manual",
+          exact ? "exact" : "approximate",
+          exact ? clean(b.area, 60) : [sido, sigungu].filter(Boolean).join(" "),
+          sido,
+          sigungu,
+          +b.size,
+          +b.density > 1 ? "hard" : +b.density < 1 ? "soft" : "normal",
+          st,
+          new Date(+b.taken),
+          +b.sun,
+          clean(b.shape, 15),
+          st === "gone" ? old?.gone_at || new Date() : null,
+        ];
+        const vals = args.map((_, i) => "$" + (i + 1)).join(",");
+        if (id) {
+          await run(
+            "update snowmen set (" +
+              fields +
+              ")=(" +
+              vals +
+              "), updated_at=now() where id=$21",
+            ...args,
+            id,
+          );
+          if (st !== old.status)
+            await run(
+              "insert into status_logs(snowman_id,user_id,status) values($1,$2,$3)",
+              id,
+              uid,
+              st,
+            );
+        } else
+          id = (
+            await run(
+              "insert into snowmen(" +
+                fields +
+                ") values(" +
+                vals +
+                ") returning id",
+              ...args,
+            )
+          )[0].id;
+      }
+      if (b.photo) {
+        const bytes = await photo(b.photo);
+        fresh = "/api/photo/" + randomUUID();
+        await mkdir(".uploads", { recursive: true });
+        await writeFile(filename(fresh), bytes);
+        if (!log)
+          removed = await run(
+            "delete from photos where snowman_id=$1 and status_log_id is null returning image_url",
+            id,
+          );
+        const pic = (
+          await run(
+            "insert into photos(snowman_id,status_log_id,image_url) values($1,$2,$3) returning id",
+            id,
+            log,
+            fresh,
+          )
+        )[0];
+        if (b.analysis && !log)
+          await run(
+            "insert into ai_analyses(snowman_id,photo_id,height_cm,shape,sun_exposure,detected_status,raw_response) values($1,$2,$3,$4,$5,$6,$7)",
+            id,
+            pic.id,
+            +b.analysis.size,
+            clean(b.analysis.shape, 15),
+            b.analysis.sun == 1 ? "high" : "low",
+            status(b.analysis.status),
+            JSON.stringify(b.analysis),
+          );
+      }
+    }
+    await c.query("COMMIT");
+  } catch (e) {
+    await c.query("ROLLBACK");
+    if (fresh) await unlink(filename(fresh)).catch(() => {});
+    throw e;
+  } finally {
+    c.release();
+  }
+  await Promise.allSettled(
+    removed
+      .filter((x) => x.image_url.startsWith("/api/photo/"))
+      .map(async (x) => unlink(filename(x.image_url))),
+  );
+  return json({ id });
+}
+let day,
+  count = 0;
+async function list(params, uid) {
+  const { bounds, sort, area = "", offset = 0, filter } = params;
+  const args = [uid, "%" + area.slice(0, 50) + "%"];
+  let sql = select + " where area ilike $2";
+  if (bounds) {
+    const box = bounds.split(",").map(Number);
+    check(box.length === 4 && box.every(Number.isFinite));
+    sql += " and lat between $3 and $4 and lng between $5 and $6";
+    args.push(...box);
+  }
+  if (filter === "mine") sql += " and f.user_id=$1";
+  if (filter === "liked")
+    sql +=
+      " and exists(select from likes where snowman_id=f.id and user_id=$1)";
+  if (filter === "archive") sql += " and status='사라짐'";
+  check(Number.isSafeInteger(+offset) && +offset >= 0);
+  const rows = await q(
+    sql +
+      " order by " +
+      (sort === "popular" ? "hearts desc," : "") +
+      "f.id desc limit " +
+      (bounds ? 3000 : 24) +
+      " offset " +
+      Number(offset),
+    ...args,
+  );
+  return json(rows.map(publicRow));
+}
+async function getPost(id, uid) {
+  const p = await one(select + " where f.id=$2", uid, id);
+  check(p, "삭제된 게시물입니다", 404);
+  p.comments = await q(
+    "select c.id,content body,nickname from comments c join users u on u.id=c.user_id where snowman_id=$1 order by c.id",
+    id,
+  );
+  p.history = await q(
+    `select id,case status when 'alive' then '생존 중' when 'melting' then '녹는 중' else '사라짐' end status,(extract(epoch from observed_at)*1000)::bigint created,note estimate,exists(select from photos where status_log_id=l.id) image from status_logs l where snowman_id=$1 order by id desc`,
+    id,
+  );
+  return json(publicRow(p));
+}
+export async function handle(req) {
+  try {
+    const path = req.nextUrl.pathname.slice(5),
+      params = Object.fromEntries(req.nextUrl.searchParams);
+    const [kind, id, action] = path.split("/"),
+      method = req.method;
+    const token = req.cookies.get("sid")?.value;
+    const user =
+      token &&
+      (await one(
+        "select nickname,user_id from sessions join users on user_id=id where token::text=$1 and expires>now()",
+        token,
+      ));
+    const uid = user?.user_id || null;
+    if (method === "GET") {
+      if (path === "me")
+        return json({
+          name: user?.nickname,
+          demo: !prod,
+          kakao: !!key,
+          map: env.NEXT_PUBLIC_KAKAO_JS_KEY,
+          ai,
+        });
+      if (kind === "auth") return auth(req, path, params).catch(failure);
+      if (path === "area") {
+        check(key && uid);
+        const search = new URLSearchParams({
+          x: Number(params.lng),
+          y: Number(params.lat),
+        });
+        const r = await fetch(
+          "https://dapi.kakao.com/v2/local/geo/coord2regioncode.json?" + search,
+          { headers: { Authorization: "KakaoAK " + key } },
+        );
+        return json((await r.json()).documents?.[0]?.address_name || "");
+      }
+      if (path === "posts") return await list(params, uid);
+      if (kind === "posts") return await getPost(id, uid);
+      if (kind === "photo") {
+        const p = await one(
+          "select image_url from photos where " +
+            (id === "history"
+              ? "status_log_id=$1"
+              : "snowman_id=$1 and status_log_id is null") +
+            " order by id desc limit 1",
+          action,
+        );
+        check(p, "사진 없음", 404);
+        return new Response(await readFile(filename(p.image_url)), {
+          headers: {
+            "Content-Type": "image/jpeg",
+            "Cache-Control": "no-store",
+          },
+        });
+      }
+      if (kind === "forecast") {
+        const p = await one("select * from feed where id=$1", id);
+        check(p);
+        if (p.status === "사라짐") return json(p.status);
+        const h = await cachedWeather(p.lat, p.lng);
+        const value = predict(p, h);
+        if (h)
+          await q(
+            `insert into survival_predictions(snowman_id,predicted_gone_at,model_version) select $1,$2,'v1' where not exists(select from survival_predictions where snowman_id=$1 and created_at>now()-interval '30 minutes')`,
+            id,
+            value.includes("시간")
+              ? new Date(Date.now() + parseInt(value) * 3600000)
+              : value.startsWith("이미")
+                ? new Date()
+                : null,
+          );
+        return json(value);
+      }
+    } else {
+      check(req.headers.get("origin") === base, "BASE_URL을 확인하세요", 403);
+      if (method === "POST" && path === "demo" && !prod)
+        return await login(
+          "demo-" + randomUUID(),
+          "눈꽃" + Math.floor(Math.random() * 9999),
+        );
+      check(uid, "로그인해 주세요", 401);
+      if (path === "logout") {
+        await q("delete from sessions where token=$1", token);
+        const r = json(true);
+        r.cookies.delete("sid");
+        return r;
+      }
+      check(
+        Number(req.headers.get("content-length")) < 9000000,
+        "파일이 너무 큽니다",
+      );
+      const b = await req.json();
+      if (path === "analyze") return await analyze(b);
+      if (kind === "posts") {
+        if (method === "POST" && !id) return await mutate(null, uid, b, "new");
+        check(/^\d+$/.test(id));
+        if (method === "PUT" || method === "DELETE")
+          return await mutate(id, uid, b, method === "PUT" ? "edit" : "delete");
+        if (action === "history") return await mutate(id, uid, b, action);
+        if (action === "like") {
+          await q(
+            b.liked
+              ? "insert into likes(user_id,snowman_id) values($1,$2) on conflict do nothing"
+              : "delete from likes where user_id=$1 and snowman_id=$2",
+            uid,
+            id,
+          );
+          return json(true);
+        }
+        if (action === "comment") {
+          check(clean(b.body, 300));
+          await q(
+            "insert into comments(user_id,snowman_id,content) values($1,$2,$3)",
+            uid,
+            id,
+            clean(b.body, 300),
+          );
+          return json(true);
+        }
+      }
+    }
+    return failure({ status: 404, message: "경로 없음" });
+  } catch (e) {
+    return failure(e);
+  }
+}
+function failure(e) {
+  if (!e.status) console.error(e.message);
+  return NextResponse.json(
+    {
+      error: e.status
+        ? e.message
+        : "처리할 수 없습니다. 입력과 DB 연결을 확인하세요.",
+    },
+    { status: e.status || 500 },
+  );
+}
+async function cachedWeather(lat, lng) {
+  const grid = [+lat.toFixed(1), +lng.toFixed(1)];
+  const rows = await q(
+    `select extract(epoch from forecast_at)::int time,temperature_c temperature_2m,
+ solar_radiation shortwave_radiation,wind_speed_ms*3.6 wind_speed_10m,
+ humidity_pct relative_humidity_2m,precipitation_mm precipitation
+ from weather_cache where grid_lat=$1 and grid_lng=$2 and fetched_at>now()-interval '30 minutes'
+ order by forecast_at`,
+    ...grid,
+  );
+  if (rows.length)
+    return Object.fromEntries(
+      Object.keys(rows[0]).map((k) => [k, rows.map((r) => r[k])]),
+    );
+  const h = await weather(...grid);
+  if (!h) return null;
+  await q(
+    `insert into weather_cache(grid_lat,grid_lng,forecast_at,temperature_c,solar_radiation,wind_speed_ms,humidity_pct,precipitation_mm)
+ select $1,$2,to_timestamp(t),temp,sun,wind/3.6,humidity,rain
+ from unnest($3::int[],$4::real[],$5::real[],$6::real[],$7::real[],$8::real[]) as f(t,temp,sun,wind,humidity,rain)
+ where temp is not null
+ on conflict(grid_lat,grid_lng,forecast_at) do update set temperature_c=excluded.temperature_c,
+ solar_radiation=excluded.solar_radiation,wind_speed_ms=excluded.wind_speed_ms,
+ humidity_pct=excluded.humidity_pct,precipitation_mm=excluded.precipitation_mm,fetched_at=now()`,
+    ...grid,
+    h.time,
+    h.temperature_2m,
+    h.shortwave_radiation,
+    h.wind_speed_10m,
+    h.relative_humidity_2m,
+    h.precipitation,
+  );
+  return h;
+}
+async function analyze(b) {
+  if (day !== new Date().toDateString()) {
+    day = new Date().toDateString();
+    count = 0;
+  }
+  check(
+    ai && count < Number(env.AI_DAILY_LIMIT || 10),
+    "분석 한도 또는 설정을 확인하세요",
+  );
+  const data = (await photo(b.photo)).toString("base64");
+  count++;
+  const r = await fetch(
+    "https://generativelanguage.googleapis.com/v1beta/models/" +
+      encodeURIComponent(env.GEMINI_MODEL) +
+      ":generateContent",
+    {
+      method: "POST",
+      headers: {
+        "x-goog-api-key": env.GEMINI_API_KEY,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        contents: [
+          {
+            parts: [
+              {
+                text: "Estimate snowman height cm size (1-500), sun exposure sun (0.3 or 1), shape (둥근형 or 길쭉함), status (생존 중 or 녹는 중). JSON object with keys size,sun,shape,status.",
+              },
+              { inline_data: { mime_type: "image/jpeg", data } },
+            ],
+          },
+        ],
+        generationConfig: { responseMimeType: "application/json" },
+      }),
+      signal: AbortSignal.timeout(20000),
+    },
+  );
+  check(r.ok, "이미지 분석 실패");
+  const a = JSON.parse((await r.json()).candidates[0].content.parts[0].text);
+  return json({
+    size: Math.round(Number(a.size)) || 50,
+    sun: a.sun == 1 ? 1 : 0.3,
+    shape: a.shape === "길쭉함" ? a.shape : "둥근형",
+    status: a.status === "녹는 중" ? a.status : "생존 중",
+  });
+}

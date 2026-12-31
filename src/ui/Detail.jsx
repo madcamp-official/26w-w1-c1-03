@@ -1,0 +1,207 @@
+import SnowPhoto from "./Photo";
+import React, { useEffect, useState, useEffectEvent } from "react";
+import { Heart, Clock3, Share2 } from "lucide-react";
+import { api, Picture, Badge, read, date, notify } from "./main";
+import SnowMap from "./Map";
+async function share(p, estimate) {
+  const canvas = document.createElement("canvas");
+  canvas.width = 900;
+  canvas.height = 1600;
+  const ctx = canvas.getContext("2d");
+  ctx.fillStyle = "#eaf6ff";
+  ctx.fillRect(0, 0, 900, 1600);
+  const write = (s, y, size) => {
+    ctx.fillStyle = "#184875";
+    ctx.font = "bold " + size + "px sans-serif";
+    ctx.fillText(s, 60, y, 780);
+  };
+  write("❄  눈사람 지도", 125, 44);
+  if (p.image || p.sample != null) {
+    const img = new Image();
+    img.src = p.image
+      ? "/api/photo/posts/" + p.id
+      : "data:image/svg+xml;charset=utf-8," +
+        encodeURIComponent(
+          document
+            .querySelector("article .cover svg")
+            .outerHTML.replace(
+              "<svg",
+              '<svg xmlns="http://www.w3.org/2000/svg" height="320"',
+            )
+            .replace('width="100%"', 'width="480"'),
+        );
+    await img.decode();
+    const scale = Math.min(780 / img.width, 840 / img.height);
+    ctx.drawImage(
+      img,
+      (900 - img.width * scale) / 2,
+      620 - (img.height * scale) / 2,
+      img.width * scale,
+      img.height * scale,
+    );
+  } else write("Instagram · " + p.name, 600, 48);
+  write(p.name, 1120, 70);
+  write(p.area, 1220, 42);
+  write(p.status + " · " + estimate, 1330, 44);
+  write(location.href, 1500, 28);
+  const file = new File(
+    [await new Promise((r) => canvas.toBlob(r))],
+    "snow.png",
+    { type: "image/png" },
+  );
+  if (navigator.canShare?.({ files: [file] }))
+    return navigator.share({
+      files: [file],
+      url: location.href,
+      title: p.name,
+    });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(file);
+  a.download = file.name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+export default function Detail({ id, me, close, login, edit }) {
+  const [p, set] = useState(),
+    [estimate, predict] = useState("계산 중…"),
+    [body, type] = useState(""),
+    [rev, reload] = useState(0);
+  const path = "/posts/" + id;
+  const dismiss = useEffectEvent(close);
+  useEffect(() => {
+    let live = true;
+    api(path)
+      .then((p) => live && set(p))
+      .catch((e) => {
+        notify(e);
+        dismiss();
+      });
+    api("/forecast/" + id)
+      .then((x) => live && predict(x))
+      .catch(() => predict("기상 정보 없음"));
+    return () => {
+      live = false;
+    };
+  }, [rev, path, id]);
+  if (!p) return <p>불러오는 중…</p>;
+  async function act(action, data) {
+    if (!me.name) return login();
+    try {
+      await api(path + "/" + action, data);
+      if (action === "comment") type("");
+      reload((x) => x + 1);
+    } catch (e) {
+      notify(e);
+    }
+  }
+  return (
+    <>
+      <h2>{p.name}</h2>
+      <div className="cover">
+        <Picture p={p} detail />
+        <Badge p={p} />
+      </div>
+      <p>{p.intro}</p>
+      <small>
+        {p.nickname} · {p.maker === "made" ? "직접 만듦" : "발견함"} ·{" "}
+        {p.visibility === "exact" ? "정확한 위치" : "대략적 위치"} · 등록{" "}
+        {date(p.created)}
+        <br />
+        촬영 {date(p.taken)} · {p.area} · {p.gps ? "GPS" : "직접 지정"}
+      </small>
+      <div className="forecast">
+        <Clock3 /> 예상 생존 시간 · {estimate}
+        <br />
+        <small>Open-Meteo 예보 기반 참고용 추정치입니다.</small>
+      </div>
+      <div className="line">
+        <button onClick={() => act("like", { liked: !p.liked })}>
+          <Heart fill={p.liked ? "pink" : "none"} />
+          {p.hearts}
+        </button>
+        <button
+          onClick={() =>
+            share(p, estimate).catch(
+              (e) => e.name !== "AbortError" && notify(e),
+            )
+          }
+        >
+          <Share2 />
+          공유 이미지
+        </button>
+        {p.mine && (
+          <>
+            <button onClick={() => edit(p)}>수정</button>
+            <button
+              onClick={async () => {
+                if (confirm("게시물과 기록을 삭제할까요?")) {
+                  await api(path, {}, "DELETE");
+                  close();
+                }
+              }}
+            >
+              삭제
+            </button>
+          </>
+        )}
+      </div>
+      <SnowMap apiKey={me.map} pos={[p.lat, p.lng]} />
+      <h3>변화 기록</h3>
+      <p>
+        {date(p.taken)} · {p.size}cm · {p.shape}
+      </p>
+      {p.history.map((h) => (
+        <p key={h.id}>
+          {date(h.created)} · {h.status} · 직전 예상 {h.estimate}
+          {h.image && (
+            <SnowPhoto alt="상태 기록" src={"/api/photo/history/" + h.id} />
+          )}
+        </p>
+      ))}
+      {p.mine && (
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            const f = new FormData(e.target),
+              photo = f.get("photo");
+            await act("history", {
+              status: f.get("status"),
+              estimate,
+              photo: photo.size ? await read(photo) : null,
+            });
+          }}
+        >
+          <select name="status" defaultValue={p.status}>
+            <option>생존 중</option>
+            <option>녹는 중</option>
+            <option>사라짐</option>
+          </select>
+          <input name="photo" type="file" accept="image/*" />
+          <button>상태 기록하기</button>
+        </form>
+      )}
+      <h3>댓글 {p.replies}</h3>
+      {p.comments.map((c) => (
+        <p key={c.id}>
+          <b>{c.nickname}</b> {c.body}
+        </p>
+      ))}
+      <form
+        className="line"
+        onSubmit={(e) => {
+          e.preventDefault();
+          act("comment", { body });
+        }}
+      >
+        <input
+          required
+          maxLength="300"
+          placeholder="댓글을 남겨보세요"
+          value={body}
+          onChange={(e) => type(e.target.value)}
+        />
+        <button className="primary">등록</button>
+      </form>
+    </>
+  );
+}

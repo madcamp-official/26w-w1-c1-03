@@ -9,13 +9,19 @@
     "lint": "eslint",
     "db:start": "node --env-file=.env scripts/db-start.mjs",
     "db:migrate": "node --env-file=.env scripts/db-migrate.mjs",
-    "db:seed": "node --env-file=.env scripts/db-seed.mjs"
+    "db:seed": "node --env-file=.env scripts/db-seed.mjs",
+    "test": "node --test scripts/melt.test.mjs",
+    "test:api": "node scripts/smoke.mjs"
   },
   "dependencies": {
+    "leaflet": "^1.9.4",
+    "leaflet.markercluster": "^1.5.3",
+    "lucide-react": "^1.98.0",
     "next": "16.5.3",
     "pg": "^8.23.1",
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "sharp": "^0.35.6"
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.6.4",
@@ -27,6 +33,7 @@
     "@types/react-dom": "^19",
     "eslint": "^9.39.5",
     "eslint-config-next": "16.5.3",
+    "prettier": "^3.10.3",
     "tailwindcss": "4.3.3",
     "typescript": "^5"
   },

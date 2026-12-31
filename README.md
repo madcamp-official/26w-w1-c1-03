@@ -4,6 +4,14 @@
 
 > 직접 만든 눈사람이나 길에서 발견한 눈사람의 사진과 위치를 기록하고, 다른 사람들과 공유하며 겨울의 즐거움을 함께 나누는 지도 기반 소셜 플랫폼입니다.
 
+[실행 방법 및 환경 변수](docs/setup.md) · [모바일 시연 화면](docs/mobile.png) · [DB 변경 내역](db/migrations)
+
+![개발용 예시 데이터로 실행한 눈사람 지도](docs/home.png)
+
+### 현재 구현
+
+Next.js와 PostgreSQL로 사진 피드, 전국 지도, 등록·수정·삭제, 댓글·좋아요, 지역 순위, 마이페이지, 상태별 기록과 공유 이미지를 제공합니다. 개발 모드에서는 키 없이 체험 로그인과 OpenStreetMap을 사용할 수 있습니다. 일러스트 여섯 개는 개발용 예시입니다. 카카오 로그인·지도·주소 조회와 Gemini 분석은 별도 키가 필요하며, 실제 계정 검증과 운영 배포는 남아 있습니다.
+
 ## 공통과제 I : 웹 기반 프로젝트 (2인 1팀)
 
 **목적:** 공통 과제를 함께 수행하며 웹 개발의 전체 흐름을 빠르게 익히고 협업에 적응하기
@@ -16,8 +24,8 @@
 
 | 이름 | 학교 | GitHub | 역할 |
 |---|---|---|---|
-| 팀원 1 |  |  |  |
-| 팀원 2 |  |  |  |
+| 이승빈 | KAIST | 미정 | 미정 |
+| 이예섬 | 성균관대학교 | 미정 | 미정 |
 
 ---
 
@@ -30,7 +38,7 @@
   - 지도와 사진 피드에서 눈사람 탐색, 좋아요와 댓글로 소통
   - AI 이미지 분석과 기상 데이터, 자체 융해 모델을 결합한 예상 생존 시간 계산
 - **예상 사용자:** 눈사람을 만들거나 발견해 기록하고 공유하고 싶은 사람, 주변의 눈사람을 찾아 구경하고 싶은 사람
-- **팀원별 역할:** (작성 예정)
+- **팀원별 역할:** 미정
 
 ### 기획 의도
 
@@ -166,7 +174,7 @@
 
 <!-- Figma 링크 또는 이미지 첨부 -->
 
-(작성 예정)
+사진 피드 · 전국 지도 · 인기 순위 → 상세 → 댓글, 좋아요, 공유, 상태 기록 / 로그인 → 등록, 마이페이지
 
 ### 페이지별 화면 설계
 
@@ -186,6 +194,8 @@
 ---
 
 ## DB 스키마
+
+[002_app.sql](db/migrations/002_app.sql)에서 로그인 세션(sessions), 조회용 뷰(feed), 햇빛과 형태 속성을 추가했습니다.
 
 <!-- ERD 이미지 또는 테이블 정의 -->
 
@@ -334,12 +344,23 @@ CREATE TABLE likes (
 
 | Method | Endpoint | 설명 | 요청 | 응답 | 인증 |
 |---|---|---|---|---|---|
-| GET |  |  |  |  |  |
-| POST |  |  |  |  |  |
-| PUT |  |  |  |  |  |
-| DELETE |  |  |  |  |  |
+| GET | /api/me | 로그인 상태와 기능 설정 | 세션 쿠키 | 닉네임, 기능 플래그 | 선택 |
+| GET | /api/auth/kakao, /api/auth/kakao/callback | 카카오 로그인 | OAuth | 리다이렉트 | 공개 |
+| POST | /api/demo, /api/logout | 개발용 로그인, 로그아웃 | 쿠키 | 세션 변경 | 로그아웃만 |
+| GET | /api/posts | 피드, 범위, 순위 | bounds=남,북,서,동 / sort=popular / area / filter / offset | 목록 | 선택 |
+| POST | /api/posts | 등록 | 이름, 사진 또는 URL, 위치, 시각, 특징 | id | 필요 |
+| GET | /api/posts/:id | 게시물 상세 | id | 게시물, 댓글, 이력 | 공개 |
+| PUT, DELETE | /api/posts/:id | 수정·삭제 | 게시물 또는 빈 객체 | id | 작성자 |
+| POST | /api/posts/:id/like, /api/posts/:id/comment | 좋아요, 댓글 | liked 또는 body | 성공 여부 | 필요 |
+| POST | /api/posts/:id/history | 변화 기록 | status, photo, estimate | id | 작성자 |
+| GET | /api/photo/posts/:id, /api/photo/history/:id | 사진 | 게시물 또는 이력 id | JPEG | 공개 |
+| GET | /api/forecast/:id | 융해 추정 | id | 예상 시간 | 공개 |
+| POST | /api/analyze | 사진 분석 | photo | 특징 | 필요 |
+| GET | /api/area | 행정구역 조회 | lat, lng | 지역명 | 필요 |
 
-### 활용 예정 외부 API
+요청 예시는 [통합 테스트](scripts/smoke.mjs)에서 확인할 수 있습니다.
+
+### 외부 API
 
 | API | 활용 목적 |
 |---|---|
@@ -359,8 +380,8 @@ CREATE TABLE likes (
 
 ## 배포 결과물
 
-- **서비스 URL:**
-- **시연 영상:** (선택)
+- **서비스 URL:** 배포 전
+- **시연 자료:** [PC](docs/home.png) · [모바일](docs/mobile.png)
 
 ### 실행 방법
 
@@ -390,7 +411,7 @@ npm run db:seed
 npm run dev
 ```
 
-<http://localhost:3000>을 열어 "DB 연결됨"이 보이면 준비가 끝난 것입니다. 다음부터는 `npm run db:start`와 `npm run dev`만 실행하면 됩니다.
+<http://localhost:3000>을 열어 사진 피드에서 예시 게시물을 확인합니다. 다음부터는 `npm run db:start`와 `npm run dev`만 실행하면 됩니다.
 
 - Windows PowerShell에서 `npm` 실행이 막히면 `npm.cmd`로 바꿔 입력하거나 명령 프롬프트(cmd)를 사용합니다. cmd에서는 `cp` 대신 `copy`를 씁니다.
 - 테이블을 바꿀 때는 `db/migrations`에 `002_설명.sql`처럼 새 파일을 추가하고 `npm run db:migrate`를 다시 실행합니다.
@@ -399,7 +420,7 @@ npm run dev
 
 ### 기술 스택
 
-프론트엔드와 백엔드는 Next.js 하나로 만들고, DB는 PostgreSQL을 사용합니다. 이미지 저장소와 배포 방식은 검토 중입니다.
+프론트엔드와 백엔드는 Next.js 하나로 만들고, DB는 PostgreSQL을 사용합니다. 사진 파일은 .uploads에 저장합니다. 운영 배포에는 영구 볼륨이 필요합니다.
 
 | 분류 | 사용 기술 |
 |---|---|
@@ -435,11 +456,11 @@ npm run dev
 
 ### 팀원별 소감
 
-**팀원 1:**
+**이승빈:**
 
 > 
 
-**팀원 2:**
+**이예섬:**
 
 > 
 
