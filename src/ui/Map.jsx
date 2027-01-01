@@ -8,7 +8,8 @@ import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 
 function iconUrl(p) {
-  if (p.image) return "/api/photo/pin/" + p.id;
+  if (p.image)
+    return "/api/photo/pin/" + p.id + "?v=" + (p.portrait ?? p.observed);
   if (!p.instagram) return "/pins/" + p.sample + ".png";
   return null;
 }

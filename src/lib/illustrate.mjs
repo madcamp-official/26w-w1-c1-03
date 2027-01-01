@@ -1,3 +1,4 @@
+import { figure, palettes, validReference } from "./references.mjs";
 import { landscape } from "./landscape.mjs";
 import sharp from "sharp";
 import { readFile, writeFile, unlink } from "node:fs/promises";
@@ -86,7 +87,22 @@ function pigment(r, g, b) {
   if (high === g) return b > r ? "#30aeaa" : "#62ac72";
   return r > g ? "#946ad9" : g > r * 1.5 ? "#4daada" : "#5673d2";
 }
-export async function illustrate(input) {
+
+function nearest(color) {
+  const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+  const target = rgb(color);
+  const distances = palettes.map(([, , scarf]) =>
+    rgb(scarf).reduce((sum, c, j) => sum + (c - target[j]) ** 2, 0),
+  );
+  return distances.indexOf(Math.min(...distances));
+}
+export async function illustrate(input, reference = null) {
+  return (await renderProfile(input, reference)).art;
+}
+export async function renderProfile(input, reference = null) {
+  if (reference !== null && !validReference(reference))
+    throw new RangeError("Unknown illustration");
+
   const {
     data,
     info: { width: w, height: h },
@@ -134,7 +150,7 @@ export async function illustrate(input) {
           Math.max(0, Math.max(r, g, b) - Math.min(r, g, b) - 45),
       );
   }
-  const accent = [...colors].sort((a, b) => b[1] - a[1])[0]?.[0] || "#f16e52";
+  const accent = [...colors].sort((a, b) => b[1] - a[1])[0]?.[0];
   const flakes = Array.from(
     { length: 46 },
     (_, i) =>
@@ -151,41 +167,36 @@ export async function illustrate(input) {
     radius: Math.round(50 + brightness * 0.07),
     wide: Math.round(70 + brightness * 0.09),
   };
-  const hat = [...hats].sort((a, b) => b[1] - a[1])[0]?.[0] || accent;
-  const sky =
-    brightness < 90
-      ? "#999edb"
-      : warmth / count > 12
-        ? "#ffbdaf"
-        : warmth / count < -24
-          ? "#9bcfe9"
-          : "#addced";
-  const background = await landscape(input);
-  return sharp(background)
+  const hat = [...hats].sort((a, b) => b[1] - a[1])[0]?.[0];
+  const index =
+    reference ??
+    (accent
+      ? nearest(accent)
+      : brightness < 90
+        ? 4
+        : warmth / count > 12
+          ? 3
+          : hat
+            ? nearest(hat)
+            : 0);
+  const [sky, tree] = palettes[index];
+  const background = await landscape(input, tree);
+  const art = await sharp(background)
     .composite([
       {
         input: svg(`
  <defs><linearGradient id="sky" x2="0" y2="1"><stop stop-color="${sky}"/><stop offset="1" stop-color="#fff"/></linearGradient>
- <radialGradient id="snow" cx=".35" cy=".3" r=".7"><stop stop-color="white"/><stop offset=".7" stop-color="#f8fcff"/><stop offset="1" stop-color="#c4def6"/></radialGradient></defs>
- <rect width="480" height="320" fill="url(#sky)" opacity=".18"/>
+ <radialGradient id="b${index}" cx=".35" cy=".3" r=".7"><stop stop-color="white"/><stop offset=".7" stop-color="#f8fcff"/><stop offset="1" stop-color="#c4def6"/></radialGradient></defs>
+ <rect width="480" height="320" fill="url(#sky)" opacity=".32"/>
 
  <path d="M0 272Q76 258 213 269T480 266V320H0" fill="#f0f9ff"/>
  <ellipse cx="240" cy="287" rx="120" ry="15" fill="#cee5f7"/>
- <path d="M183 214L118 159M128 169V143M300 211L362 149M345 166L374 165" stroke="#65443f" stroke-width="8" stroke-linecap="round"/>
- <ellipse cx="240" cy="223" rx="${wide}" ry="71" fill="url(#snow)"/>
- <g transform="translate(${240 + lean} 116) rotate(${lean - 3}) scale(${radius / 61} 1)">
- <circle r="61" fill="url(#snow)"/>
- <g fill="#213049"><circle cx="-27" r="6"/><circle cx="27" r="6"/></g>
- <g fill="#ffadab"><ellipse cx="-27" cy="15" rx="11" ry="6"/><ellipse cx="27" cy="15" rx="11" ry="6"/></g>
- <path d="M-10 26Q0 36 10 26" fill="none" stroke="#23344a" stroke-width="4" stroke-linecap="round"/>
- <path d="M-2 2L20 12L-4 14Q-11 8 -2 2" fill="#ff922d"/>
- <path d="M-60 -29Q-56 -85 0 -85T60 -29Z" fill="${hat}"/><circle cy="-85" r="15" fill="white"/><rect x="-65" y="-43" width="130" height="23" rx="11" fill="${hat}"/></g>
- <path d="M191 166Q240 188 289 166M276 175L293 229" stroke="${accent}" stroke-width="23" stroke-linecap="round" fill="none"/>
- <circle cx="236" cy="211" r="7" fill="#417fa0"/><circle cx="236" cy="242" r="7" fill="#417fa0"/>`),
+ ${figure(index, { lean, radius, wide, hat: reference == null ? hat : undefined, accent })}`),
       },
     ])
     .jpeg({ quality: 91 })
     .toBuffer();
+  return { art, index };
 }
 export async function marker(input) {
   return sharp(input)
@@ -206,7 +217,7 @@ export async function marker(input) {
     .png()
     .toBuffer();
 }
-const variants = ["art", "pin"];
+const variants = ["art", "pin", "ref2.art", "ref2.pin"];
 export async function clearFiles(file) {
   await pending.get(file)?.catch(() => {});
   await Promise.allSettled(
@@ -214,8 +225,8 @@ export async function clearFiles(file) {
   );
 }
 const pending = new Map();
-export async function thumbnail(file, type) {
-  const path = type === "pin" ? file + ".pin" : file + ".art";
+export async function thumbnail(file, type, reference = null) {
+  const path = file + (type === "pin" ? ".ref2.pin" : ".ref2.art");
   try {
     return await readFile(path);
   } catch (e) {
@@ -225,10 +236,10 @@ export async function thumbnail(file, type) {
     pending.set(
       file,
       (async () => {
-        const art = await illustrate(await readFile(file));
+        const art = await illustrate(await readFile(file), reference);
         const pin = await marker(art);
-        await writeFile(file + ".art", art);
-        await writeFile(file + ".pin", pin);
+        await writeFile(file + ".ref2.art", art);
+        await writeFile(file + ".ref2.pin", pin);
         return { art, pin };
       })().finally(() => pending.delete(file)),
     );

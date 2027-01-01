@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import sharp from "sharp";
-import { illustrate, marker } from "../src/lib/illustrate.mjs";
+import { illustrate, marker, renderProfile } from "../src/lib/illustrate.mjs";
 import { groups } from "../src/ui/groups.mjs";
 test("멀리서는 숫자 묶음, 가까이서는 분리, 같은 위치는 목록", () => {
   const rows = [
@@ -37,4 +37,21 @@ test("배경 배치와 목도리 색을 그림에 반영", async () => {
     assert.equal(left[2] < right[2], i === 0);
     assert((await sharp(await marker(result)).metadata()).hasAlpha);
   }
+});
+
+test("기준 그림 여섯 가지, 자동 선택과 잘못된 참조 값", async () => {
+  const scene = await sharp({
+    create: { width: 160, height: 120, channels: 3, background: "#fafafa" },
+  })
+    .png()
+    .toBuffer();
+  const results = new Set();
+  for (let i = 0; i < 6; i++) {
+    const { index, art } = await renderProfile(scene, i);
+    assert.equal(index, i);
+    results.add(art.toString("base64"));
+  }
+  assert.equal(results.size, 6);
+  assert.ok(results.has((await illustrate(scene)).toString("base64")));
+  await assert.rejects(renderProfile(scene, -1), RangeError);
 });

@@ -1,3 +1,4 @@
+import { names } from "../lib/references.mjs";
 import { Preview } from "./Melt";
 import { FeedLocation } from "./Location";
 import { locate } from "./locate";
@@ -59,7 +60,7 @@ function Picture({ p, detail = false }) {
           (detail ? "/api/photo/posts/" : "/api/photo/art/") +
           p.id +
           "?v=" +
-          p.observed
+          (p.portrait ?? p.observed)
         }
         alt={detail ? p.name : p.name + " 일러스트"}
       />
@@ -417,6 +418,89 @@ async function read(file) {
   img.close();
   return c.toDataURL("image/jpeg", 0.87);
 }
+
+function ProfileChoice({ photo, reference, choose }) {
+  const [result, setResult] = useState(null);
+  const [retry, again] = useState(0);
+  useEffect(() => {
+    const controller = new AbortController();
+    const timer = setTimeout(async () => {
+      try {
+        const res = await fetch("/api/profile-preview", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ photo, reference }),
+          signal: controller.signal,
+        });
+        if (!res.ok) throw Error();
+        const data = await res.json();
+        if (!controller.signal.aborted)
+          setResult({ photo, reference, ...data });
+      } catch {
+        if (!controller.signal.aborted)
+          setResult({ photo, reference, error: true });
+      }
+    }, 220);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [photo, reference, retry]);
+  const shown =
+    result?.photo === photo && result.reference === reference ? result : null;
+  return (
+    <fieldset className="profile-choice">
+      <legend>눈사람 프로필</legend>
+      <div className="profile-samples">
+        {names.map((name, i) => (
+          <button
+            type="button"
+            key={name}
+            aria-pressed={reference === i}
+            aria-label={name + " 그림 선택"}
+            onClick={() => choose(i)}
+          >
+            <SnowPhoto alt="" src={"/pins/" + i + ".png"} />
+            {name}
+          </button>
+        ))}
+      </div>
+      <button
+        className="profile-auto"
+        type="button"
+        aria-pressed={reference == null}
+        onClick={() => choose(null)}
+      >
+        사진에 맞춰 자동 선택
+      </button>
+      <div role="status">
+        {!shown ? (
+          "프로필을 그리는 중이에요…"
+        ) : shown.error ? (
+          <button
+            type="button"
+            onClick={() => {
+              setResult(null);
+              again((x) => x + 1);
+            }}
+          >
+            미리보기 다시 시도
+          </button>
+        ) : (
+          <>
+            <div className="profile-result">
+              <SnowPhoto src={shown.art} alt="피드 일러스트 미리보기" />
+              <SnowPhoto src={shown.pin} alt="지도 프로필 미리보기" />
+            </div>
+            <small>
+              {names[shown.index]} 그림 · 피드와 지도에 이렇게 보여요.
+            </small>
+          </>
+        )}
+      </div>
+    </fieldset>
+  );
+}
 function Editor({ me, p, open }) {
   const [b, set] = useState(() => ({
     maker: "made",
@@ -488,6 +572,7 @@ function Editor({ me, p, open }) {
         analysis: null,
         source: camera ? "camera" : "upload",
         photo: await read(file),
+        reference: null,
         instagram: "",
         taken: shot > 0 && shot <= stamp() ? shot : camera ? stamp() : b.taken,
       });
@@ -531,9 +616,21 @@ function Editor({ me, p, open }) {
           </label>
         ))}
       </div>
+      <small>
+        사진을 선택하면 프로필 미리보기를 위해 앱 서버로 전송해요. 저장하기
+        전에는 파일로 남기지 않아요.
+      </small>
       {b.photo ? (
         <>
-          <SnowPhoto alt="등록 미리보기" src={b.photo} />
+          <ProfileChoice
+            photo={b.photo}
+            reference={b.reference}
+            choose={(reference) => patch({ reference })}
+          />
+          <details>
+            <summary>상세 화면에 공개되는 실제 사진</summary>
+            <SnowPhoto alt="등록 미리보기" src={b.photo} />
+          </details>
           <small>
             직접 찍었거나 공유·변형할 권한이 있는 사진만 올려주세요. 피드와
             지도에는 캐릭터가, 상세 화면에는 실제 사진이 공개돼요.

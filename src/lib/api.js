@@ -1,3 +1,4 @@
+import { validReference } from "./references.mjs";
 import { db } from "./db";
 import { mix } from "./mix.mjs";
 import { predict, forecastWeather, siteOptions } from "./melt.mjs";
@@ -5,7 +6,7 @@ import { NextResponse } from "next/server";
 import sharp from "sharp";
 import { randomUUID } from "node:crypto";
 import { mkdir, writeFile, readFile } from "node:fs/promises";
-import { thumbnail, clearFiles } from "./illustrate.mjs";
+import { thumbnail, clearFiles, renderProfile, marker } from "./illustrate.mjs";
 const env = process.env,
   prod = env.NODE_ENV === "production",
   base = env.BASE_URL || "http://localhost:3000";
@@ -26,7 +27,7 @@ const clean = (x, n) =>
     .slice(0, n);
 const status = (x) =>
   ({ "생존 중": "alive", "녹는 중": "melting", 사라짐: "gone" })[x];
-const select = `select f.*,(select diameter_cm from snowmen where id=f.id) diameter,(select site from snowmen where id=f.id) site,user_id=$1 mine,exists(select from likes where snowman_id=f.id and user_id=$1) liked from feed f`;
+const select = `select f.*,(select max(id) from photos where snowman_id=f.id and status_log_id is null) as portrait,(select diameter_cm from snowmen where id=f.id) diameter,(select site from snowmen where id=f.id) site,user_id=$1 mine,exists(select from likes where snowman_id=f.id and user_id=$1) liked from feed f`;
 function publicRow(row) {
   delete row.user_id;
   return row;
@@ -240,6 +241,7 @@ async function mutate(id, uid, b, action) {
           )[0].id;
       }
       if (b.photo) {
+        check(b.reference == null || validReference(b.reference));
         const bytes = await photo(b.photo);
         fresh = "/api/photo/" + randomUUID();
         await mkdir(".uploads", { recursive: true });
@@ -251,10 +253,11 @@ async function mutate(id, uid, b, action) {
           );
         const pic = (
           await run(
-            "insert into photos(snowman_id,status_log_id,image_url) values($1,$2,$3) returning id",
+            "insert into photos(snowman_id,status_log_id,image_url,reference_id) values($1,$2,$3,$4) returning id",
             id,
             log,
             fresh,
+            log ? null : (b.reference ?? null),
           )
         )[0];
         if (b.analysis && !log)
@@ -398,7 +401,7 @@ export async function handle(req) {
       if (kind === "posts") return await getPost(id, uid);
       if (kind === "photo") {
         const p = await one(
-          "select image_url from photos where " +
+          "select image_url,reference_id from photos where " +
             (id === "history"
               ? "status_log_id=$1"
               : "snowman_id=$1 and status_log_id is null") +
@@ -407,12 +410,15 @@ export async function handle(req) {
         );
         check(p, "사진 없음", 404);
         if (id === "art" || id === "pin") {
-          return new Response(await thumbnail(filename(p.image_url), id), {
-            headers: {
-              "Content-Type": id === "art" ? "image/jpeg" : "image/png",
-              "Cache-Control": "no-store",
+          return new Response(
+            await thumbnail(filename(p.image_url), id, p.reference_id),
+            {
+              headers: {
+                "Content-Type": id === "art" ? "image/jpeg" : "image/png",
+                "Cache-Control": "no-store",
+              },
             },
-          });
+          );
         }
         return new Response(await readFile(filename(p.image_url)), {
           headers: {
@@ -462,6 +468,19 @@ export async function handle(req) {
         "파일이 너무 큽니다",
       );
       const b = await req.json();
+      if (path === "profile-preview" && method === "POST") {
+        check(b.reference == null || validReference(b.reference));
+        const { art, index } = await renderProfile(
+          await photo(b.photo),
+          b.reference,
+        );
+        const pin = await marker(art);
+        return json({
+          index,
+          pin: "data:image/png;base64," + pin.toString("base64"),
+          art: "data:image/jpeg;base64," + art.toString("base64"),
+        });
+      }
       if (path === "preview" && method === "POST") {
         check(
           b.lat >= 32 &&

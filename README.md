@@ -20,6 +20,8 @@
 
 ### 사진과 위치
 
+사진을 선택하면 앱 서버에 미리보기 요청을 보냅니다. 여섯 가지 예시 중 사진의 색에 맞춰 자동으로 선택하거나 직접 기준 그림을 고릅니다. 예시와 같은 눈사람 도형을 사용해 사진의 비율과 색상, 배경을 반영합니다. 미리보기는 디스크에 저장하지 않습니다. 기존 게시물은 대표 사진을 다시 선택할 때 기준 그림을 변경할 수 있습니다.
+
 - 직접 올린 사진은 피드에서 눈사람 일러스트로 표시됩니다. 지도에서는 숫자를 누르면 확대되고, 가까이에서는 원형 프로필이 보입니다. 겹치는 프로필을 누르면 목록에서 선택할 수 있습니다. 상세 화면과 공유 이미지에는 실제 사진을 사용합니다.
 - 서버는 사진 중앙의 밝은 부분과 색상으로 눈사람의 비율과 모자·목도리 색을 추정합니다. 사진 배경은 색 단계를 줄여 겨울색으로 표현합니다. 직접 그린 SVG 캐릭터를 사용하며 이 기능에 외부 AI 호출이나 API 키가 필요하지 않습니다. 가운데에 눈사람 한 개가 크게 보이는 사진에서 가장 잘 동작합니다. 여러 눈사람이나 복잡한 배경은 다르게 표현될 수 있습니다.
 - 본인이 촬영했거나 공유 및 변형 권한이 있는 사진을 사용하세요. 일러스트는 익명화 수단이 아니며 실제 사진이 공개됩니다. Instagram 링크는 원본 사진을 내려받아 변환하지 않습니다.
@@ -80,7 +82,7 @@ npm.cmd run dev
 
 ## 데이터베이스
 
-[마이그레이션 004](db/migrations/004_site.sql)까지 적용한 기준으로 서비스 테이블 10개, 조회용 뷰 1개, 적용 이력 테이블 1개입니다. **게시물의 현재 상태**, **방문 시 확인한 기록**, **기상 예측**을 따로 저장합니다.
+[마이그레이션 005](db/migrations/005_profile.sql)까지 적용한 기준으로 서비스 테이블 10개, 조회용 뷰 1개, 적용 이력 테이블 1개입니다. **게시물의 현재 상태**, **방문 시 확인한 기록**, **기상 예측**을 따로 저장합니다.
 
 ### 테이블 관계
 
@@ -132,7 +134,7 @@ erDiagram
 | `users` | `id bigint` | `kakao_id text`, `nickname text`, `profile_image_url text?`, `created_at timestamptz` |
 | `sessions` | `token uuid` | `user_id bigint`, `expires timestamptz` |
 | `snowmen` | `id bigint` | `user_id bigint`, `name text`, `description text`, `is_maker boolean`, `source text`, `instagram_url text?`, `latitude double precision`, `longitude double precision`, `location_source text`, `location_visibility text`, `address text?`, `sido text?`, `sigungu text?`, `height_cm integer?`, `snow_hardness text?`, `status text`, `made_at timestamptz`, `gone_at timestamptz?`, `created_at timestamptz`, `updated_at timestamptz`, `sun real`, `shape text`, `diameter_cm integer?`, `site jsonb` |
-| `photos` | `id bigint` | `snowman_id bigint`, `status_log_id bigint?`, `image_url text`, `created_at timestamptz` |
+| `photos` | `id bigint` | `snowman_id bigint`, `status_log_id bigint?`, `image_url text`, `created_at timestamptz`, `reference_id smallint?` |
 | `status_logs` | `id bigint` | `snowman_id bigint`, `user_id bigint?`, `status text`, `note text`, `observed_at timestamptz` |
 | `likes` | `snowman_id bigint`<br>`user_id bigint` | `created_at timestamptz` |
 | `comments` | `id bigint` | `snowman_id bigint`, `user_id bigint`, `content text`, `created_at timestamptz` |
@@ -180,8 +182,9 @@ LIMIT 10;
 | [002_app.sql](db/migrations/002_app.sql) | 세션, 햇빛 계수와 형태, 피드 뷰 추가 |
 | [003_melt.sql](db/migrations/003_melt.sql) | 몸통 지름, 강우량과 신적설량, 기상 조회 시각과 예측 인덱스 추가 |
 | [004_site.sql](db/migrations/004_site.sql) | 현장 조건과 시간대별 기상 상세값을 JSONB로 추가 |
+| [005_profile.sql](db/migrations/005_profile.sql) | 사진별 기준 일러스트 번호(0~5, NULL이면 자동 선택) |
 
-[마이그레이션 실행기](scripts/db-migrate.mjs)는 `schema_migrations`에서 적용한 파일명을 확인한 뒤 새 파일만 이름순으로 실행합니다. 각 파일은 별도 트랜잭션으로 처리됩니다. 이미 적용한 SQL은 유지하고 다음 변경은 `005_*.sql`로 추가하세요.
+[마이그레이션 실행기](scripts/db-migrate.mjs)는 `schema_migrations`에서 적용한 파일명을 확인한 뒤 새 파일만 이름순으로 실행합니다. 각 파일은 별도 트랜잭션으로 처리됩니다. 이미 적용한 SQL은 유지하고 다음 변경은 `006_*.sql`로 추가하세요.
 
 ## API 문서
 
@@ -198,6 +201,7 @@ LIMIT 10;
 | POST | /api/posts/:id/history | 변화 기록 | status, photo, estimate | id | 작성자 |
 | GET | /api/photo/posts/:id, /api/photo/history/:id | 사진 | 게시물 또는 이력 id | JPEG | 공개 |
 | GET | /api/photo/art/:id, /api/photo/pin/:id | 피드 일러스트, 지도 프로필 | 게시물 id | JPEG, PNG | 공개 |
+| POST | /api/profile-preview | 프로필 미리보기 | photo, reference | 그림 번호, 피드 JPEG, 지도 PNG | 로그인 |
 | POST | /api/preview | 등록 전 융해 예측 | 위치·크기·환경·시간 | 시간별 예보 기반 추정 | 로그인 |
 | GET | /api/forecast/:id | 융해 추정 | id | 상태, 예상 시각, 기상 요약 | 공개 |
 | POST | /api/analyze | 사진 분석 | photo | 특징 | 필요 |

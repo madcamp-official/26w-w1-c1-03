@@ -1,7 +1,8 @@
 import sharp from "sharp";
 // Flatten the actual scene into broad, pastel regions. Keep both sides
 // of portrait shots in frame, replacing only the central subject area.
-export async function landscape(input) {
+export async function landscape(input, tree) {
+  const tint = [1, 3, 5].map((i) => parseInt(tree.slice(i, i + 2), 16));
   const w = 192,
     h = 128;
   const data = await sharp(input)
@@ -50,7 +51,9 @@ export async function landscape(input) {
       }
       const mix = leaf || warmth > 40 ? 0.45 : 0.22;
       [r, g, b].forEach((c, k) => {
-        output[i + k] = Math.round(palette[k] * (1 - mix) + c * mix);
+        const shade = palette[k] * (1 - mix) + c * mix;
+        const weight = 0.55 * (1 - l / 255);
+        output[i + k] = Math.round(shade * (1 - weight) + tint[k] * weight);
       });
     }
   // Continue the nearest background colors underneath the redrawn subject.
