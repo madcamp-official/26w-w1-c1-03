@@ -159,11 +159,17 @@ function useCountdowns(rows, rev) {
   useEffect(() => {
     if (!ids) return;
     let live = true;
-    api("/countdown?ids=" + ids)
-      .then((data) => {
-        if (live) setMap((prev) => ({ ...prev, ...data }));
-      })
-      .catch(() => {});
+    const list = ids.split(",");
+    // The countdown endpoint accepts at most 48 IDs per request.
+    async function load() {
+      for (let i = 0; live && i < list.length; i += 48) {
+        const data = await api(
+          "/countdown?ids=" + list.slice(i, i + 48).join(","),
+        ).catch(() => null);
+        if (live && data) setMap((prev) => ({ ...prev, ...data }));
+      }
+    }
+    load();
     return () => {
       live = false;
     };
@@ -279,12 +285,38 @@ export default function App({ initialId = null }) {
       filter:
         page === 3 ? filter : page === 0 && filter === "archive" ? filter : "",
     });
+  const feedRequest = useRef(null);
+  const [loadingMore, setLoadingMore] = useState(false);
+  async function loadMore() {
+    const request = feedRequest.current;
+    if (!request?.ready || request.loading || request.path !== path) return;
+    request.loading = true;
+    setLoadingMore(true);
+    try {
+      const data = await api(path + "&offset=" + request.offset);
+      if (feedRequest.current !== request) return;
+      request.offset += data.length;
+      const seen = new Set(rows.map((row) => row.id));
+      set([...rows, ...data.filter((row) => !seen.has(row.id))]);
+      next(data.length === 24);
+    } catch (e) {
+      if (feedRequest.current === request) notify(e);
+    } finally {
+      request.loading = false;
+      if (feedRequest.current === request) setLoadingMore(false);
+    }
+  }
   useEffect(() => {
     let live = true;
+    const request = { path, ready: false, loading: false, offset: 0 };
+    feedRequest.current = request;
     if (page !== 1)
       api(path)
         .then((a) => {
           if (live) {
+            request.ready = true;
+            request.offset = a.length;
+            setLoadingMore(false);
             fail("");
             set(a);
             next(a.length === 24);
@@ -292,12 +324,15 @@ export default function App({ initialId = null }) {
         })
         .catch((e) => {
           if (live) {
+            setLoadingMore(false);
+            next(false);
             set([]);
             fail(e.message);
           }
         });
     return () => {
       live = false;
+      feedRequest.current = null;
     };
   }, [path, rev, page, me.name]);
   const open = (id) => {
@@ -671,13 +706,10 @@ export default function App({ initialId = null }) {
             {more && (
               <button
                 className="more"
-                onClick={async () => {
-                  const a = await api(path + "&offset=" + rows.length);
-                  set([...rows, ...a]);
-                  next(a.length === 24);
-                }}
+                disabled={loadingMore}
+                onClick={loadMore}
               >
-                더 보기
+                {loadingMore ? "불러오는 중…" : "더 보기"}
               </button>
             )}
           </>
