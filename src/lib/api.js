@@ -4,7 +4,7 @@ import { mix } from "./mix.mjs";
 import { predict, forecastWeather, siteOptions } from "./melt.mjs";
 import { NextResponse } from "next/server";
 import sharp from "sharp";
-import { randomUUID, createHash } from "node:crypto";
+import { randomUUID, randomBytes, createHash } from "node:crypto";
 import { mkdir, writeFile, readFile } from "node:fs/promises";
 import { illustrate, marker, thumbnail, clearFiles } from "./illustrate.mjs";
 import { normalize } from "./snowmoji.mjs";
@@ -659,6 +659,20 @@ export async function handle(req) {
       if (path === "posts") return await list(params, uid);
       if (kind === "posts") return await getPost(id, uid);
       if (kind === "photo") {
+        if (id === "share") {
+          check(/^[a-z0-9]{6,20}$/.test(action));
+          const s = await one(
+            "select image_url from shares where code=$1",
+            action,
+          );
+          check(s, "공유 이미지 없음", 404);
+          return new Response(await readFile(filename(s.image_url)), {
+            headers: {
+              "Content-Type": "image/jpeg",
+              "Cache-Control": "public, max-age=31536000, immutable",
+            },
+          });
+        }
         const p = await one(
           "select image_url from photos where " +
             (id === "history"
@@ -790,6 +804,39 @@ export async function handle(req) {
           "demo-" + randomUUID(),
           "눈꽃" + Math.floor(Math.random() * 9999),
         );
+      if (method === "POST" && path === "shares") {
+        check(
+          Number(req.headers.get("content-length")) < 9000000,
+          "파일이 너무 큽니다",
+        );
+        const b = await req.json();
+        const postId = Number(b.postId);
+        check(Number.isSafeInteger(postId) && postId > 0);
+        const exists = await one("select id from snowmen where id=$1", postId);
+        check(exists, "존재하지 않는 게시물입니다", 404);
+        const bytes = await photo(b.image);
+        const fileId = randomUUID();
+        const imageUrl = "/api/photo/" + fileId;
+        await mkdir(".uploads", { recursive: true });
+        await writeFile(".uploads/" + fileId + ".jpg", bytes);
+        const code = randomBytes(8)
+          .toString("base64url")
+          .replace(/[^a-zA-Z0-9]/g, "")
+          .toLowerCase()
+          .slice(0, 10);
+        await q(
+          "insert into shares(code,snowman_id,image_url,memo) values($1,$2,$3,$4)",
+          code,
+          postId,
+          imageUrl,
+          clean(b.memo, 100),
+        );
+        return json({
+          code,
+          url: base + "/share/" + code,
+          imageUrl: base + "/api/photo/share/" + code,
+        });
+      }
       check(uid, "로그인해 주세요", 401);
       if (path === "logout") {
         await q("delete from sessions where token=$1", token);
