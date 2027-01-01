@@ -10,7 +10,7 @@
     "db:start": "node --env-file=.env scripts/db-start.mjs",
     "db:migrate": "node --env-file=.env scripts/db-migrate.mjs",
     "db:seed": "node --env-file=.env scripts/db-seed.mjs",
-    "test": "node --test scripts/melt.test.mjs scripts/art.test.mjs scripts/mix.test.mjs scripts/traits.test.mjs",
+    "test": "node --test scripts/melt.test.mjs scripts/art.test.mjs scripts/mix.test.mjs scripts/traits.test.mjs scripts/traits-extra.test.mjs",
     "test:api": "node scripts/smoke.mjs"
   },
   "dependencies": {

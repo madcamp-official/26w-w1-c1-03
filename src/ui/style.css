@@ -619,6 +619,7 @@ form.line button {
   margin: 0 0 14px;
 }
 .traits {
+  min-width: 0;
   border: 0;
   padding: 14px;
   margin: 14px 0;
@@ -656,6 +657,72 @@ form.line button {
 }
 .traits .reading img {
   opacity: 0.35;
+}
+.picker button {
+  min-width: 44px;
+  min-height: 44px;
+  background: #fff;
+  color: var(--night);
+  border: 2px solid transparent;
+  border-radius: 12px;
+  font-weight: 650;
+}
+.picker button[aria-pressed="true"] {
+  border-color: var(--night);
+}
+.picker-groups,
+.picker-fields {
+  display: flex;
+  gap: 5px;
+  margin-bottom: 8px;
+}
+.picker-groups button {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 8px 1px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.picker-groups button[aria-pressed="true"] {
+  background: var(--night);
+  color: #fff;
+}
+.picker-fields {
+  flex-wrap: wrap;
+}
+.picker-fields button {
+  padding: 6px 12px;
+  font-size: 14px;
+  border-radius: 999px;
+}
+.picker-parts,
+.picker-colors {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(64px, 1fr));
+  gap: 8px;
+  margin-top: 12px;
+}
+.picker-parts button,
+.picker-colors button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  padding: 6px 2px 8px;
+  font-size: 13px;
+  line-height: 1.25;
+  word-break: keep-all;
+}
+.picker-parts img {
+  width: 100%;
+  max-width: 84px;
+}
+.picker-colors i {
+  width: 32px;
+  height: 32px;
+  border: 2px solid var(--night);
+  border-radius: 50%;
 }
 .position-mode {
   display: flex;

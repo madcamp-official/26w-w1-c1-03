@@ -49,7 +49,13 @@ const draft = {
   density: 1,
   status: "생존 중",
   visibility: "approximate",
-  traits: { hat: "top_hat", mood: "<script>", buttons: 9 },
+  traits: {
+    hat: "antlers",
+    held: "fish_bread",
+    kind: "bear",
+    mood: "<script>",
+    buttons: 9,
+  },
 };
 await call("", "", draft, "POST", 401);
 const { id } = await call(a, "", draft);
@@ -72,8 +78,8 @@ try {
   assert.equal(post.lng, 127.36);
   assert.equal(post.mine, false);
   assert.deepEqual(
-    [post.traits.hat, post.traits.mood, post.traits.buttons],
-    ["top_hat", "calm", 3],
+    ["hat", "held", "kind", "mood", "buttons"].map((k) => post.traits[k]),
+    ["antlers", "fish_bread", "bear", "calm", 3],
   );
   assert((await call(a, "?bounds=36,37,127,128")).some((p) => p.id === id));
   assert(!(await call(a, "?bounds=33,34,125,126")).some((p) => p.id === id));
