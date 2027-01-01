@@ -1,39 +1,89 @@
 import { Melt, useForecast, summary } from "./Melt";
 import SnowPhoto from "./Photo";
 import React, { useEffect, useState, useEffectEvent } from "react";
-import { Heart, Share2 } from "lucide-react";
+import { Heart, Share2, Link2, Camera, Footprints } from "lucide-react";
 import { api, Picture, Badge, read, date, notify } from "./main";
+import { toast } from "./toast";
 import SnowMap from "./Map";
+
+function postUrl(id) {
+  return location.origin + "/post/" + id;
+}
+
+function roundRect(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, r);
+  ctx.closePath();
+}
+
 async function share(p, estimate) {
   const canvas = document.createElement("canvas");
   canvas.width = 900;
   canvas.height = 1600;
   const ctx = canvas.getContext("2d");
+
+  // 따뜻한 크림 도트 페이퍼 배경
   ctx.fillStyle = "#fffbf2";
   ctx.fillRect(0, 0, 900, 1600);
+  ctx.fillStyle = "#e6dfd0";
+  for (let y = 32; y < 1600; y += 36) {
+    for (let x = 32; x < 900; x += 36) {
+      ctx.beginPath();
+      ctx.arc(x, y, 2.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  // 외곽 카드 프레임
+  ctx.fillStyle = "#1b1a1c";
+  roundRect(ctx, 48, 52, 816, 1508, 36);
+  ctx.fill();
+  ctx.fillStyle = "#ffffff";
+  roundRect(ctx, 38, 42, 816, 1508, 36);
+  ctx.fill();
   ctx.strokeStyle = "#1b1a1c";
-  ctx.lineWidth = 8;
-  ctx.strokeRect(34, 34, 832, 1532);
-  const write = (s, y, size, color = "#1b1a1c") => {
-    ctx.fillStyle = color;
-    ctx.font = "bold " + size + "px sans-serif";
-    ctx.fillText(s, 68, y, 764);
-  };
-  const logo = new Image();
-  logo.src = "/logo.svg";
-  await logo.decode();
-  ctx.drawImage(logo, 64, 62, 312, 90);
-  ctx.fillStyle = "#596068";
-  ctx.font = "bold 32px sans-serif";
-  ctx.fillText("동네 눈사람 도감", 400, 124, 432);
+  ctx.lineWidth = 6;
+  ctx.stroke();
+
+  // Snowlog 로고 헤더
+  try {
+    const logo = new Image();
+    logo.src = "/logo.svg";
+    await logo.decode();
+    ctx.drawImage(logo, 74, 82, 276, 80);
+  } catch {
+    ctx.fillStyle = "#1b1a1c";
+    ctx.font = "800 48px sans-serif";
+    ctx.fillText("Snowlog", 78, 138);
+  }
+
+  // 상태·시계 배지
+  const badgeText = "⏱ " + p.status + " · " + estimate;
+  ctx.font = "700 28px sans-serif";
+  const bw = Math.min(720, ctx.measureText(badgeText).width + 48);
+  ctx.fillStyle = p.status === "사라짐" ? "#eceef2" : p.status === "녹는 중" ? "#ffebd1" : "#d9f0df";
+  roundRect(ctx, 78, 192, bw, 56, 28);
+  ctx.fill();
+  ctx.strokeStyle = "#1b1a1c";
+  ctx.lineWidth = 4;
+  ctx.stroke();
+  ctx.fillStyle = "#1b1a1c";
+  ctx.fillText(badgeText, 102, 230, bw - 48);
+
+  // 사진/일러스트 포토 프레임
+  ctx.fillStyle = "#eef8fa";
+  roundRect(ctx, 78, 282, 736, 760, 24);
+  ctx.fill();
+  ctx.save();
+  roundRect(ctx, 78, 282, 736, 760, 24);
+  ctx.clip();
   if (p.image || p.sample != null) {
     const img = new Image();
     const svg = p.image
       ? null
-      : document.querySelector("article .cover svg").cloneNode(true);
-    // 그림으로 바꾼 SVG는 바깥 파일을 읽지 못하므로 캐릭터를 안에 넣습니다.
+      : document.querySelector("article .cover svg")?.cloneNode(true);
     const figure = svg?.querySelector("image");
-    if (figure)
+    if (figure) {
       figure.setAttribute(
         "href",
         "data:image/svg+xml;charset=utf-8," +
@@ -41,6 +91,7 @@ async function share(p, estimate) {
             await (await fetch(figure.getAttribute("href"))).text(),
           ),
       );
+    }
     img.src = p.image
       ? "/api/photo/posts/" + p.id
       : "data:image/svg+xml;charset=utf-8," +
@@ -53,40 +104,71 @@ async function share(p, estimate) {
             .replace('width="100%"', 'width="480"'),
         );
     await img.decode();
-    const scale = Math.min(780 / img.width, 840 / img.height);
+    const scale = Math.max(736 / img.width, 760 / img.height);
     ctx.drawImage(
       img,
-      (900 - img.width * scale) / 2,
-      620 - (img.height * scale) / 2,
+      78 + (736 - img.width * scale) / 2,
+      282 + (760 - img.height * scale) / 2,
       img.width * scale,
       img.height * scale,
     );
-  } else write("Instagram · " + p.name, 600, 48);
-  write(p.name, 1120, 68, "#1b1a1c");
-  write(p.area, 1215, 42, "#596068");
-  write(p.status + " · " + estimate, 1320, 44, "#f2703d");
-  write(location.href, 1500, 26, "#7b8088");
+  } else {
+    ctx.fillStyle = "#1b1a1c";
+    ctx.font = "700 44px sans-serif";
+    ctx.fillText("Instagram · " + p.name, 120, 660, 660);
+  }
+  ctx.restore();
+  ctx.strokeStyle = "#1b1a1c";
+  ctx.lineWidth = 5;
+  roundRect(ctx, 78, 282, 736, 760, 24);
+  ctx.stroke();
+
+  // 하단 캡션
+  ctx.fillStyle = "#1b1a1c";
+  ctx.font = "800 64px sans-serif";
+  ctx.fillText(p.name, 80, 1140, 732);
+  ctx.fillStyle = "#5d5c62";
+  ctx.font = "700 36px sans-serif";
+  ctx.fillText(p.area, 80, 1212, 732);
+  if (p.intro) {
+    ctx.fillStyle = "#2f2e33";
+    ctx.font = "500 30px sans-serif";
+    ctx.fillText(p.intro.slice(0, 42), 80, 1286, 732);
+  }
+  ctx.fillStyle = "#8a8680";
+  ctx.font = "600 26px sans-serif";
+  ctx.fillText(postUrl(p.id), 80, 1482, 732);
+
   const file = new File(
     [await new Promise((r) => canvas.toBlob(r))],
-    "snow.png",
+    `snowlog-${p.id}.png`,
     { type: "image/png" },
   );
   if (navigator.canShare?.({ files: [file] }))
     return navigator.share({
       files: [file],
-      url: location.href,
-      title: p.name,
+      url: postUrl(p.id),
+      title: p.name + " · Snowlog",
     });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(file);
   a.download = file.name;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  toast("공유 카드를 저장했어요!", "ok");
 }
+
 export default function Detail({ id, me, close, login, edit }) {
   const [p, set] = useState(),
     [body, type] = useState(""),
-    [rev, reload] = useState(0);
+    [rev, reload] = useState(0),
+    [reporting, setReporting] = useState(false),
+    [deleting, setDeleting] = useState(false),
+    [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 60000);
+    return () => clearInterval(t);
+  }, []);
   const path = "/posts/" + id;
   const dismiss = useEffectEvent(close);
   useEffect(() => {
@@ -108,27 +190,65 @@ export default function Detail({ id, me, close, login, edit }) {
     if (!me.name) return login();
     try {
       await api(path + "/" + action, data);
-      if (action === "comment") type("");
+      if (action === "comment") {
+        type("");
+        toast("댓글을 남겼어요!", "ok");
+      }
+      if (action === "visit") {
+        toast(
+          data.visited ? "방문 도장을 찍었어요!" : "방문 표시를 취소했어요.",
+          data.visited ? "ok" : "info",
+        );
+      }
       reload((x) => x + 1);
+      return true;
     } catch (e) {
       notify(e);
+      return false;
+    }
+  }
+  async function copyLink() {
+    try {
+      await navigator.clipboard.writeText(postUrl(p.id));
+      toast("공유 링크를 복사했어요!", "ok");
+    } catch {
+      toast(postUrl(p.id));
     }
   }
   return (
-    <>
-      <h2>{p.name}</h2>
-      <div className="cover">
-        <Picture p={p} detail />
-        <Badge p={p} />
+    <div className="detail-note">
+      <div className="note-header">
+        <div className="note-date-line">
+          <span>{p.area}</span>
+          <span>·</span>
+          <span>{date(p.taken)}</span>
+        </div>
+        <div className="note-title-row">
+          <h2>{p.name}</h2>
+          <span className="note-maker">
+            {p.maker === "made" ? "직접 만듦" : "발견함"}
+          </span>
+        </div>
       </div>
-      <p className="intro">{p.intro}</p>
-      <small>
-        {p.nickname} · {p.maker === "made" ? "직접 만듦" : "발견함"} ·{" "}
-        {p.visibility === "exact" ? "정확한 위치" : "대략적 위치"} · 등록{" "}
-        {date(p.created)}
-        <br />
-        촬영 {date(p.taken)} · {p.area} · {p.gps ? "GPS" : "직접 지정"}
-      </small>
+      <div className="note-photo">
+        <div className="cover">
+          <Picture p={p} detail />
+          <Badge p={p} countdown={forecast} now={now} />
+        </div>
+        <div className="note-intro-wrap">
+          <p className={"note-intro" + (p.intro ? "" : " placeholder")}>
+            {p.intro || `${p.area}에서 만난 소중한 겨울 눈사람`}
+          </p>
+          <span className="note-sign">— {p.nickname}</span>
+        </div>
+      </div>
+      <div className="note-meta-tags">
+        <span>
+          {p.visibility === "exact" ? "정확한 위치" : "대략적 위치"}
+        </span>
+        <span>{p.gps ? "GPS 기록" : "지도 지정"}</span>
+        <span>등록 {date(p.created)}</span>
+      </div>
       <Melt f={forecast} />
       <div className="line actions">
         <button
@@ -140,6 +260,15 @@ export default function Detail({ id, me, close, login, edit }) {
           {p.hearts}
         </button>
         <button
+          className={p.visited ? "visit-btn active" : "visit-btn"}
+          aria-label={"방문 " + (p.visits ?? 0) + "명"}
+          aria-pressed={!!p.visited}
+          onClick={() => act("visit", { visited: !p.visited })}
+        >
+          <Footprints className={p.visited ? "visited" : ""} />
+          방문 {p.visits ?? 0}
+        </button>
+        <button
           onClick={() =>
             share(p, estimate).catch(
               (e) => e.name !== "AbortError" && notify(e),
@@ -147,59 +276,127 @@ export default function Detail({ id, me, close, login, edit }) {
           }
         >
           <Share2 />
-          공유 이미지
+          공유 카드
         </button>
-        {p.mine && (
+        <button type="button" onClick={copyLink}>
+          <Link2 />
+          링크 복사
+        </button>
+        {p.mine && !deleting && (
           <>
             <button onClick={() => edit(p)}>수정</button>
+            <button onClick={() => setDeleting(true)}>삭제</button>
+          </>
+        )}
+      </div>
+      {p.mine && deleting && (
+        <div className="confirm-bar">
+          <span>게시물과 변화 기록을 모두 삭제할까요?</span>
+          <div className="confirm-btns">
             <button
+              type="button"
+              className="danger"
               onClick={async () => {
-                if (confirm("게시물과 기록을 삭제할까요?")) {
+                try {
                   await api(path, {}, "DELETE");
+                  toast("게시물을 삭제했어요.", "ok");
                   close();
+                } catch (e) {
+                  notify(e);
                 }
               }}
             >
               삭제
             </button>
-          </>
-        )}
-      </div>
+            <button type="button" onClick={() => setDeleting(false)}>
+              취소
+            </button>
+          </div>
+        </div>
+      )}
       <SnowMap pos={[p.lat, p.lng]} mark={p} />
-      <h3>변화 기록</h3>
+      {p.visitors?.length > 0 && (
+        <section className="visitors">
+          <h4>
+            <Footprints />
+            다녀간 사람들 ({p.visits ?? p.visitors.length}명)
+          </h4>
+          <div className="visitor-chips">
+            {p.visitors.map((v, idx) => (
+              <span key={idx}>{v.nickname}</span>
+            ))}
+          </div>
+        </section>
+      )}
+      <h3>생존 · 변화 기록</h3>
       <p>
-        {date(p.taken)} · {p.size}cm · {p.shape}
+        {date(p.taken)} · {p.nickname} · {p.size}cm · {p.shape}
       </p>
       {p.history.map((h) => (
-        <p key={h.id}>
-          {date(h.created)} · {h.status} · 직전 예상 {h.estimate}
+        <div className="history-item" key={h.id}>
+          <p>
+            <b>{h.nickname}</b> · {date(h.created)} · {h.status}
+            {h.estimate ? ` · 직전 예상 ${h.estimate}` : ""}
+          </p>
           {h.image && (
             <SnowPhoto alt="상태 기록" src={"/api/photo/history/" + h.id} />
           )}
-        </p>
+        </div>
       ))}
-      {p.mine && (
-        <form
-          onSubmit={async (e) => {
-            e.preventDefault();
-            const f = new FormData(e.target),
-              photo = f.get("photo");
-            await act("history", {
+      <form
+        className="report-form"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          if (!me.name) return login();
+          const form = e.currentTarget;
+          const f = new FormData(form),
+            photo = f.get("photo");
+          if (!p.mine && (!photo || !photo.size)) {
+            return toast("현장 사진을 함께 올려 주세요.", "error");
+          }
+          setReporting(true);
+          try {
+            const ok = await act("history", {
               status: f.get("status"),
               estimate,
-              photo: photo.size ? await read(photo) : null,
+              photo: photo?.size ? await read(photo) : null,
             });
-          }}
-        >
-          <select name="status" defaultValue={p.status}>
-            <option>생존 중</option>
-            <option>녹는 중</option>
-            <option>사라짐</option>
-          </select>
-          <input name="photo" type="file" accept="image/*" />
-          <button className="soft">상태 기록하기</button>
-        </form>
-      )}
+            if (ok) {
+              form.reset();
+              toast("눈사람 상태를 최신화했어요!", "ok");
+            }
+          } finally {
+            setReporting(false);
+          }
+        }}
+      >
+        <p className="report-title">
+          <Camera />
+          {p.mine
+            ? "내 눈사람 상태 업데이트"
+            : "지나가다 보셨나요? 현장 사진으로 상태 제보하기"}
+        </p>
+        {!p.mine && (
+          <small>
+            생존 중·녹는 중 제보는 눈사람 사진 확인 후 상태와 녹는 시각이 바로
+            최신화돼요.
+          </small>
+        )}
+        <select name="status" defaultValue={p.status}>
+          <option>생존 중</option>
+          <option>녹는 중</option>
+          <option>사라짐</option>
+        </select>
+        <input
+          name="photo"
+          type="file"
+          accept="image/*"
+          required={!p.mine}
+        />
+        <button className="soft" disabled={reporting}>
+          {reporting ? "확인 및 저장 중…" : p.mine ? "상태 기록하기" : "현장 상태 제보하기"}
+        </button>
+      </form>
       <h3>댓글 {p.replies}</h3>
       {p.comments.map((c) => (
         <p className="comment" key={c.id}>
@@ -222,6 +419,6 @@ export default function Detail({ id, me, close, login, edit }) {
         />
         <button className="primary">등록</button>
       </form>
-    </>
+    </div>
   );
 }

@@ -1,6 +1,6 @@
 import { Preview } from "./Melt";
 import { FeedLocation } from "./Location";
-import { locate } from "./locate";
+import { locate, warmLocation } from "./locate";
 import SnowPhoto, { Logo } from "./Photo";
 import Traits from "./Traits";
 import React, { useEffect, useState, useRef } from "react";
@@ -18,11 +18,14 @@ import {
   Camera,
   LocateFixed,
   Search,
+  Clock3,
+  Footprints,
 } from "lucide-react";
 import SnowMap from "./Map";
 import Art, { characterUrl } from "./Art";
 import Scene from "./Scene";
 import { useSky } from "./sky";
+import { toast, ToastHost } from "./toast";
 import "./style.css";
 async function api(path, body, method = "POST") {
   const r = await fetch(
@@ -39,9 +42,28 @@ async function api(path, body, method = "POST") {
   if (!r.ok) throw Error(data.error);
   return data;
 }
-const notify = (e) => alert(e.message);
+const notify = (e) => toast(e, "error");
 const date = (t) => new Date(+t).toLocaleString("ko-KR");
+const shortDay = (t) => {
+  const d = new Date(+t);
+  return `${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, "0")}.${String(d.getDate()).padStart(2, "0")}`;
+};
 const stamp = () => Date.now();
+function shortLeft(ms) {
+  if (ms <= 0) return "소멸 임박";
+  const m = Math.ceil(ms / 60000);
+  if (m >= 1440) {
+    const d = Math.floor(m / 1440),
+      h = Math.floor((m % 1440) / 60);
+    return h ? `${d}일 ${h}시간` : `${d}일`;
+  }
+  if (m >= 60) {
+    const h = Math.floor(m / 60),
+      rem = m % 60;
+    return rem ? `${h}시간 ${rem}분` : `${h}시간`;
+  }
+  return `${m}분`;
+}
 const local = (t) =>
   new Date(+t - new Date(+t).getTimezoneOffset() * 60000)
     .toISOString()
@@ -104,46 +126,110 @@ function State({ n }) {
     </svg>
   );
 }
-function Badge({ p }) {
-  const n = ["생존 중", "녹는 중", "사라짐"].indexOf(p.status);
+function Badge({ p, countdown, now }) {
+  if (p.status === "사라짐") {
+    return (
+      <span className="badge b2">
+        <State n={2} />
+        사라짐
+      </span>
+    );
+  }
+  const gone = countdown?.gone ?? p.predicted_gone ?? null;
+  const ms = gone != null && now != null ? +gone - now : null;
+  const urgent =
+    p.status === "녹는 중" ||
+    countdown?.state === "past" ||
+    (ms != null && ms <= 6 * 3600000);
+  let label = p.status;
+  if (countdown?.state === "past") label = "소멸 임박";
+  else if (ms != null) label = shortLeft(ms);
+  else if (countdown?.state === "beyond") label = "여유 있음";
   return (
-    <span className={"badge b" + n}>
-      <State n={n} />
-      {p.status}
+    <span className={"badge " + (urgent ? "b1" : "b0")}>
+      <Clock3 />
+      {label}
     </span>
   );
+}
+function useCountdowns(rows, rev) {
+  const [map, setMap] = useState({});
+  const ids = rows
+    .filter((p) => p.status !== "사라짐")
+    .map((p) => p.id)
+    .join(",");
+  useEffect(() => {
+    if (!ids) return;
+    let live = true;
+    api("/countdown?ids=" + ids)
+      .then((data) => {
+        if (live) setMap((prev) => ({ ...prev, ...data }));
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [ids, rev]);
+  return map;
 }
 function reason(p) {
   if (p.reason === "주변")
     return "주변 " + (p.km < 0.1 ? "100m 이내" : p.km.toFixed(1) + "km");
   return p.reason === "인기" ? "전국 인기" : p.reason;
 }
-export default function App() {
+export default function App({ initialId = null }) {
   const [me, user] = useState({}),
     [page, go] = useState(0),
     [sort, order] = useState("mix"),
+    [rankPeriod, setRankPeriod] = useState("now"),
+    [visitYear, setVisitYear] = useState("all"),
     [center, near] = useState(null),
     [filter, choose] = useState("mine"),
     [area, search] = useState(""),
     [rows, set] = useState([]),
     [more, next] = useState(false),
     [rev, refresh] = useState(0),
-    [modal, show] = useState(null),
+    [modal, show] = useState(() => (initialId ? { id: +initialId } : null)),
     [error, fail] = useState(""),
-    [artMode, setArtMode] = useState(true);
+    [artMode, setArtMode] = useState(true),
+    [now, setNow] = useState(() => Date.now());
+  const countdowns = useCountdowns(rows, rev);
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 60000);
+    return () => clearInterval(t);
+  }, []);
   useEffect(() => {
     api("/me").then(user).catch(notify);
-    const follow = () =>
-      show(+location.hash.slice(1) ? { id: +location.hash.slice(1) } : null);
-    follow();
+  }, [rev]);
+  useEffect(() => {
+    warmLocation();
+    const readId = () => {
+      const m = location.pathname.match(/^\/post\/(\d+)$/);
+      if (m) return +m[1];
+      return +location.hash.slice(1) || null;
+    };
+    const follow = () => {
+      const id = readId();
+      show(id ? { id } : null);
+    };
+    if (!initialId) follow();
     window.addEventListener("hashchange", follow);
-    return () => window.removeEventListener("hashchange", follow);
-  }, []);
+    window.addEventListener("popstate", follow);
+    return () => {
+      window.removeEventListener("hashchange", follow);
+      window.removeEventListener("popstate", follow);
+    };
+  }, [initialId]);
   const path =
     "/posts?" +
     new URLSearchParams({
       area,
       sort: page === 2 ? "popular" : sort,
+      ...(page === 2
+        ? { period: rankPeriod }
+        : page === 3 && filter === "visited" && visitYear !== "all"
+          ? { period: visitYear }
+          : {}),
       ...(page === 0 && sort === "mix" && center
         ? { lat: center.point[0].toFixed(3), lng: center.point[1].toFixed(3) }
         : {}),
@@ -172,12 +258,12 @@ export default function App() {
     };
   }, [path, rev, page, me.name]);
   const open = (id) => {
-    history.replaceState(null, "", "#" + id);
+    history.replaceState(null, "", "/post/" + id);
     show({ id });
     refresh((v) => v + 1);
   };
   const close = () => {
-    history.replaceState(null, "", location.pathname);
+    history.replaceState(null, "", "/");
     show(null);
     refresh((v) => v + 1);
   };
@@ -189,6 +275,8 @@ export default function App() {
     go(i);
     choose("mine");
     order(i === 0 ? "mix" : "recent");
+    if (i === 2) setRankPeriod("now");
+    if (i === 3) setVisitYear("all");
     search("");
     window.scrollTo(0, 0);
   }
@@ -265,7 +353,11 @@ export default function App() {
               [
                 "눈사람 피드",
                 "눈사람 마을",
-                "전국 인기 눈사람",
+                rankPeriod === "now"
+                  ? "전국 인기 눈사람"
+                  : rankPeriod === "all"
+                    ? "역대 전체 명예의 전당"
+                    : `${rankPeriod}년 인기 눈사람`,
                 me.name + "님의 기록",
               ][page]
             }
@@ -289,15 +381,51 @@ export default function App() {
             </label>
           )}
         </div>
+        {page === 3 && me.myStats && (
+          <section className="mypage-stats" aria-label="내 겨울 기록 요약">
+            <button
+              type="button"
+              className={filter === "mine" ? "stat-card active" : "stat-card"}
+              onClick={() => choose("mine")}
+            >
+              <span>등록한 눈사람</span>
+              <strong>{me.myStats.mine}개</strong>
+            </button>
+            <button
+              type="button"
+              className={
+                filter === "visited" ? "stat-card active" : "stat-card"
+              }
+              onClick={() => choose("visited")}
+            >
+              <span>
+                <Footprints className="visited" /> 방문한 눈사람
+              </span>
+              <strong>{me.myStats.visited}곳</strong>
+            </button>
+            <button
+              type="button"
+              className={filter === "liked" ? "stat-card active" : "stat-card"}
+              onClick={() => choose("liked")}
+            >
+              <span>
+                <Heart className="liked" /> 좋아요
+              </span>
+              <strong>{me.myStats.liked}개</strong>
+            </button>
+          </section>
+        )}
         {(page === 0 || page === 3) && (
           <div className="filters">
             {(page === 3
               ? [
                   ["mine", "내 눈사람"],
+                  ["visited", "방문함"],
                   ["liked", "좋아요"],
                 ]
               : [
                   ["mix", "추천"],
+                  ["urgent", "곧 사라져요"],
                   ["recent", "최신순"],
                   ["popular", "전국 인기순"],
                   ["archive", "아카이브"],
@@ -313,8 +441,33 @@ export default function App() {
                 onClick={() => {
                   if (k === "popular") search("");
                   choose(k);
-                  order(k === "mix" || k === "popular" ? k : "recent");
+                  order(
+                    k === "mix" || k === "popular" || k === "urgent"
+                      ? k
+                      : "recent",
+                  );
                 }}
+              >
+                {t}
+              </button>
+            ))}
+          </div>
+        )}
+        {page === 3 && filter === "visited" && (
+          <div className="year-filters" aria-label="방문 연도 선택">
+            <span className="year-label">방문 연도</span>
+            {[
+              ["all", "전체"],
+              ...(me.myStats?.visitYears || me.years || []).map((y) => [
+                String(y),
+                `${y}년`,
+              ]),
+            ].map(([k, t]) => (
+              <button
+                key={k}
+                type="button"
+                className={visitYear === k ? "selected" : ""}
+                onClick={() => setVisitYear(k)}
               >
                 {t}
               </button>
@@ -357,6 +510,30 @@ export default function App() {
             )}
           </section>
         )}
+        {page === 2 && (
+          <div className="filters">
+            {[
+              ["now", "현재 순위"],
+              ["all", "역대 전체"],
+              ...(me.years || []).map((y) => [String(y), `${y}년`]),
+            ].map(([k, t]) => (
+              <button
+                key={k}
+                className={rankPeriod === k ? "selected" : ""}
+                onClick={() => setRankPeriod(k)}
+              >
+                {t}
+              </button>
+            ))}
+          </div>
+        )}
+        {(page === 0 || (page === 2 && rankPeriod === "now")) &&
+          me.offSeason &&
+          filter !== "archive" && (
+            <p className="season-note">
+              눈이 쉬는 계절이라 지난 겨울에 녹은 눈사람들도 함께 보여드려요.
+            </p>
+          )}
         {page === 1 ? (
           <SnowMap version={rev} open={open} area={area} />
         ) : (
@@ -370,7 +547,7 @@ export default function App() {
                 >
                   <div className="cover">
                     <Picture p={p} art={artMode} />
-                    <Badge p={p} />
+                    <Badge p={p} countdown={countdowns[p.id]} now={now} />
                     {page === 2 && (
                       <strong className="rank">
                         {i + 1}
@@ -384,10 +561,15 @@ export default function App() {
                       {page === 0 && sort === "mix" && p.reason && (
                         <span>{reason(p)}</span>
                       )}
+                      {page === 3 && filter === "visited" && p.visited_at && (
+                        <span>방문 {shortDay(p.visited_at)}</span>
+                      )}
                     </h3>
                     <div className="meta">
                       <MapPin />
                       <span>{p.area}</span>
+                      <Footprints className={p.visited ? "visited" : ""} />
+                      {p.visits ?? 0}
                       <Heart className={p.liked ? "liked" : ""} />
                       {p.hearts}
                       <MessageCircle />
@@ -474,6 +656,7 @@ export default function App() {
           )}
         </Dialog>
       )}
+      <ToastHost />
     </>
   );
 }
@@ -594,10 +777,13 @@ function Editor({ me, p, open }) {
       });
       setAi("");
       setVerifiedPhoto("");
-      if (camera && confirm("현재 위치를 등록 위치로 사용할까요?")) gps();
+      if (camera) {
+        toast("촬영 위치로 현재 위치를 불러오고 있어요.");
+        gps();
+      }
       if (me.ai) await analyze(photo);
     } catch {
-      alert("다른 사진을 선택하세요.");
+      toast("다른 사진을 선택해 주세요.", "error");
     }
   }
   async function analyze(photo) {
@@ -624,8 +810,8 @@ function Editor({ me, p, open }) {
   async function submit(e) {
     e.preventDefault();
     if (blocked)
-      return alert("눈사람 사진으로 확인된 사진만 올릴 수 있어요.");
-    if (!b.lat) return alert("지도에서 위치를 선택하세요");
+      return toast("눈사람 사진으로 확인된 사진만 올릴 수 있어요.", "error");
+    if (!b.lat) return toast("지도에서 위치를 선택해 주세요.", "error");
     wait(true);
     try {
       const a = await api(
@@ -633,6 +819,7 @@ function Editor({ me, p, open }) {
         { ...b, instagram: b.instagram.split("?")[0] },
         p.id ? "PUT" : "POST",
       );
+      toast(p.id ? "눈사람 정보를 수정했어요!" : "눈사람을 등록했어요!", "ok");
       open(a.id);
     } catch (e) {
       notify(e);
@@ -700,21 +887,41 @@ function Editor({ me, p, open }) {
           눈사람 캐릭터로 바꾸기
         </button>
       )}
-      <div className="pair">
-        <label>
-          만난 방법
-          <select {...field("maker")}>
-            <option value="made">직접 만듦</option>
-            <option value="found">발견함</option>
-          </select>
-        </label>
-        <label>
-          공개 범위
-          <select {...field("visibility")}>
-            <option value="approximate">대략적인 위치</option>
-            <option value="exact">정확한 위치</option>
-          </select>
-        </label>
+      <div className="choice-rows">
+        {[
+          [
+            "maker",
+            "만난 방법",
+            [
+              ["made", "직접 만듦"],
+              ["found", "발견함"],
+            ],
+          ],
+          [
+            "visibility",
+            "공개 범위",
+            [
+              ["approximate", "대략적인 위치"],
+              ["exact", "정확한 위치"],
+            ],
+          ],
+        ].map(([k, title, opts]) => (
+          <div className="choice-row" key={k}>
+            <span className="field-label">{title}</span>
+            <div className="choice-group two" role="group" aria-label={title}>
+              {opts.map(([val, label]) => (
+                <button
+                  key={val}
+                  type="button"
+                  className={b[k] === val ? "selected" : ""}
+                  onClick={() => patch({ [k]: val })}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
+        ))}
       </div>
       <label>
         이름 (선택)
@@ -772,24 +979,33 @@ function Editor({ me, p, open }) {
       <small>
         대략적 위치는 약 1km 격자로 저장합니다. 민감한 장소는 피하세요.
       </small>
-      <div className="pair">
-        <label>
-          높이 (cm)
-          <input type="number" required min="1" max="500" {...field("size")} />
-        </label>
-        <label>
-          몸통 지름 (cm)
-          <input
-            type="number"
-            min="1"
-            max="500"
-            placeholder="자동 추정"
-            {...field("diameter")}
-          />
-        </label>
-        {Object.entries({
-          shape: ["형태", ["둥근형", "길쭉함"]],
-          sun: [
+      <div className="size-field">
+        <span className="field-label">
+          눈사람 크기 <small>약 {b.size}cm</small>
+        </span>
+        <div className="size-presets" role="group" aria-label="눈사람 크기 선택">
+          {[
+            ["손바닥", 20, 0, 34],
+            ["무릎", 55, 35, 79],
+            ["허리", 100, 80, 129],
+            ["사람 크기", 160, 130, 189],
+            ["사람보다 큼", 230, 190, 500],
+          ].map(([label, cm, min, max]) => (
+            <button
+              key={label}
+              type="button"
+              className={+b.size >= min && +b.size <= max ? "selected" : ""}
+              onClick={() => patch({ size: cm, diameter: "" })}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="choice-rows">
+        {[
+          [
+            "sun",
             "햇빛",
             [
               [1, "양지"],
@@ -797,7 +1013,8 @@ function Editor({ me, p, open }) {
               [0.3, "그늘"],
             ],
           ],
-          density: [
+          [
+            "density",
             "단단함",
             [
               [0.7, "부드러움"],
@@ -805,26 +1022,58 @@ function Editor({ me, p, open }) {
               [1.4, "단단함"],
             ],
           ],
-          status: ["상태", ["생존 중", "녹는 중", "사라짐"]],
-        }).map(([k, [title, opts]]) => (
-          <label key={k}>
-            {title}
-            <select {...field(k)}>
-              {opts.map((x) =>
-                Array.isArray(x) ? (
-                  <option key={x[0]} value={x[0]}>
-                    {x[1]}
-                  </option>
-                ) : (
-                  <option key={x}>{x}</option>
-                ),
-              )}
-            </select>
-          </label>
+          [
+            "status",
+            "상태",
+            [
+              ["생존 중", "생존 중"],
+              ["녹는 중", "녹는 중"],
+              ["사라짐", "사라짐"],
+            ],
+          ],
+        ].map(([k, title, opts]) => (
+          <div className="choice-row" key={k}>
+            <span className="field-label">{title}</span>
+            <div className="choice-group" role="group" aria-label={title}>
+              {opts.map(([val, label]) => (
+                <button
+                  key={String(val)}
+                  type="button"
+                  className={String(b[k]) === String(val) ? "selected" : ""}
+                  onClick={() => patch({ [k]: val })}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
         ))}
       </div>
       <details className="site-options">
-        <summary>바닥과 주변 환경 보정</summary>
+        <summary>자세한 크기 · 바닥·환경 보정 (선택)</summary>
+        <div className="pair">
+          <label>
+            정확한 높이 (cm)
+            <input type="number" required min="1" max="500" {...field("size")} />
+          </label>
+          <label>
+            몸통 지름 (cm)
+            <input
+              type="number"
+              min="1"
+              max="500"
+              placeholder="자동 추정"
+              {...field("diameter")}
+            />
+          </label>
+        </div>
+        <label>
+          체형 두께감
+          <select {...field("shape")}>
+            <option value="둥근형">통통함 (보통)</option>
+            <option value="길쭉함">가늘고 길쭉함</option>
+          </select>
+        </label>
         {Object.entries({
           ground: [
             "바닥",
