@@ -177,6 +177,7 @@ function reason(p) {
     return "주변 " + (p.km < 0.1 ? "100m 이내" : p.km.toFixed(1) + "km");
   return p.reason === "인기" ? "전국 인기" : p.reason;
 }
+/** @param {{ initialId?: number | null }} props */
 export default function App({ initialId = null }) {
   const [me, user] = useState({}),
     [page, go] = useState(0),
