@@ -21,33 +21,6 @@ import { toast } from "./toast";
 import { brand, say, summer } from "./season";
 import { noseOf, noseSvg } from "../lib/noses.mjs";
 
-let kakaoSdkPromise = null;
-function loadKakaoSdk(key) {
-  if (!key) return Promise.reject(new Error("카카오 공유 키가 설정되지 않았어요."));
-  if (window.Kakao) {
-    if (!window.Kakao.isInitialized()) window.Kakao.init(key);
-    return Promise.resolve(window.Kakao);
-  }
-  if (!kakaoSdkPromise) {
-    kakaoSdkPromise = new Promise((resolve, reject) => {
-      const s = document.createElement("script");
-      s.src = "https://t1.kakaocdn.net/kakao_js_sdk/2.7.4/kakao.min.js";
-      s.async = true;
-      s.onload = () => {
-        if (!window.Kakao) return reject(new Error("카카오 SDK 로드 실패"));
-        if (!window.Kakao.isInitialized()) window.Kakao.init(key);
-        resolve(window.Kakao);
-      };
-      s.onerror = () => {
-        kakaoSdkPromise = null;
-        reject(new Error("카카오 SDK를 불러오지 못했어요."));
-      };
-      document.head.appendChild(s);
-    });
-  }
-  return kakaoSdkPromise;
-}
-
 const CANVAS_W = 760;
 const CANVAS_H = 960;
 const CARD = { x: 86, y: 92, w: 588, h: 766 };
@@ -340,7 +313,6 @@ function postUrl(id) {
 export default function ShareStudio({
   p,
   estimate,
-  kakaoKey,
   fallbackSvg,
   onBack,
 }) {
@@ -785,61 +757,6 @@ export default function ShareStudio({
     }
   }
 
-  async function shareKakao(sheet) {
-    setBusy(true);
-    try {
-      const Kakao = await loadKakaoSdk(kakaoKey);
-      const shareUrl = sheet.url;
-      let imageUrl = sheet.imageUrl;
-      try {
-        const file = new File([sheet.blob], `${filePrefix}-${p.id}.png`, {
-          type: "image/png",
-        });
-        const uploaded = await Kakao.Share.uploadImage({ file: [file] });
-        if (uploaded?.infos?.original?.url) {
-          imageUrl = uploaded.infos.original.url;
-        }
-      } catch {
-        // 서버 URL 폴백 사용
-      }
-      if (!imageUrl) {
-        throw new Error("카카오 공유 이미지를 준비하지 못했어요.");
-      }
-      Kakao.Share.sendDefault({
-        objectType: "feed",
-        content: {
-          title: p.name,
-          description:
-            memo.trim() ||
-            (p.area ? `${p.area}의 ${say("눈사람")}` : say("우리 동네 눈사람")),
-          imageUrl,
-          imageWidth: CANVAS_W,
-          imageHeight: CANVAS_H,
-          link: {
-            mobileWebUrl: shareUrl,
-            webUrl: shareUrl,
-          },
-        },
-        buttons: [
-          {
-            title: say("눈사람 보러가기"),
-            link: {
-              mobileWebUrl: shareUrl,
-              webUrl: shareUrl,
-            },
-          },
-        ],
-      });
-    } catch (e) {
-      toast(
-        e?.message || "카카오톡을 열지 못했어요. 링크 복사를 이용해 주세요.",
-        "error",
-      );
-    } finally {
-      setBusy(false);
-    }
-  }
-
   async function shareImageToApp(sheet, app) {
     setBusy(true);
     try {
@@ -847,19 +764,13 @@ export default function ShareStudio({
         type: "image/png",
       });
 
-      // 1. OS 이미지 직접 공유 지원 시 (모바일 iOS·Android, Edge/Safari 등): 순수 폴라로이드 이미지 파일로 바로 공유!
+      // 1. OS 이미지 직접 공유 지원 시 (iOS·Android 등): 순수 폴라로이드 사진 파일만 바로 전송!
       if (navigator.canShare?.({ files: [file] })) {
         await navigator.share({ files: [file] });
         return;
       }
 
-      // 2. 파일 공유 미지원 환경 (일부 데스크톱 브라우저 등)
-      if (app === "kakao" && kakaoKey) {
-        await shareKakao(sheet);
-        return;
-      }
-
-      // 클립보드 이미지 복사 + PNG 저장 후 해당 앱으로 이동
+      // 2. 데스크톱 등 파일 공유 미지원 브라우저: 카드 링크가 아닌 '순수 이미지' 자체를 복사/저장
       let copiedImg = false;
       if (navigator.clipboard?.write && typeof ClipboardItem !== "undefined") {
         try {
@@ -879,27 +790,38 @@ export default function ShareStudio({
         setTimeout(() => URL.revokeObjectURL(a.href), 5000);
       }
 
+      if (app === "kakao") {
+        const isMac = /Mac|iPhone|iPad/i.test(navigator.platform || navigator.userAgent);
+        toast(
+          copiedImg
+            ? `폴라로이드 이미지를 복사했어요! 카톡 채팅방에 바로 붙여넣기(${isMac ? "⌘V" : "Ctrl+V"}) 하세요.`
+            : "폴라로이드 이미지를 저장했어요! 카톡 채팅방에 사진으로 바로 보내세요.",
+          "ok",
+        );
+        return;
+      }
+
       const appMeta = {
         instagram: ["인스타그램", "https://www.instagram.com/"],
         facebook: [
           "Facebook",
-          `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(sheet.url)}`,
+          "https://www.facebook.com/",
         ],
         whatsapp: [
           "WhatsApp",
-          `https://wa.me/?text=${encodeURIComponent(sheet.url)}`,
+          "https://web.whatsapp.com/",
         ],
         x: [
           "X",
-          `https://twitter.com/intent/tweet?url=${encodeURIComponent(sheet.url)}`,
+          "https://x.com/compose/post",
         ],
         band: [
           "밴드",
-          `https://band.us/plugin/share?body=${encodeURIComponent(sheet.url)}&route=${encodeURIComponent(sheet.url)}`,
+          "https://band.us/",
         ],
         mail: [
           "이메일",
-          `mailto:?subject=${encodeURIComponent(`${p.name} · ${appName}`)}&body=${encodeURIComponent(sheet.url)}`,
+          `mailto:?subject=${encodeURIComponent(`${p.name} · ${appName}`)}`,
         ],
       }[app];
 
@@ -909,15 +831,15 @@ export default function ShareStudio({
         else window.open(href, "_blank", "noopener,noreferrer");
         toast(
           copiedImg
-            ? `폴라로이드 이미지를 복사했어요! ${label}에 바로 붙여넣어 공유하세요.`
-            : `폴라로이드 이미지를 저장했어요! ${label}에 사진을 첨부해 공유하세요.`,
+            ? `폴라로이드 이미지를 복사했어요! ${label}에 바로 붙여넣어 사진으로 올리세요.`
+            : `폴라로이드 이미지를 저장했어요! ${label}에 사진으로 첨부해 올리세요.`,
           "ok",
         );
       } else {
         toast(
           copiedImg
             ? "폴라로이드 이미지를 복사했어요! 원하는 앱에 바로 붙여넣으세요."
-            : "폴라로이드 이미지를 저장했어요! 원하는 앱에 사진을 올려보세요.",
+            : "폴라로이드 이미지를 저장했어요! 원하는 앱에 사진으로 올려보세요.",
           "ok",
         );
       }
