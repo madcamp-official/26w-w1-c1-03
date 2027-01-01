@@ -19,13 +19,25 @@ async function share(p, estimate) {
   write("❄  눈사람 지도", 125, 44);
   if (p.image || p.sample != null) {
     const img = new Image();
+    const svg = p.image
+      ? null
+      : document.querySelector("article .cover svg").cloneNode(true);
+    // 그림으로 바꾼 SVG는 바깥 파일을 읽지 못하므로 캐릭터를 안에 넣습니다.
+    const figure = svg?.querySelector("image");
+    if (figure)
+      figure.setAttribute(
+        "href",
+        "data:image/svg+xml;charset=utf-8," +
+          encodeURIComponent(
+            await (await fetch(figure.getAttribute("href"))).text(),
+          ),
+      );
     img.src = p.image
       ? "/api/photo/posts/" + p.id
       : "data:image/svg+xml;charset=utf-8," +
         encodeURIComponent(
-          document
-            .querySelector("article .cover svg")
-            .outerHTML.replace(
+          svg.outerHTML
+            .replace(
               "<svg",
               '<svg xmlns="http://www.w3.org/2000/svg" height="320"',
             )
@@ -100,7 +112,7 @@ export default function Detail({ id, me, close, login, edit }) {
         <Picture p={p} detail />
         <Badge p={p} />
       </div>
-      <p>{p.intro}</p>
+      <p className="intro">{p.intro}</p>
       <small>
         {p.nickname} · {p.maker === "made" ? "직접 만듦" : "발견함"} ·{" "}
         {p.visibility === "exact" ? "정확한 위치" : "대략적 위치"} · 등록{" "}
@@ -109,9 +121,13 @@ export default function Detail({ id, me, close, login, edit }) {
         촬영 {date(p.taken)} · {p.area} · {p.gps ? "GPS" : "직접 지정"}
       </small>
       <Melt f={forecast} />
-      <div className="line">
-        <button onClick={() => act("like", { liked: !p.liked })}>
-          <Heart fill={p.liked ? "pink" : "none"} />
+      <div className="line actions">
+        <button
+          aria-label={"좋아요 " + p.hearts + "개"}
+          aria-pressed={!!p.liked}
+          onClick={() => act("like", { liked: !p.liked })}
+        >
+          <Heart className={p.liked ? "liked" : ""} />
           {p.hearts}
         </button>
         <button
@@ -140,7 +156,7 @@ export default function Detail({ id, me, close, login, edit }) {
           </>
         )}
       </div>
-      <SnowMap pos={[p.lat, p.lng]} />
+      <SnowMap pos={[p.lat, p.lng]} mark={p} />
       <h3>변화 기록</h3>
       <p>
         {date(p.taken)} · {p.size}cm · {p.shape}
@@ -172,12 +188,12 @@ export default function Detail({ id, me, close, login, edit }) {
             <option>사라짐</option>
           </select>
           <input name="photo" type="file" accept="image/*" />
-          <button>상태 기록하기</button>
+          <button className="soft">상태 기록하기</button>
         </form>
       )}
       <h3>댓글 {p.replies}</h3>
       {p.comments.map((c) => (
-        <p key={c.id}>
+        <p className="comment" key={c.id}>
           <b>{c.nickname}</b> {c.body}
         </p>
       ))}

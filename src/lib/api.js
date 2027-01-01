@@ -6,12 +6,15 @@ import sharp from "sharp";
 import { randomUUID } from "node:crypto";
 import { mkdir, writeFile, readFile } from "node:fs/promises";
 import { thumbnail, clearFiles } from "./illustrate.mjs";
+import { normalize } from "./snowmoji.mjs";
+import { readSnowman } from "./gemini.mjs";
 const env = process.env,
   prod = env.NODE_ENV === "production",
   base = env.BASE_URL || "http://localhost:3000";
 const key = env.KAKAO_REST_API_KEY,
   redirect = base + "/api/auth/kakao/callback",
-  ai = !!(env.GEMINI_API_KEY && env.GEMINI_MODEL);
+  // .env에 키를 넣으면 개발 서버를 다시 켜지 않아도 반영됩니다.
+  ai = () => !!env.GEMINI_API_KEY;
 const json = (data) =>
   NextResponse.json(data, { headers: { "Cache-Control": "no-store" } });
 const opts = { httpOnly: true, sameSite: "lax", secure: prod, path: "/" };
@@ -26,7 +29,7 @@ const clean = (x, n) =>
     .slice(0, n);
 const status = (x) =>
   ({ "생존 중": "alive", "녹는 중": "melting", 사라짐: "gone" })[x];
-const select = `select f.*,(select diameter_cm from snowmen where id=f.id) diameter,(select site from snowmen where id=f.id) site,user_id=$1 mine,exists(select from likes where snowman_id=f.id and user_id=$1) liked from feed f`;
+const select = `select f.*,(select traits from photos where snowman_id=f.id and status_log_id is null order by id desc limit 1) traits,(select diameter_cm from snowmen where id=f.id) diameter,(select site from snowmen where id=f.id) site,user_id=$1 mine,exists(select from likes where snowman_id=f.id and user_id=$1) liked from feed f`;
 function publicRow(row) {
   delete row.user_id;
   return row;
@@ -239,6 +242,17 @@ async function mutate(id, uid, b, action) {
             )
           )[0].id;
       }
+      // 캐릭터는 대표 사진에만 붙습니다.
+      const traits =
+        !log && b.traits && typeof b.traits === "object"
+          ? JSON.stringify(normalize(b.traits))
+          : null;
+      if (traits && !b.photo)
+        await run(
+          "update photos set traits=$1 where snowman_id=$2 and status_log_id is null",
+          traits,
+          id,
+        );
       if (b.photo) {
         const bytes = await photo(b.photo);
         fresh = "/api/photo/" + randomUUID();
@@ -251,10 +265,11 @@ async function mutate(id, uid, b, action) {
           );
         const pic = (
           await run(
-            "insert into photos(snowman_id,status_log_id,image_url) values($1,$2,$3) returning id",
+            "insert into photos(snowman_id,status_log_id,image_url,traits) values($1,$2,$3,$4) returning id",
             id,
             log,
             fresh,
+            traits,
           )
         )[0];
         if (b.analysis && !log)
@@ -379,7 +394,7 @@ export async function handle(req) {
           demo: !prod,
           kakao: !!key,
           map: env.NEXT_PUBLIC_KAKAO_JS_KEY,
-          ai,
+          ai: ai(),
         });
       if (kind === "auth") return auth(req, path, params).catch(failure);
       if (path === "area") {
@@ -531,43 +546,26 @@ async function analyze(b) {
     count = 0;
   }
   check(
-    ai && count < Number(env.AI_DAILY_LIMIT || 10),
+    ai() && count < Number(env.AI_DAILY_LIMIT || 10),
     "분석 한도 또는 설정을 확인하세요",
   );
   const data = (await photo(b.photo)).toString("base64");
   count++;
-  const r = await fetch(
-    "https://generativelanguage.googleapis.com/v1beta/models/" +
-      encodeURIComponent(env.GEMINI_MODEL) +
-      ":generateContent",
-    {
-      method: "POST",
-      headers: {
-        "x-goog-api-key": env.GEMINI_API_KEY,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        contents: [
-          {
-            parts: [
-              {
-                text: "Estimate snowman height cm size (1-500), sun exposure sun (0.3 or 1), shape (둥근형 or 길쭉함), status (생존 중 or 녹는 중). JSON object with keys size,sun,shape,status.",
-              },
-              { inline_data: { mime_type: "image/jpeg", data } },
-            ],
-          },
-        ],
-        generationConfig: { responseMimeType: "application/json" },
-      }),
-      signal: AbortSignal.timeout(20000),
-    },
-  );
-  check(r.ok, "이미지 분석 실패");
-  const a = JSON.parse((await r.json()).candidates[0].content.parts[0].text);
-  return json({
-    size: Math.round(Number(a.size)) || 50,
-    sun: a.sun == 1 ? 1 : 0.3,
-    shape: a.shape === "길쭉함" ? a.shape : "둥근형",
-    status: a.status === "녹는 중" ? a.status : "생존 중",
+  const found = await readSnowman(data, {
+    key: env.GEMINI_API_KEY,
+    model: env.GEMINI_MODEL || "gemini-3.8-flash",
+  }).catch((e) => {
+    console.error("사진 분석 실패:", e.message);
+    check(
+      false,
+      "AI가 사진을 읽지 못했어요. 캐릭터는 직접 고를 수 있어요.",
+      502,
+    );
   });
+  check(
+    found,
+    "사진에서 눈사람을 찾지 못했어요. 캐릭터는 직접 고를 수 있어요.",
+    422,
+  );
+  return json(found);
 }

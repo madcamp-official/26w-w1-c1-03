@@ -2,6 +2,7 @@ import { Preview } from "./Melt";
 import { FeedLocation } from "./Location";
 import { locate } from "./locate";
 import SnowPhoto from "./Photo";
+import Traits from "./Traits";
 import React, { useEffect, useState, useRef } from "react";
 
 import {
@@ -17,11 +18,12 @@ import {
   X,
   Camera,
   LocateFixed,
-  ArrowUpRight,
   Search,
 } from "lucide-react";
 import SnowMap from "./Map";
-import Art from "./Art";
+import Art, { characterUrl } from "./Art";
+import Scene from "./Scene";
+import Snowfall from "./Snowfall";
 import "./style.css";
 async function api(path, body, method = "POST") {
   const r = await fetch(
@@ -52,6 +54,8 @@ const tabs = [
   ["마이페이지", UserRound],
 ];
 function Picture({ p, detail = false }) {
+  if (p.image && p.traits && !detail)
+    return <Art i={p.id} traits={p.traits} label={p.name + " 캐릭터"} />;
   if (p.image)
     return (
       <SnowPhoto
@@ -74,16 +78,35 @@ function Picture({ p, detail = false }) {
     ) : (
       <div className="insta">Instagram ↗</div>
     );
-  return <Art i={p.sample} />;
+  return <Art i={p.sample} status={p.status} text={detail} />;
+}
+// 상태에 따라 눈사람이 점점 녹아내리는 작은 그림
+function State({ n }) {
+  return (
+    <svg className="state" viewBox="0 0 20 20" aria-hidden="true">
+      {n === 0 && (
+        <path d="M10 1a4.4 4.4 0 0 1 3.3 7.3a5.8 5.8 0 1 1-6.6 0A4.4 4.4 0 0 1 10 1" />
+      )}
+      {n === 1 && (
+        <path d="M10 6a4 4 0 0 1 3.9 4.8q1.7 1.2 1.7 3.2q3.4.6 3.4 2.3q0 2.2-9 2.2t-9-2.2q0-1.7 3.4-2.3q0-2 1.7-3.2A4 4 0 0 1 10 6" />
+      )}
+      {n === 2 && <ellipse cx="10" cy="15.5" rx="9" ry="3" />}
+    </svg>
+  );
 }
 function Badge({ p }) {
+  const n = ["생존 중", "녹는 중", "사라짐"].indexOf(p.status);
   return (
-    <span
-      className={"badge b" + ["생존 중", "녹는 중", "사라짐"].indexOf(p.status)}
-    >
-      ● {p.status}
+    <span className={"badge b" + n}>
+      <State n={n} />
+      {p.status}
     </span>
   );
+}
+function reason(p) {
+  if (p.reason === "주변")
+    return "주변 " + (p.km < 0.1 ? "100m 이내" : p.km.toFixed(1) + "km");
+  return p.reason === "인기" ? "전국 인기" : p.reason;
 }
 export default function App() {
   const [me, user] = useState({}),
@@ -192,24 +215,27 @@ export default function App() {
           </button>
         </div>
       </header>
+      {page === 0 && (
+        <section className="hero">
+          <Scene />
+          <Snowfall />
+          <div aria-hidden="true" className="garland" />
+          <div className="shell">
+            <h1>
+              오늘 만난 눈사람을
+              <br />
+              지도에 남겨보세요
+            </h1>
+            <p>녹기 전에 사진과 위치를 남기면 언제쯤 사라질지도 알려드려요.</p>
+            <button onClick={() => navigate(1)}>
+              <Map />
+              지도에서 둘러보기
+            </button>
+          </div>
+        </section>
+      )}
       <main className="shell">
-        {page === 0 && (
-          <section className="hero">
-            <div>
-              <b>❄ &nbsp; WINTER LOG</b>
-              <h1>
-                오늘 만난 눈사람을
-                <br />
-                지도에 남겨보세요
-              </h1>
-              <button onClick={() => navigate(1)}>
-                지도에서 둘러보기 <ArrowUpRight />
-              </button>
-            </div>
-            <Art />
-          </section>
-        )}
-        <div className="line">
+        <div className={"line" + (page === 3 ? " mypage" : "")}>
           <h2>
             {
               [
@@ -231,7 +257,8 @@ export default function App() {
             <label className="search">
               <Search />
               <input
-                placeholder={sort === "mix" ? "지역 검색" : "지역 검색"}
+                aria-label="지역 검색"
+                placeholder="지역 검색"
                 value={area}
                 onChange={(e) => search(e.target.value)}
               />
@@ -291,30 +318,34 @@ export default function App() {
           <SnowMap version={rev} open={open} area={area} />
         ) : (
           <>
-            <div className="grid">
+            <div className={page === 2 ? "grid ranking" : "grid"}>
               {rows.map((p, i) => (
-                <button className="card" key={p.id} onClick={() => open(p.id)}>
+                <button
+                  className={p.status === "사라짐" ? "card gone" : "card"}
+                  key={p.id}
+                  onClick={() => open(p.id)}
+                >
                   <div className="cover">
                     <Picture p={p} />
                     <Badge p={p} />
-                    {page === 0 && sort === "mix" && p.reason && (
-                      <strong>
-                        {p.reason === "주변"
-                          ? "주변 " +
-                            (p.km < 0.1 ? "100m 이내" : p.km.toFixed(1) + "km")
-                          : p.reason === "인기"
-                            ? "전국 인기"
-                            : p.reason}
+                    {page === 2 && (
+                      <strong className="rank">
+                        {i + 1}
+                        <small>위</small>
                       </strong>
                     )}
-                    {page === 2 && <strong>#{i + 1}</strong>}
                   </div>
                   <div className="caption">
-                    <h3>{p.name}</h3>
+                    <h3>
+                      {p.name}
+                      {page === 0 && sort === "mix" && p.reason && (
+                        <span>{reason(p)}</span>
+                      )}
+                    </h3>
                     <div className="meta">
                       <MapPin />
                       <span>{p.area}</span>
-                      <Heart fill={p.liked ? "#ff8796" : "none"} />
+                      <Heart className={p.liked ? "liked" : ""} />
                       {p.hearts}
                       <MessageCircle />
                       {p.replies}
@@ -323,9 +354,24 @@ export default function App() {
                 </button>
               ))}
             </div>
-            {!rows.length && <p>{error || "해당하는 눈사람이 없어요."}</p>}
+            {!rows.length && (
+              <div className="empty">
+                <SnowPhoto
+                  src={characterUrl(error ? "shock" : "blank", true)}
+                  alt=""
+                />
+                <p>{error || "해당하는 눈사람이 없어요."}</p>
+                {!error && page === 3 && filter === "mine" && (
+                  <button className="primary" onClick={add}>
+                    <Plus />
+                    눈사람 등록
+                  </button>
+                )}
+              </div>
+            )}
             {more && (
               <button
+                className="more"
                 onClick={async () => {
                   const a = await api(path + "&offset=" + rows.length);
                   set([...rows, ...a]);
@@ -353,7 +399,8 @@ export default function App() {
               }}
             />
           ) : modal.login ? (
-            <>
+            <div className="login">
+              <Art i={0} text />
               <h2>눈사람 지도 로그인</h2>
               {me.kakao && (
                 <form action="/api/auth/kakao">
@@ -366,7 +413,7 @@ export default function App() {
                   <button className="primary">체험 계정으로 시작</button>
                 </form>
               )}
-            </>
+            </div>
           ) : modal.edit ? (
             <Editor me={me} p={modal.edit} open={open} />
           ) : (
@@ -392,7 +439,10 @@ function Dialog({ children, close }) {
   return (
     <dialog
       ref={ref}
-      onCancel={close}
+      onCancel={(e) => {
+        // 사진 고르기를 취소한 신호도 여기까지 올라오므로 창 자체의 것만 받습니다.
+        if (e.target === ref.current) close();
+      }}
       onClick={(e) => {
         if (e.target === ref.current) close();
       }}
@@ -437,6 +487,8 @@ function Editor({ me, p, open }) {
     ...p,
   }));
   const [busy, wait] = useState(false);
+  // AI 읽기: 전(""), 읽는 중("reading"), 끝("done"), 그 밖에는 실패 이유
+  const [ai, setAi] = useState("");
   const patch = (o) => set((v) => ({ ...v, ...o }));
   const field = (k) => ({
     value: b[k] ?? "",
@@ -484,16 +536,42 @@ function Editor({ me, p, open }) {
         .then((m) => m.parse(file, ["DateTimeOriginal", "CreateDate"]))
         .catch(() => null);
       const shot = +(meta?.DateTimeOriginal ?? meta?.CreateDate);
+      const photo = await read(file);
       patch({
         analysis: null,
+        traits: {},
         source: camera ? "camera" : "upload",
-        photo: await read(file),
+        photo,
         instagram: "",
         taken: shot > 0 && shot <= stamp() ? shot : camera ? stamp() : b.taken,
       });
+      setAi("");
       if (camera && confirm("현재 위치를 등록 위치로 사용할까요?")) gps();
+      if (me.ai) await analyze(photo);
     } catch {
       alert("다른 사진을 선택하세요.");
+    }
+  }
+  async function analyze(photo) {
+    if (
+      !confirm(
+        "AI가 사진과 닮은 캐릭터를 만들도록 Google Gemini에 사진을 보낼까요? 무료 사용량으로 보내면 Google 서비스 개선에 쓰일 수 있어요.",
+      )
+    )
+      return setAi("사진을 보내지 않았어요. 캐릭터를 직접 골라 주세요.");
+    wait(true);
+    setAi("reading");
+    try {
+      photo ??= await read(
+        await fetch("/api/photo/posts/" + p.id).then((r) => r.blob()),
+      );
+      const analysis = await api("/analyze", { photo });
+      patch({ ...analysis, analysis });
+      setAi("done");
+    } catch (e) {
+      setAi(e.message);
+    } finally {
+      wait(false);
     }
   }
   async function submit(e) {
@@ -547,24 +625,24 @@ function Editor({ me, p, open }) {
           {...field("instagram")}
         />
       )}
-      {b.photo && me.ai && (
+      {b.traits && (b.photo || p.image) && (
+        <Traits
+          value={b.traits}
+          change={(traits) => patch({ traits })}
+          ai={me.ai}
+          state={ai}
+          make={() => analyze(b.photo)}
+        />
+      )}
+      {p.image && !b.traits && (
         <button
           type="button"
-          disabled={busy}
-          onClick={async () => {
-            if (!confirm("사진을 Gemini로 전송해 분석할까요?")) return;
-            wait(true);
-            try {
-              const analysis = await api("/analyze", { photo: b.photo });
-              patch({ ...analysis, analysis });
-            } catch (e) {
-              notify(e);
-            } finally {
-              wait(false);
-            }
+          onClick={() => {
+            patch({ traits: {} });
+            if (me.ai) analyze();
           }}
         >
-          AI로 크기와 상태 추정
+          눈사람 캐릭터로 바꾸기
         </button>
       )}
       <div className="pair">
@@ -651,7 +729,7 @@ function Editor({ me, p, open }) {
             type="number"
             min="1"
             max="500"
-            placeholder="높이와 형태로 추정"
+            placeholder="자동 추정"
             {...field("diameter")}
           />
         </label>
