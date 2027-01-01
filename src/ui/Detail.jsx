@@ -9,14 +9,17 @@ async function share(p, estimate) {
   canvas.width = 900;
   canvas.height = 1600;
   const ctx = canvas.getContext("2d");
-  ctx.fillStyle = "#eaf6ff";
+  ctx.fillStyle = "#fffbf2";
   ctx.fillRect(0, 0, 900, 1600);
-  const write = (s, y, size) => {
-    ctx.fillStyle = "#184875";
+  ctx.strokeStyle = "#1b1a1c";
+  ctx.lineWidth = 8;
+  ctx.strokeRect(34, 34, 832, 1532);
+  const write = (s, y, size, color = "#1b1a1c") => {
+    ctx.fillStyle = color;
     ctx.font = "bold " + size + "px sans-serif";
-    ctx.fillText(s, 60, y, 780);
+    ctx.fillText(s, 68, y, 764);
   };
-  write("❄  Snowlog", 125, 44);
+  write("Snowlog · 동네 눈사람 도감", 122, 40, "#f2703d");
   if (p.image || p.sample != null) {
     const img = new Image();
     const svg = p.image
@@ -53,10 +56,10 @@ async function share(p, estimate) {
       img.height * scale,
     );
   } else write("Instagram · " + p.name, 600, 48);
-  write(p.name, 1120, 70);
-  write(p.area, 1220, 42);
-  write(p.status + " · " + estimate, 1330, 44);
-  write(location.href, 1500, 28);
+  write(p.name, 1120, 68, "#1b1a1c");
+  write(p.area, 1215, 42, "#596068");
+  write(p.status + " · " + estimate, 1320, 44, "#f2703d");
+  write(location.href, 1500, 26, "#7b8088");
   const file = new File(
     [await new Promise((r) => canvas.toBlob(r))],
     "snow.png",

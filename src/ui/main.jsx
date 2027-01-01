@@ -6,7 +6,6 @@ import Traits from "./Traits";
 import React, { useEffect, useState, useRef } from "react";
 
 import {
-  Snowflake,
   Heart,
   MapPin,
   Map,
@@ -24,7 +23,6 @@ import SnowMap from "./Map";
 import Art, { characterUrl } from "./Art";
 import Scene from "./Scene";
 import { useSky } from "./sky";
-import Snowfall from "./Snowfall";
 import "./style.css";
 async function api(path, body, method = "POST") {
   const r = await fetch(
@@ -198,7 +196,9 @@ export default function App() {
       <header>
         <div className="shell bar">
           <button className="logo" onClick={() => navigate(0)}>
-            <Snowflake />
+            <span className="logo-face" aria-hidden="true">
+              <SnowPhoto src="/pins/hello.png" alt="" />
+            </span>
             Snowlog
           </button>
           <nav>
@@ -228,20 +228,34 @@ export default function App() {
       </header>
       {page === 0 && (
         <section className="hero">
-          <Scene />
-          <Snowfall />
-          <div aria-hidden="true" className="garland" />
           <div className="shell">
-            <h1>
-              오늘 만난 눈사람을
-              <br />
-              지도에 남겨보세요
-            </h1>
-            <p>녹기 전에 사진과 위치를 남기면 언제쯤 사라질지도 알려드려요.</p>
-            <button onClick={() => navigate(1)}>
-              <Map />
-              지도에서 둘러보기
-            </button>
+            <div className="hero-card">
+              <div className="hero-copy">
+                <span className="hero-sticker">동네 겨울 도감</span>
+                <h1>
+                  우리 동네 눈사람,
+                  <br />
+                  녹기 전에 모아봐요
+                </h1>
+                <p>
+                  길에서 만난 눈사람 사진과 위치를 콕 찍어두면, 동네 날씨에
+                  맞춰 언제쯤 녹을지도 함께 계산해 줘요.
+                </p>
+                <div className="hero-btns">
+                  <button className="primary" onClick={add}>
+                    <Plus />
+                    눈사람 등록하기
+                  </button>
+                  <button className="secondary" onClick={() => navigate(1)}>
+                    <Map />
+                    지도 구경하기
+                  </button>
+                </div>
+              </div>
+              <div className="hero-art">
+                <Scene />
+              </div>
+            </div>
           </div>
         </section>
       )}
