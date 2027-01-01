@@ -794,9 +794,24 @@ function Village({ initialId, change, travel }) {
           </div>
         )}
         {page === 2 && (
-          <p className="season-note">
-            좋아요 1점 · 방문 인증 3점 · 동점이면 방문자가 많은 순
-          </p>
+          <section className="nearby">
+            <div className="nearby-controls">
+              <button
+                type="button"
+                role="switch"
+                aria-checked={artMode}
+                className={"art-toggle" + (artMode ? " on" : "")}
+                onClick={() => setArtMode((v) => !v)}
+              >
+                <span>그림</span>
+                <span className="switch-track" aria-hidden="true">
+                  <span className="switch-thumb" />
+                </span>
+                <span className="switch-state">{artMode ? "ON" : "OFF"}</span>
+              </button>
+            </div>
+            <small>좋아요 1점 · 방문 인증 3점 · 동점이면 방문자가 많은 순</small>
+          </section>
         )}
         {(page === 0 || (page === 2 && rankPeriod === "now")) &&
           me.offSeason &&
