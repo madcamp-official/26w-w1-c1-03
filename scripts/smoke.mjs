@@ -99,11 +99,22 @@ try {
     "PUT",
   );
   for (let i = 0; i < 2; i++) await call(b, path + "/like", { liked: true });
+  const visit = path + "/visit",
+    gps = { method: "gps", lat: draft.lat, lng: draft.lng };
+  await call(b, visit, { visited: true }, "POST", 400);
+  await call(b, visit, { ...gps, lat: null }, "POST", 400);
+  await call(b, visit, { ...gps, lat: 37 }, "POST", 403);
+  await call(b, visit, gps, "DELETE", 405);
+  await call(b, visit, gps);
+  await call(b, visit, gps);
+  assert.equal((await call(b, path)).visits, 1);
+  await call(b, visit, { visited: false });
   await call(b, path + "/comment", { body: "좋아요" });
   await call(a, path + "/history", { status: "사라짐", photo });
   const updated = await call(a, path);
   assert.equal(updated.name, "변경");
   assert.equal(updated.traits.hat, "santa");
+  assert.equal(updated.visits, 0);
   assert.equal(updated.hearts, 1);
   assert.equal(updated.comments[0].body, "좋아요");
   assert.equal(updated.status, "사라짐");
