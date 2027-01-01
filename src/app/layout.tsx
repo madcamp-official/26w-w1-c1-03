@@ -1,17 +1,16 @@
 import type { Metadata, Viewport } from "next";
 import "pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css";
-import "@fontsource/bagel-fat-one";
 import "./globals.css";
 
 export const metadata: Metadata = {
   title: "눈사람 지도",
-  description: "눈사람의 사진과 위치를 기록하고 함께 나누는 지도",
+  description: "우리 동네 눈사람을 모으고 기록하는 아기자기한 겨울 지도",
 };
 
 // 아이폰 아래쪽 홈 막대와 메뉴가 겹치지 않게 안전 영역을 씁니다.
 export const viewport: Viewport = {
   viewportFit: "cover",
-  themeColor: "#123c4a",
+  themeColor: "#fffbf2",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
