@@ -1,0 +1,357 @@
+/* 여름 Sandlog. html에 data-season="summer"가 붙었을 때만 적용되므로 겨울 화면에는 영향이 없습니다. */
+[data-season="summer"] {
+  --muted: #4a5a61;
+  --ground: #f3fcfc;
+  --dot: #cdeaf0;
+  --sky: #b9eef4;
+  --sky-soft: #e3f7fa;
+  --mint: #c9f4e4;
+  --mint-ink: #14543f;
+  --butter: #fbe6b0;
+  --tangerine: #ff7f6e;
+  --carrot: #0c6d92;
+  --fir: #0c6d92;
+  --scarf: #c8402f;
+  --line: #b7dfe6;
+  --deep: #0c6d92;
+}
+[data-season="summer"] header {
+  background: #fff;
+}
+[data-season="summer"] .logo img,
+[data-season="summer"] .login h2 img {
+  aspect-ratio: 853 / 294;
+}
+[data-season="summer"] .logo img {
+  height: 52px;
+}
+[data-season="summer"] .primary:hover {
+  background: #ff9586;
+}
+[data-season="summer"] .nearby .art-toggle.on:hover {
+  background: #fdf0cc;
+}
+[data-season="summer"] .switch-track {
+  background: #d6eaee;
+}
+[data-season="summer"] .badge.b1 {
+  background: #ffd3c9;
+  color: #7d2416;
+}
+[data-season="summer"] .badge.b2 {
+  background: #e3eef2;
+}
+
+/* 첫 화면: 바다가 카드 전체를 가로지르고 모래성은 모래밭 위에 섭니다. */
+[data-season="summer"] .hero-card {
+  position: relative;
+  min-height: 480px;
+}
+[data-season="summer"] .hero-copy {
+  position: relative;
+  z-index: 1;
+  align-self: start;
+  padding-bottom: 0;
+}
+[data-season="summer"] .hero-art {
+  position: relative;
+  z-index: 1;
+  padding-bottom: 22px;
+}
+.beach,
+.beach-sky,
+.tideline {
+  position: absolute;
+  left: 0;
+  width: 100%;
+  pointer-events: none;
+}
+.beach-sky {
+  top: 0;
+  height: 120px;
+}
+.beach {
+  bottom: 0;
+  height: 190px;
+}
+.tideline {
+  bottom: 0;
+  height: 42px;
+  z-index: 2;
+}
+
+/* 지도 */
+[data-season="summer"] .mapbox {
+  background: #35b4d6;
+  border: 2.5px solid var(--ink);
+  box-shadow: 0 5px 0 var(--ink);
+}
+[data-season="summer"] .map .leaflet-tile {
+  filter: saturate(1.15) hue-rotate(-8deg);
+}
+[data-season="summer"] .map .map-count {
+  color: var(--ink);
+  background: var(--butter);
+  border: 2.5px solid var(--ink);
+  box-shadow: 0 3px 0 var(--ink);
+}
+[data-season="summer"] .map-count::before,
+[data-season="summer"] .map-count::after {
+  content: none;
+}
+[data-season="summer"] .garland {
+  display: none;
+}
+[data-season="summer"] .my-globe {
+  background-image: url(/sand/my-ring.svg);
+}
+[data-season="summer"] .my-globe span {
+  color: #fff;
+  background: var(--ink);
+  border-color: #fff;
+}
+[data-season="summer"] .map-choices {
+  background: #fff;
+  border: 2.5px solid var(--ink);
+  border-radius: 999px;
+  box-shadow: 0 3px 0 var(--ink);
+}
+[data-season="summer"] .map-choices button {
+  color: var(--ink);
+  border-radius: 999px;
+}
+[data-season="summer"] .map-choices button:first-child {
+  color: #fff;
+  background: var(--ink);
+}
+[data-season="summer"] .map-choices button:first-child::before {
+  background-image: url(/sand/my-ring.svg);
+}
+[data-season="summer"] .location-note {
+  top: 14px;
+  color: var(--ink);
+  background: #fff;
+  border: 2px solid var(--ink);
+}
+[data-season="summer"] .pin {
+  background: var(--tangerine);
+}
+
+/* 상세 화면의 공책을 물빛 종이로 */
+[data-season="summer"] dialog:has(.detail-note) {
+  background-color: #fafeff;
+}
+
+/* 모래 물기와 캐릭터 고르기 */
+.wet-picker {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 8px;
+}
+.wet-picker button,
+.face-picker button {
+  flex-direction: column;
+  gap: 2px;
+  padding: 9px 4px 10px;
+  background: #fff;
+  border: 2px solid var(--ink);
+  border-radius: 18px;
+  box-shadow: 0 3px 0 var(--ink);
+  line-height: 1.25;
+}
+.wet-picker button.selected,
+.wet-picker button.selected:hover,
+.face-picker button.selected,
+.face-picker button.selected:hover {
+  background: var(--butter);
+  box-shadow: inset 0 0 0 2px var(--ink);
+}
+.wet-picker svg {
+  width: 44px;
+  height: 44px;
+}
+.wet-picker b {
+  font-weight: 800;
+}
+.wet-picker small {
+  font-weight: 500;
+}
+.face-picker {
+  margin: 14px 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.face-picker legend {
+  padding: 0;
+  margin-bottom: 8px;
+  font-size: 14px;
+  font-weight: 750;
+}
+.face-picker > div {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 8px;
+}
+.face-picker button {
+  font-size: 13px;
+  padding: 4px 2px 8px;
+}
+.face-picker svg {
+  width: 100%;
+  max-width: 76px;
+}
+
+/* 무너지는 시간 */
+.tide.tide {
+  background: #fff;
+  border: 2.5px solid var(--ink);
+  box-shadow: 0 4px 0 var(--ink);
+  color: var(--ink);
+}
+.tide .melt-head {
+  color: var(--deep);
+}
+.tide h3 {
+  font-size: clamp(22px, 5.4vw, 29px);
+  font-weight: 850;
+  letter-spacing: -0.045em;
+}
+.tide-why {
+  margin: 2px 0 10px;
+}
+.tide-later {
+  margin: 12px 0 10px;
+}
+.tide-later > svg {
+  display: block;
+  width: 100%;
+  border: 2.5px solid var(--ink);
+  border-radius: 18px;
+}
+.tide-later label {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 10px;
+  margin-top: 10px;
+  font-size: 14px;
+  font-weight: 700;
+}
+.tide-later b {
+  font-variant-numeric: tabular-nums;
+}
+.tide-later input[type="range"] {
+  flex: 0 0 100%;
+  height: 44px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  accent-color: var(--tangerine);
+  cursor: pointer;
+}
+.tide-chart {
+  display: block;
+  width: 100%;
+  max-width: 560px;
+  margin: 4px auto 0;
+}
+.tide-legend,
+.tide-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  margin: 2px 0 12px;
+  font-size: 13px;
+  font-weight: 700;
+}
+.tide-legend span,
+.tide-facts span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.tide-facts {
+  padding: 10px 0;
+  border-block: 2px dashed var(--line);
+  font-size: 14px;
+  font-weight: 500;
+}
+.tide-facts svg {
+  color: var(--deep);
+}
+.tide-legend i {
+  width: 16px;
+  height: 14px;
+  border-radius: 4px;
+  background: #ffe6a3;
+}
+.tide-legend i.hit {
+  background: #ffb9ad;
+}
+.tide-legend i.shot,
+.tide-legend i.here {
+  width: 14px;
+  border: 2.5px solid var(--ink);
+  border-radius: 50%;
+  background: #fff;
+}
+.tide-legend i.here {
+  background: var(--tangerine);
+}
+.tide > small {
+  display: block;
+}
+
+@media (max-width: 950px) {
+  /* 아래 메뉴를 깊은 바다로 */
+  [data-season="summer"] nav {
+    background: var(--deep);
+    border-top: 0;
+  }
+  [data-season="summer"] nav::before {
+    content: "";
+    position: absolute;
+    inset: -13px 0 auto;
+    height: 15px;
+    pointer-events: none;
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='15'%3E%3Cpath d='M0 9q20-13 38 0q16-9 30 0q20-14 40 0q16-9 32 0v6H0z' fill='%230c6d92'/%3E%3Cpath d='M0 9q20-13 38 0q16-9 30 0q20-14 40 0q16-9 32 0' fill='none' stroke='%231b1a1c' stroke-width='2.5' stroke-linejoin='round'/%3E%3C/svg%3E")
+      0 0 repeat-x;
+  }
+  [data-season="summer"] nav button {
+    color: #fff;
+  }
+  [data-season="summer"] .hero-card {
+    min-height: 0;
+  }
+  [data-season="summer"] .hero-art {
+    max-width: 560px;
+    width: 100%;
+    margin: 12px auto 0;
+  }
+}
+@media (max-width: 700px) {
+  .beach-sky > :last-child {
+    display: none;
+  }
+  [data-season="summer"] .logo img {
+    height: 42px;
+  }
+  .beach {
+    height: 165px;
+  }
+  .tideline {
+    height: 32px;
+  }
+  .face-picker > div {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (max-width: 359px) {
+  [data-season="summer"] .logo img {
+    height: 34px;
+  }
+}

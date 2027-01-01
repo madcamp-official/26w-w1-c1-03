@@ -13,6 +13,8 @@ import {
 import { api, Picture, Badge, read, date, notify } from "./main";
 import { locate } from "./locate";
 import { toast } from "./toast";
+import { Tide, tideSummary } from "./Tide";
+import { brand, say, season, summer } from "./season";
 import SnowMap from "./Map";
 
 function postUrl(id) {
@@ -32,9 +34,9 @@ async function share(p, estimate) {
   const ctx = canvas.getContext("2d");
 
   // 따뜻한 크림 도트 페이퍼 배경
-  ctx.fillStyle = "#fffbf2";
+  ctx.fillStyle = summer() ? "#d9f6f8" : "#fffbf2";
   ctx.fillRect(0, 0, 900, 1600);
-  ctx.fillStyle = "#e6dfd0";
+  ctx.fillStyle = summer() ? "#a9dfe8" : "#e6dfd0";
   for (let y = 32; y < 1600; y += 36) {
     for (let x = 32; x < 900; x += 36) {
       ctx.beginPath();
@@ -57,17 +59,17 @@ async function share(p, estimate) {
   // Snowlog 로고 헤더
   try {
     const logo = new Image();
-    logo.src = "/logo.svg";
+    logo.src = summer() ? "/sand/logo.svg" : "/logo.svg";
     await logo.decode();
-    ctx.drawImage(logo, 74, 82, 276, 80);
+    ctx.drawImage(logo, 74, 82, summer() ? 232 : 276, 80);
   } catch {
     ctx.fillStyle = "#1b1a1c";
     ctx.font = "800 48px sans-serif";
-    ctx.fillText("Snowlog", 78, 138);
+    ctx.fillText(brand(), 78, 138);
   }
 
   // 상태·시계 배지
-  const badgeText = "⏱ " + p.status + " · " + estimate;
+  const badgeText = "⏱ " + say(p.status) + " · " + estimate;
   ctx.font = "700 28px sans-serif";
   const bw = Math.min(720, ctx.measureText(badgeText).width + 48);
   ctx.fillStyle =
@@ -155,14 +157,14 @@ async function share(p, estimate) {
 
   const file = new File(
     [await new Promise((r) => canvas.toBlob(r))],
-    `snowlog-${p.id}.png`,
+    `${brand().toLowerCase()}-${p.id}.png`,
     { type: "image/png" },
   );
   if (navigator.canShare?.({ files: [file] }))
     return navigator.share({
       files: [file],
       url: postUrl(p.id),
-      title: p.name + " · Snowlog",
+      title: p.name + " · " + brand(),
     });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(file);
@@ -172,7 +174,7 @@ async function share(p, estimate) {
   toast("공유 카드를 저장했어요!", "ok");
 }
 
-export default function Detail({ id, me, close, login, edit }) {
+export default function Detail({ id, me, close, login, edit, change }) {
   const [p, set] = useState(),
     [body, type] = useState(""),
     [rev, reload] = useState(0),
@@ -186,11 +188,17 @@ export default function Detail({ id, me, close, login, edit }) {
     return () => clearInterval(t);
   }, []);
   const path = "/posts/" + id;
-  const dismiss = useEffectEvent(close);
+  const dismiss = useEffectEvent(close),
+    follow = useEffectEvent(change);
   useEffect(() => {
     let live = true;
     api(path)
-      .then((p) => live && set(p))
+      .then((p) => {
+        if (!live) return;
+        // 다른 계절의 글이면 화면도 그 계절로 바꿉니다.
+        if (p.season !== season()) follow(p.season);
+        else set(p);
+      })
       .catch((e) => {
         notify(e);
         dismiss();
@@ -200,7 +208,7 @@ export default function Detail({ id, me, close, login, edit }) {
     };
   }, [rev, path, id]);
   const forecast = useForecast(id, rev),
-    estimate = summary(forecast);
+    estimate = summer() ? tideSummary(forecast) : summary(forecast);
   if (!p) return <p>불러오는 중…</p>;
   async function act(action, data) {
     if (!me.name) return login();
@@ -256,7 +264,9 @@ export default function Detail({ id, me, close, login, edit }) {
     if (!me.name) return login();
     if (
       !confirm(
-        "등록 사진과 인증 사진을 Google Gemini에 전송해 같은 눈사람인지 비교할까요? Snowlog는 인증 사진을 저장하지 않아요.",
+        say(
+          "등록 사진과 인증 사진을 Google Gemini에 전송해 같은 눈사람인지 비교할까요? Snowlog는 인증 사진을 저장하지 않아요.",
+        ),
       )
     )
       return;
@@ -292,7 +302,7 @@ export default function Detail({ id, me, close, login, edit }) {
         </div>
         <div className="note-intro-wrap">
           <p className={"note-intro" + (p.intro ? "" : " placeholder")}>
-            {p.intro || `${p.area}에서 만난 소중한 겨울 눈사람`}
+            {p.intro || `${p.area}에서 만난 ${say("소중한 겨울 눈사람")}`}
           </p>
           <span className="note-sign">— {p.nickname}</span>
         </div>
@@ -304,6 +314,8 @@ export default function Detail({ id, me, close, login, edit }) {
       </div>
       {p.status === "사라짐" ? (
         <MeltTime p={p} now={now} />
+      ) : summer() ? (
+        <Tide key={p.id} f={forecast} face={p.shore?.face} />
       ) : (
         <Melt f={forecast} />
       )}
@@ -320,7 +332,11 @@ export default function Detail({ id, me, close, login, edit }) {
           className={p.visited ? "visit-btn active" : "visit-btn"}
           disabled={visitClosed || !!verifying}
           title={
-            visitClosed ? "녹은 눈사람은 방문 인증이 끝났어요." : undefined
+            visitClosed
+              ? summer()
+                ? "파도가 데려간 모래성은 방문 인증이 끝났어요."
+                : "녹은 눈사람은 방문 인증이 끝났어요."
+              : undefined
           }
           aria-expanded={p.visited || visitClosed ? undefined : visitOpen}
           aria-label={
@@ -380,9 +396,11 @@ export default function Detail({ id, me, close, login, edit }) {
             </button>
           </div>
           <small>
-            {p.visibility === "exact"
-              ? "눈사람 반경 300m 이내 GPS 인증"
-              : "눈사람 주변(약 1.5km 이내) GPS 인증"}
+            {say(
+              p.visibility === "exact"
+                ? "눈사람 반경 300m 이내 GPS 인증"
+                : "눈사람 주변(약 1.5km 이내) GPS 인증",
+            )}
             . 인증 위치는 저장하지 않아요.
           </small>
           <div className="visit-methods">
@@ -455,12 +473,13 @@ export default function Detail({ id, me, close, login, edit }) {
       )}
       <h3>생존 · 변화 기록</h3>
       <p>
-        {date(p.taken)} · {p.nickname} · {p.size}cm · {p.shape}
+        {date(p.taken)} · {p.nickname} · {p.size}cm
+        {!summer() && " · " + p.shape}
       </p>
       {p.history.map((h) => (
         <div className="history-item" key={h.id}>
           <p>
-            <b>{h.nickname}</b> · {date(h.created)} · {h.status}
+            <b>{h.nickname}</b> · {date(h.created)} · {say(h.status)}
             {h.estimate ? ` · 직전 예상 ${h.estimate}` : ""}
           </p>
           {h.image && (
@@ -498,19 +517,22 @@ export default function Detail({ id, me, close, login, edit }) {
         <p className="report-title">
           <Camera />
           {p.mine
-            ? "내 눈사람 상태 업데이트"
+            ? say("내 눈사람 상태 업데이트")
             : "지나가다 보셨나요? 현장 사진으로 상태 제보하기"}
         </p>
         {!p.mine && (
           <small>
-            생존 중·녹는 중 제보는 눈사람 사진 확인 후 상태와 녹는 시각이 바로
-            최신화돼요.
+            {say(
+              "생존 중·녹는 중 제보는 눈사람 사진 확인 후 상태와 녹는 시각이 바로 최신화돼요.",
+            )}
           </small>
         )}
         <select name="status" defaultValue={p.status}>
-          <option>생존 중</option>
-          <option>녹는 중</option>
-          <option>사라짐</option>
+          {["생존 중", "녹는 중", "사라짐"].map((v) => (
+            <option key={v} value={v}>
+              {say(v)}
+            </option>
+          ))}
         </select>
         <input name="photo" type="file" accept="image/*" required={!p.mine} />
         <button className="soft" disabled={reporting}>

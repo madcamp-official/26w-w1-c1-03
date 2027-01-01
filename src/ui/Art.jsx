@@ -1,6 +1,8 @@
 import React from "react";
 import { cardSky, skyName } from "./backdrop.mjs";
 import { emoticonPin, emoticonUrl } from "./emoticon.mjs";
+import { summer } from "./season";
+import { Wave } from "./Sand";
 
 const palettes = [
   // [파스텔 배경, 눈 언덕 포인트, 흩날리는 도트]
@@ -15,13 +17,16 @@ const palettes = [
 const moods = ["hello", "blank", "joy", "sulk", "love", "shock"];
 
 // 녹는 중이거나 사라진 눈사람은 상태가 표정보다 먼저입니다.
-export function mood(i = 0, status) {
+// 모래성은 작성자가 고른 표정(face)이 예시 순서보다 먼저입니다.
+export function mood(i = 0, status, face) {
   if (status === "녹는 중") return "melting";
   if (status === "사라짐") return "gone";
-  return moods[i];
+  return moods.includes(face) ? face : moods[i];
 }
 export const characterUrl = (name, text) =>
-  "/character/" + name + (text ? "-text" : "") + ".svg";
+  summer()
+    ? "/sand/" + name + ".svg"
+    : "/character/" + name + (text ? "-text" : "") + ".svg";
 
 // 올린 사진의 캐릭터를 담은 지도 핀
 export const traitsPin = (p, weather) =>
@@ -61,11 +66,14 @@ export default function Art({
   status,
   text,
   traits,
-  label = "예시 눈사람 일러스트",
+  face,
+  label = summer() ? "예시 모래성 일러스트" : "예시 눈사람 일러스트",
   weather,
 }) {
   const now = cardSky(weather, +n, text);
   const [sky, snow, dot] = palettes[i % palettes.length];
+  const beach = summer(),
+    night = weather?.endsWith("-night");
   return (
     <svg
       viewBox="0 0 480 320"
@@ -74,9 +82,14 @@ export default function Art({
       role="img"
       aria-label={now ? label + ", 지금 날씨 " + skyName(weather) : label}
     >
-      <rect width="480" height="320" fill={now?.sky ?? sky} />
+      <rect
+        width="480"
+        height="320"
+        fill={now?.sky ?? (beach ? "#9fe4ee" : sky)}
+      />
       {now && <g dangerouslySetInnerHTML={{ __html: now.behind }} />}
       {!now &&
+        !beach &&
         Array.from({ length: 14 }, (_, k) => (
           <circle
             key={k}
@@ -87,9 +100,19 @@ export default function Art({
             opacity={k % 2 === 0 ? "0.85" : "0.55"}
           />
         ))}
+      {beach && (
+        <Wave
+          x={-20 - (n % 4) * 9}
+          y={182}
+          widths={[88, 70, 96, 76, 90, 72, 84]}
+          bottom={332}
+          fill={night ? "#1f86b3" : "#35b4d6"}
+          a={7}
+        />
+      )}
       <path
         d="M-12 248 Q120 222 240 242 T492 238 V332 H-12 Z"
-        fill={now?.ground ?? snow}
+        fill={beach ? (night ? "#dcc48f" : "#fbe6b0") : (now?.ground ?? snow)}
         stroke="#1b1a1c"
         strokeWidth="3.5"
         strokeLinecap="round"
@@ -105,7 +128,7 @@ export default function Art({
       />
       <Character
         src={traits && emoticonUrl(traits)}
-        name={traits ? null : mood(i, status)}
+        name={traits ? null : mood(i, status, face)}
         // 모자가 왼쪽 위 상태 표시에 가리지 않도록 조금 비켜 세웁니다.
         x={traits ? 260 : 240}
         y={292}

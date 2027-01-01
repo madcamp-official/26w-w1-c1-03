@@ -27,7 +27,11 @@ import Art, { characterUrl } from "./Art";
 import Scene from "./Scene";
 import { useSky } from "./sky";
 import { toast, ToastHost } from "./toast";
+import { Beach, FacePicker, Tideline, WetPicker } from "./Sand";
+import { TidePreview, tideBadge } from "./Tide";
+import { applySeason, firstSeason, say, seasonal, summer } from "./season";
 import "./style.css";
+import "./summer.css";
 async function api(path, body, method = "POST") {
   const r = await fetch(
     "/api" + path,
@@ -76,10 +80,20 @@ const tabs = [
   ["마이페이지", UserRound],
 ];
 function WeatherArt({ p, ...rest }) {
-  return <Art {...rest} n={p.id} weather={useSky(p)} />;
+  return <Art {...rest} n={p.id} face={p.shore?.face} weather={useSky(p)} />;
 }
 function Picture({ p, detail = false, art = true }) {
   const showPhoto = detail || !art;
+  // 모래성은 사진을 올렸어도 그림 보기에서는 고른 캐릭터로 보여 줍니다.
+  if (summer() && !showPhoto)
+    return (
+      <WeatherArt
+        p={p}
+        i={p.sample}
+        status={p.status}
+        label={p.name + " 캐릭터"}
+      />
+    );
   if (p.image && p.traits && !showPhoto)
     return (
       <WeatherArt p={p} i={p.id} traits={p.traits} label={p.name + " 캐릭터"} />
@@ -127,7 +141,17 @@ function Badge({ p, countdown, now }) {
     return (
       <span className="badge b2">
         <State n={2} />
-        사라짐
+        {say("사라짐")}
+      </span>
+    );
+  }
+  if (summer()) {
+    const [text, soon] = tideBadge(countdown, now ?? 0) ?? [];
+    const falling = p.status === "녹는 중";
+    return (
+      <span className={"badge " + (falling || soon ? "b1" : "b0")}>
+        <Clock3 />
+        {falling || !text ? say(p.status) : text}
       </span>
     );
   }
@@ -174,8 +198,39 @@ function reason(p) {
     return "주변 " + (p.km < 0.1 ? "100m 이내" : p.km.toFixed(1) + "km");
   return p.reason === "인기" ? "전국 인기" : p.reason;
 }
-/** @param {{initialId?: number | null}} props */
-export default function App({ initialId = null }) {
+// 로고를 누르면 겨울 Snowlog와 여름 Sandlog를 오갑니다.
+/** @param {{initialId?: number | null, initialSeason?: "winter" | "summer" | null}} props */
+export default function App({ initialId = null, initialSeason = null }) {
+  const [season, set] = useState(() => {
+    const first = firstSeason(initialSeason);
+    applySeason(first);
+    return first;
+  });
+  const [turned, turn] = useState(false);
+  const change = (next, byLogo = false) => {
+    applySeason(next, byLogo);
+    turn(byLogo);
+    set(next);
+    if (!byLogo) return;
+    window.scrollTo(0, 0);
+    // 새 계절 화면이 그려진 뒤에 알립니다.
+    setTimeout(() =>
+      toast(
+        next === "summer"
+          ? "여름 바다에 왔어요! 로고를 다시 누르면 눈 오는 마을로 가요."
+          : "눈 오는 마을에 왔어요! 로고를 다시 누르면 바다로 가요.",
+      ),
+    );
+  };
+  return (
+    <Village
+      key={season}
+      initialId={turned ? null : initialId}
+      change={change}
+    />
+  );
+}
+function Village({ initialId, change }) {
   const [me, user] = useState({}),
     [seed, setSeed] = useState(() => {
       try {
@@ -214,7 +269,7 @@ export default function App({ initialId = null }) {
     return () => clearInterval(t);
   }, []);
   useEffect(() => {
-    api("/me").then(user).catch(notify);
+    api(seasonal("/me")).then(user).catch(notify);
   }, [rev]);
   useEffect(() => {
     warmLocation();
@@ -235,24 +290,29 @@ export default function App({ initialId = null }) {
       window.removeEventListener("popstate", follow);
     };
   }, [initialId]);
-  const path =
+  const path = seasonal(
     "/posts?" +
-    new URLSearchParams({
-      area,
-      ...(page === 0 && sort === "mix" ? { seed } : {}),
-      ...(page === 0 && filter === "archive" ? { seed: archiveSeed } : {}),
-      sort: page === 2 ? "popular" : sort,
-      ...(page === 2
-        ? { period: rankPeriod }
-        : page === 3 && filter === "visited" && visitYear !== "all"
-          ? { period: visitYear }
+      new URLSearchParams({
+        area,
+        ...(page === 0 && sort === "mix" ? { seed } : {}),
+        ...(page === 0 && filter === "archive" ? { seed: archiveSeed } : {}),
+        sort: page === 2 ? "popular" : sort,
+        ...(page === 2
+          ? { period: rankPeriod }
+          : page === 3 && filter === "visited" && visitYear !== "all"
+            ? { period: visitYear }
+            : {}),
+        ...(page === 0 && sort === "mix" && center
+          ? { lat: center.point[0].toFixed(3), lng: center.point[1].toFixed(3) }
           : {}),
-      ...(page === 0 && sort === "mix" && center
-        ? { lat: center.point[0].toFixed(3), lng: center.point[1].toFixed(3) }
-        : {}),
-      filter:
-        page === 3 ? filter : page === 0 && filter === "archive" ? filter : "",
-    });
+        filter:
+          page === 3
+            ? filter
+            : page === 0 && filter === "archive"
+              ? filter
+              : "",
+      }),
+  );
   useEffect(() => {
     let live = true;
     if (page !== 1)
@@ -303,7 +363,11 @@ export default function App({ initialId = null }) {
     <>
       <header>
         <div className="shell bar">
-          <button className="logo" onClick={() => navigate(0)}>
+          <button
+            className="logo"
+            title={summer() ? "겨울 Snowlog로 바꾸기" : "여름 Sandlog로 바꾸기"}
+            onClick={() => change(summer() ? "winter" : "summer", true)}
+          >
             <Logo />
           </button>
           <nav>
@@ -314,7 +378,7 @@ export default function App({ initialId = null }) {
                 onClick={() => navigate(i)}
               >
                 <I />
-                {t}
+                {say(t)}
               </button>
             ))}
           </nav>
@@ -327,7 +391,7 @@ export default function App({ initialId = null }) {
           </button>
           <button className="primary add" onClick={add}>
             <Plus />
-            눈사람 등록
+            {say("눈사람 등록")}
           </button>
         </div>
       </header>
@@ -335,21 +399,25 @@ export default function App({ initialId = null }) {
         <section className="hero">
           <div className="shell">
             <div className="hero-card">
+              {summer() && <Beach />}
               <div className="hero-copy">
-                <span className="hero-sticker">동네 겨울 도감</span>
+                <span className="hero-sticker">
+                  {summer() ? "바닷가 여름 도감" : "동네 겨울 도감"}
+                </span>
                 <h1>
-                  우리 동네 눈사람,
+                  {say("우리 동네 눈사람,")}
                   <br />
-                  녹기 전에 모아봐요
+                  {summer() ? "파도 오기 전에 모아봐요" : "녹기 전에 모아봐요"}
                 </h1>
                 <p>
-                  길에서 만난 눈사람 사진과 위치를 콕 찍어두면, 동네 날씨에 맞춰
-                  언제쯤 녹을지도 함께 계산해 줘요.
+                  {summer()
+                    ? "바닷가에서 만난 모래성을 찍어두면, 물때와 모래의 물기를 보고 언제쯤 파도가 닿을지 알려줘요."
+                    : "길에서 만난 눈사람 사진과 위치를 콕 찍어두면, 동네 날씨에 맞춰 언제쯤 녹을지도 함께 계산해 줘요."}
                 </p>
                 <div className="hero-btns">
                   <button className="primary" onClick={add}>
                     <Plus />
-                    눈사람 등록하기
+                    {say("눈사람 등록하기")}
                   </button>
                   <button className="secondary" onClick={() => navigate(1)}>
                     <Map />
@@ -360,6 +428,7 @@ export default function App({ initialId = null }) {
               <div className="hero-art">
                 <Scene />
               </div>
+              {summer() && <Tideline />}
             </div>
           </div>
         </section>
@@ -369,13 +438,13 @@ export default function App({ initialId = null }) {
           <h2>
             {
               [
-                "눈사람 피드",
-                "눈사람 마을",
+                say("눈사람 피드"),
+                summer() ? "모래성 바다" : "눈사람 마을",
                 rankPeriod === "now"
-                  ? "전국 인기 눈사람"
+                  ? say("전국 인기 눈사람")
                   : rankPeriod === "all"
                     ? "역대 전체 명예의 전당"
-                    : `${rankPeriod}년 인기 눈사람`,
+                    : `${rankPeriod}년 ${say("인기 눈사람")}`,
                 me.name + "님의 기록",
               ][page]
             }
@@ -400,13 +469,16 @@ export default function App({ initialId = null }) {
           )}
         </div>
         {page === 3 && me.myStats && (
-          <section className="mypage-stats" aria-label="내 겨울 기록 요약">
+          <section
+            className="mypage-stats"
+            aria-label={say("내 겨울 기록 요약")}
+          >
             <button
               type="button"
               className={filter === "mine" ? "stat-card active" : "stat-card"}
               onClick={() => choose("mine")}
             >
-              <span>등록한 눈사람</span>
+              <span>{say("등록한 눈사람")}</span>
               <strong>{me.myStats.mine}개</strong>
             </button>
             <button
@@ -417,7 +489,7 @@ export default function App({ initialId = null }) {
               onClick={() => choose("visited")}
             >
               <span>
-                <Footprints className="visited" /> 방문한 눈사람
+                <Footprints className="visited" /> {say("방문한 눈사람")}
               </span>
               <strong>{me.myStats.visited}곳</strong>
             </button>
@@ -437,16 +509,16 @@ export default function App({ initialId = null }) {
           <div className="filters">
             {(page === 3
               ? [
-                  ["mine", "내 눈사람"],
+                  ["mine", say("내 눈사람")],
                   ["visited", "방문함"],
                   ["liked", "좋아요"],
                 ]
               : [
                   ["mix", "추천"],
-                  ["urgent", "곧 사라져요"],
+                  ["urgent", summer() ? "곧 무너져요" : "곧 사라져요"],
                   ["recent", "최신순"],
                   ["popular", "전국 인기순"],
-                  ["archive", "눈사람 추억관"],
+                  ["archive", say("눈사람 추억관")],
                 ]
             ).map(([k, t]) => (
               <button
@@ -557,7 +629,9 @@ export default function App({ initialId = null }) {
           me.offSeason &&
           filter !== "archive" && (
             <p className="season-note">
-              눈이 쉬는 계절이라 지난 겨울에 녹은 눈사람들도 함께 보여드려요.
+              {summer()
+                ? "바다가 쉬는 계절이라 파도가 데려간 모래성들도 함께 보여드려요."
+                : "눈이 쉬는 계절이라 지난 겨울에 녹은 눈사람들도 함께 보여드려요."}
             </p>
           )}
         {page === 1 ? (
@@ -613,11 +687,11 @@ export default function App({ initialId = null }) {
                   src={characterUrl(error ? "shock" : "blank", true)}
                   alt=""
                 />
-                <p>{error || "해당하는 눈사람이 없어요."}</p>
+                <p>{error || say("해당하는 눈사람이 없어요.")}</p>
                 {!error && page === 3 && filter === "mine" && (
                   <button className="primary" onClick={add}>
                     <Plus />
-                    눈사람 등록
+                    {say("눈사람 등록")}
                   </button>
                 )}
               </div>
@@ -680,6 +754,7 @@ export default function App({ initialId = null }) {
               close={close}
               login={login}
               edit={(edit) => show({ edit })}
+              change={change}
             />
           )}
         </Dialog>
@@ -741,6 +816,7 @@ function Editor({ me, p, open }) {
     status: "생존 중",
     shape: "둥근형",
     instagram: "",
+    ...(summer() && { season: "summer", size: 40, shore: { face: "hello" } }),
     ...p,
   }));
   const [busy, wait] = useState(false);
@@ -794,6 +870,11 @@ function Editor({ me, p, open }) {
         .then((m) => m.parse(file, ["DateTimeOriginal", "CreateDate"]))
         .catch(() => null);
       const shot = +(meta?.DateTimeOriginal ?? meta?.CreateDate);
+      // 모래성은 찍은 곳과 시각이 계산의 바탕이라 사진에 남은 위치도 읽습니다.
+      const spot =
+        summer() && !camera
+          ? await import("exifr").then((m) => m.gps(file)).catch(() => null)
+          : null;
       const photo = await read(file);
       patch({
         analysis: null,
@@ -808,7 +889,12 @@ function Editor({ me, p, open }) {
       if (camera) {
         toast("촬영 위치로 현재 위치를 불러오고 있어요.");
         gps();
+      } else if (Number.isFinite(spot?.latitude + spot?.longitude)) {
+        toast("사진에 남은 위치를 불러왔어요. 지도에서 확인해 주세요.");
+        position([spot.latitude, spot.longitude]);
       }
+      if (summer() && !camera && !(shot > 0))
+        toast("사진에 찍은 시각이 없어요. 찍은 때를 직접 맞춰 주세요.");
       if (me.ai) await analyze(photo);
     } catch {
       toast("다른 사진을 선택해 주세요.", "error");
@@ -823,8 +909,19 @@ function Editor({ me, p, open }) {
         (await read(
           await fetch("/api/photo/posts/" + p.id).then((r) => r.blob()),
         ));
-      const analysis = await api("/analyze", { photo: target });
-      patch({ ...analysis, analysis });
+      const analysis = await api("/analyze", {
+        photo: target,
+        ...(summer() && { season: "summer" }),
+      });
+      if (summer())
+        set((v) => ({
+          ...v,
+          size: analysis.size,
+          status: analysis.status,
+          analysis,
+          shore: { ...v.shore, wet: analysis.wet ?? v.shore?.wet },
+        }));
+      else patch({ ...analysis, analysis });
       if (photo) setVerifiedPhoto(photo);
       setAi("done");
     } catch (e) {
@@ -840,6 +937,8 @@ function Editor({ me, p, open }) {
     if (blocked)
       return toast("눈사람 사진으로 확인된 사진만 올릴 수 있어요.", "error");
     if (!b.lat) return toast("지도에서 위치를 선택해 주세요.", "error");
+    if (summer() && b.shore?.wet == null)
+      return toast("모래성 옆 모래가 얼마나 젖었는지 골라 주세요.", "error");
     wait(true);
     try {
       const a = await api(
@@ -857,7 +956,7 @@ function Editor({ me, p, open }) {
   }
   return (
     <form onSubmit={submit}>
-      <h2>눈사람 {p.id ? "수정" : "등록"}</h2>
+      <h2>{say("눈사람 ") + (p.id ? "수정" : "등록")}</h2>
       <div className="pair">
         {[false, true].map((c) => (
           <label key={String(c)} className="upload">
@@ -875,8 +974,10 @@ function Editor({ me, p, open }) {
       </div>
       {me.ai && (
         <small className="terms">
-          사진을 고르면 눈사람 확인과 캐릭터 제작을 위해 Google Gemini로
-          전송돼요. 전송된 사진은 Google 서비스 개선에 쓰일 수 있어요.
+          {summer()
+            ? "사진을 고르면 모래성 확인과 모래의 물기 읽기를 위해 Google Gemini로 전송돼요."
+            : "사진을 고르면 눈사람 확인과 캐릭터 제작을 위해 Google Gemini로 전송돼요."}{" "}
+          전송된 사진은 Google 서비스 개선에 쓰일 수 있어요.
         </small>
       )}
       {b.photo ? (
@@ -895,7 +996,36 @@ function Editor({ me, p, open }) {
           {...field("instagram")}
         />
       )}
-      {b.traits && (b.photo || p.image) && (
+      {summer() && (
+        <>
+          {ai && (
+            <small role="status">
+              {ai === "reading"
+                ? "사진에서 모래의 물기를 읽고 있어요…"
+                : ai === "done"
+                  ? b.analysis?.wet == null
+                    ? "사진만으로는 모래의 물기를 알기 어려워요. 아래에서 골라 주세요."
+                    : "사진에서 모래의 물기를 읽었어요. 다르면 아래에서 바꿔 주세요."
+                  : ai}
+            </small>
+          )}
+          <div>
+            <span className="field-label">
+              모래성 옆 모래{" "}
+              <small>찍을 때 바닥 모래의 물기를 골라 주세요</small>
+            </span>
+            <WetPicker
+              value={b.shore?.wet}
+              change={(wet) => patch({ shore: { ...b.shore, wet } })}
+            />
+          </div>
+          <FacePicker
+            value={b.shore?.face}
+            change={(face) => patch({ shore: { ...b.shore, face } })}
+          />
+        </>
+      )}
+      {!summer() && b.traits && (b.photo || p.image) && (
         <Traits
           value={b.traits}
           change={(traits) => patch({ traits })}
@@ -904,7 +1034,7 @@ function Editor({ me, p, open }) {
           make={() => analyze(b.photo)}
         />
       )}
-      {p.image && !b.traits && (
+      {!summer() && p.image && !b.traits && (
         <button
           type="button"
           onClick={() => {
@@ -1009,12 +1139,12 @@ function Editor({ me, p, open }) {
       </small>
       <div className="size-field">
         <span className="field-label">
-          눈사람 크기 <small>약 {b.size}cm</small>
+          {say("눈사람 크기")} <small>약 {b.size}cm</small>
         </span>
         <div
           className="size-presets"
           role="group"
-          aria-label="눈사람 크기 선택"
+          aria-label={say("눈사람 크기 선택")}
         >
           {[
             ["손바닥", 20, 0, 34],
@@ -1058,113 +1188,125 @@ function Editor({ me, p, open }) {
             "status",
             "상태",
             [
-              ["생존 중", "생존 중"],
-              ["녹는 중", "녹는 중"],
-              ["사라짐", "사라짐"],
+              ["생존 중", say("생존 중")],
+              ["녹는 중", say("녹는 중")],
+              ["사라짐", say("사라짐")],
             ],
           ],
-        ].map(([k, title, opts]) => (
-          <div className="choice-row" key={k}>
-            <span className="field-label">{title}</span>
-            <div className="choice-group" role="group" aria-label={title}>
-              {opts.map(([val, label]) => (
-                <button
-                  key={String(val)}
-                  type="button"
-                  className={String(b[k]) === String(val) ? "selected" : ""}
-                  onClick={() => patch({ [k]: val })}
-                >
-                  {label}
-                </button>
-              ))}
+        ]
+          .filter(([k]) => !summer() || k === "status")
+          .map(([k, title, opts]) => (
+            <div className="choice-row" key={k}>
+              <span className="field-label">{title}</span>
+              <div className="choice-group" role="group" aria-label={title}>
+                {opts.map(([val, label]) => (
+                  <button
+                    key={String(val)}
+                    type="button"
+                    className={String(b[k]) === String(val) ? "selected" : ""}
+                    onClick={() => patch({ [k]: val })}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
             </div>
-          </div>
-        ))}
+          ))}
       </div>
-      <details className="site-options">
-        <summary>자세한 크기 · 바닥·환경 보정 (선택)</summary>
-        <div className="pair">
+      {!summer() && (
+        <details className="site-options">
+          <summary>자세한 크기 · 바닥·환경 보정 (선택)</summary>
+          <div className="pair">
+            <label>
+              정확한 높이 (cm)
+              <input
+                type="number"
+                required
+                min="1"
+                max="500"
+                {...field("size")}
+              />
+            </label>
+            <label>
+              몸통 지름 (cm)
+              <input
+                type="number"
+                min="1"
+                max="500"
+                placeholder="자동 추정"
+                {...field("diameter")}
+              />
+            </label>
+          </div>
           <label>
-            정확한 높이 (cm)
-            <input
-              type="number"
-              required
-              min="1"
-              max="500"
-              {...field("size")}
-            />
-          </label>
-          <label>
-            몸통 지름 (cm)
-            <input
-              type="number"
-              min="1"
-              max="500"
-              placeholder="자동 추정"
-              {...field("diameter")}
-            />
-          </label>
-        </div>
-        <label>
-          체형 두께감
-          <select {...field("shape")}>
-            <option value="둥근형">통통함 (보통)</option>
-            <option value="길쭉함">가늘고 길쭉함</option>
-          </select>
-        </label>
-        {Object.entries({
-          ground: [
-            "바닥",
-            {
-              snow: "눈밭",
-              grass: "잔디",
-              pavement: "보도블록",
-              asphalt: "아스팔트",
-            },
-          ],
-          exposure: [
-            "주변",
-            { open: "트인 곳", wall: "벽 옆", roof: "지붕 아래" },
-          ],
-          surface: [
-            "눈 표면",
-            { normal: "보통", fresh: "깨끗한 새 눈", dirty: "흙이 섞인 눈" },
-          ],
-          base: [
-            "눈 상태",
-            { normal: "보통", ice: "얼어붙음", slush: "질척임" },
-          ],
-        }).map(([k, [label, opts]]) => (
-          <label key={k}>
-            {label}
-            <select
-              value={b.site?.[k] ?? Object.keys(opts)[0]}
-              onChange={(e) =>
-                patch({ site: { ...b.site, [k]: e.target.value } })
-              }
-            >
-              {Object.entries(opts).map(([v, t]) => (
-                <option key={v} value={v}>
-                  {t}
-                </option>
-              ))}
+            체형 두께감
+            <select {...field("shape")}>
+              <option value="둥근형">통통함 (보통)</option>
+              <option value="길쭉함">가늘고 길쭉함</option>
             </select>
           </label>
-        ))}
-      </details>
+          {Object.entries({
+            ground: [
+              "바닥",
+              {
+                snow: "눈밭",
+                grass: "잔디",
+                pavement: "보도블록",
+                asphalt: "아스팔트",
+              },
+            ],
+            exposure: [
+              "주변",
+              { open: "트인 곳", wall: "벽 옆", roof: "지붕 아래" },
+            ],
+            surface: [
+              "눈 표면",
+              { normal: "보통", fresh: "깨끗한 새 눈", dirty: "흙이 섞인 눈" },
+            ],
+            base: [
+              "눈 상태",
+              { normal: "보통", ice: "얼어붙음", slush: "질척임" },
+            ],
+          }).map(([k, [label, opts]]) => (
+            <label key={k}>
+              {label}
+              <select
+                value={b.site?.[k] ?? Object.keys(opts)[0]}
+                onChange={(e) =>
+                  patch({ site: { ...b.site, [k]: e.target.value } })
+                }
+              >
+                {Object.entries(opts).map(([v, t]) => (
+                  <option key={v} value={v}>
+                    {t}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ))}
+        </details>
+      )}
       <small>
-        사진에 촬영 시각이 있으면 자동으로 입력해요. 실제 시각과 햇빛 조건을
-        확인해 주세요.
+        {summer()
+          ? "사진에 촬영 시각이 있으면 자동으로 입력해요. 찍은 때와 모래의 물기가 실제와 맞는지 확인해 주세요."
+          : "사진에 촬영 시각이 있으면 자동으로 입력해요. 실제 시각과 햇빛 조건을 확인해 주세요."}
       </small>
-      {b.lat && +b.size > 0 && b.status !== "사라짐" && <Preview b={b} />}
+      {b.lat &&
+        +b.size > 0 &&
+        b.status !== "사라짐" &&
+        (!summer() ? (
+          <Preview b={b} />
+        ) : (
+          b.shore?.wet != null && <TidePreview b={b} />
+        ))}
       <button
         disabled={busy || blocked || lookup.endsWith("…")}
         className="primary"
       >
         {ai === "reading"
-          ? "눈사람 확인 중…"
+          ? say("눈사람 확인 중…")
           : blocked
-            ? "눈사람 사진만 올릴 수 있어요"
+            ? say("눈사람 사진만 올릴 수 있어요")
             : "저장하기"}
       </button>
     </form>

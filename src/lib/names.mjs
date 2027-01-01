@@ -48,3 +48,36 @@ export function randomSnowmanName(rng = Math.random) {
   const pick = (list) => list[Math.floor(rng() * list.length)];
   return `${pick(ADJECTIVES)} ${pick(NOUNS)}`;
 }
+
+const SAND_ADJECTIVES = [
+  "시원한",
+  "파도 기다리는",
+  "반짝이는",
+  "씩씩한",
+  "느긋한",
+  "짭짤한",
+  "바람 쐬는",
+  "장난꾸러기",
+  "명랑한",
+  "햇볕 쬐는",
+  "도도한",
+  "호기심 많은",
+];
+const SAND_NOUNS = [
+  "성벽이",
+  "철벽이",
+  "모래알",
+  "조개성",
+  "버킷경",
+  "파도지기",
+  "소라게",
+  "첨벙이",
+  "불가사리",
+  "모래탑",
+  "꼬마성",
+  "갈매기성",
+];
+export function randomSandcastleName(rng = Math.random) {
+  const pick = (list) => list[Math.floor(rng() * list.length)];
+  return `${pick(SAND_ADJECTIVES)} ${pick(SAND_NOUNS)}`;
+}

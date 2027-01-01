@@ -7,9 +7,10 @@ import { randomUUID, createHash } from "node:crypto";
 import { mkdir, writeFile, readFile } from "node:fs/promises";
 import { thumbnail, clearFiles } from "./illustrate.mjs";
 import { normalize } from "./snowmoji.mjs";
-import { readSnowman, matchVisit } from "./gemini.mjs";
+import { readSnowman, readSandcastle, matchVisit } from "./gemini.mjs";
+import { readTide, predictSand, rainAhead } from "./tide.mjs";
 import { skies } from "./sky.mjs";
-import { randomSnowmanName } from "./names.mjs";
+import { randomSnowmanName, randomSandcastleName } from "./names.mjs";
 const env = process.env,
   prod = env.NODE_ENV === "production",
   base = env.BASE_URL || "http://localhost:3000";
@@ -41,21 +42,35 @@ function distanceKm(lat1, lng1, lat2, lng2) {
   return 12742 * Math.asin(Math.sqrt(Math.min(1, a)));
 }
 const popularityOrder = "popularity desc, visits desc, id desc";
-const select = `select f.*, hearts + 3 * visits as popularity from (select f.*,(select (extract(epoch from gone_at)*1000)::bigint from snowmen where id=f.id) gone_at,(select traits from photos where snowman_id=f.id and status_log_id is null order by id desc limit 1) traits,(select diameter_cm from snowmen where id=f.id) diameter,(select site from snowmen where id=f.id) site,(select (extract(epoch from predicted_gone_at)*1000)::bigint from survival_predictions where snowman_id=f.id order by id desc limit 1) predicted_gone,(select count(*)::int from visits where snowman_id=f.id) visits,exists(select from visits where snowman_id=f.id and user_id=$1) visited,(select (extract(epoch from created_at)*1000)::bigint from visits where snowman_id=f.id and user_id=$1) visited_at,user_id=$1 mine,exists(select from likes where snowman_id=f.id and user_id=$1) liked from feed f) f`;
+const select = `select f.*, hearts + 3 * visits as popularity from (select f.*,(select (extract(epoch from gone_at)*1000)::bigint from snowmen where id=f.id) gone_at,(select traits from photos where snowman_id=f.id and status_log_id is null order by id desc limit 1) traits,(select diameter_cm from snowmen where id=f.id) diameter,(select site from snowmen where id=f.id) site,(select (extract(epoch from predicted_gone_at)*1000)::bigint from survival_predictions where snowman_id=f.id order by id desc limit 1) predicted_gone,(select count(*)::int from visits where snowman_id=f.id) visits,exists(select from visits where snowman_id=f.id and user_id=$1) visited,(select (extract(epoch from created_at)*1000)::bigint from visits where snowman_id=f.id and user_id=$1) visited_at,user_id=$1 mine,exists(select from likes where snowman_id=f.id and user_id=$1) liked from (select feed.*,extra.season,extra.shore from feed join (select id as post,season,shore from snowmen) extra on extra.post=feed.id) f) f`;
+// 주소에 season=summer가 있을 때만 모래성이고, 나머지는 모두 눈사람입니다.
+const seasonOf = (x) => (x?.season === "summer" ? "summer" : "winter");
+const FACES = ["hello", "joy", "love", "blank", "sulk", "shock"];
+function shoreOptions(b) {
+  check(
+    [0, 1, 2].includes(b?.wet),
+    "모래성 옆 모래가 얼마나 젖었는지 골라 주세요.",
+  );
+  return { wet: b.wet, face: FACES.includes(b.face) ? b.face : "hello" };
+}
 // 녹은 지 3일 이내이거나 아직 사라지지 않은 눈사람 조건
 const freshSql = `(f.status<>'사라짐' or coalesce((select gone_at from snowmen where id=f.id), to_timestamp(f.observed/1000.0)) >= now() - interval '3 days')`;
-async function isOffSeason() {
+async function isOffSeason(season = "winter") {
   const month = Number(
     new Intl.DateTimeFormat("en-US", {
       timeZone: "Asia/Seoul",
       month: "numeric",
     }).format(new Date()),
   );
-  const winterMonth = month >= 11 || month <= 3;
+  const inSeason =
+    season === "summer" ? month >= 5 && month <= 9 : month >= 11 || month <= 3;
   const active = await one(
-    "select exists(select 1 from feed f where " + freshSql + ") ok",
+    "select exists(select 1 from feed f where (select season from snowmen where id=f.id)=$1 and " +
+      freshSql +
+      ") ok",
+    season,
   );
-  return !winterMonth || !active?.ok;
+  return !inSeason || !active?.ok;
 }
 function publicRow(row) {
   delete row.user_id;
@@ -137,15 +152,15 @@ const filename = (url) => {
   return ".uploads/" + url.slice(-36) + ".jpg";
 };
 const verifiedSnowmen = (globalThis.snowlogVerified ??= new Map());
-const photoKey = (uid, bytes) =>
-  uid + ":" + createHash("sha256").update(bytes).digest("hex");
-function markVerified(uid, bytes) {
+const photoKey = (uid, bytes, season) =>
+  uid + ":" + season + ":" + createHash("sha256").update(bytes).digest("hex");
+function markVerified(uid, bytes, season) {
   if (verifiedSnowmen.size >= 256)
     verifiedSnowmen.delete(verifiedSnowmen.keys().next().value);
-  verifiedSnowmen.set(photoKey(uid, bytes), Date.now());
+  verifiedSnowmen.set(photoKey(uid, bytes, season), Date.now());
 }
-function isVerified(uid, bytes) {
-  const ts = verifiedSnowmen.get(photoKey(uid, bytes));
+function isVerified(uid, bytes, season) {
+  const ts = verifiedSnowmen.get(photoKey(uid, bytes, season));
   return Boolean(ts && Date.now() - ts < 3600000);
 }
 function consumeAnalysis(countLimit = true) {
@@ -160,28 +175,34 @@ function consumeAnalysis(countLimit = true) {
     );
   count++;
 }
-async function verifySnowman(uid, bytes, countLimit = true) {
+async function verifySnowman(uid, bytes, countLimit = true, season = "winter") {
+  const [read, subject] =
+    season === "summer" ? [readSandcastle, "모래성"] : [readSnowman, "눈사람"];
   consumeAnalysis(countLimit);
-  const found = await readSnowman(bytes.toString("base64"), {
+  const found = await read(bytes.toString("base64"), {
     key: env.GEMINI_API_KEY,
     model: env.GEMINI_MODEL || "gemini-3.8-flash",
   }).catch((e) => {
     console.error("사진 분석 실패:", e.message);
     check(
       false,
-      "AI가 눈사람 사진인지 확인하지 못했어요. 잠시 후 다시 시도해 주세요.",
+      `AI가 ${subject} 사진인지 확인하지 못했어요. 잠시 후 다시 시도해 주세요.`,
       502,
     );
   });
   check(
     found,
-    "눈사람 사진이 아니에요. 눈사람이 잘 보이는 사진만 올릴 수 있어요.",
+    `${subject} 사진이 아니에요. ${subject}이 잘 보이는 사진만 올릴 수 있어요.`,
     422,
   );
-  markVerified(uid, bytes);
+  markVerified(uid, bytes, season);
   return found;
 }
 async function mutate(id, uid, b, action) {
+  // 올린 뒤에는 계절을 바꿀 수 없습니다.
+  const season = seasonOf(
+    id ? await one("select season from snowmen where id=$1", id) : b,
+  );
   const photoBytes =
     action !== "delete" && b.photo ? await photo(b.photo) : null;
   const stForCheck = action === "history" ? status(b.status) : null;
@@ -189,9 +210,9 @@ async function mutate(id, uid, b, action) {
     photoBytes &&
     (action !== "history" || stForCheck !== "gone") &&
     ai() &&
-    !isVerified(uid, photoBytes)
+    !isVerified(uid, photoBytes, season)
   ) {
-    await verifySnowman(uid, photoBytes, true);
+    await verifySnowman(uid, photoBytes, true, season);
   }
   const c = await db.connect();
   let fresh,
@@ -261,7 +282,9 @@ async function mutate(id, uid, b, action) {
           (old && old.source !== "instagram") || b.photo || insta,
           "사진 또는 링크가 필요합니다",
         );
-        const name = clean(b.name, 35) || randomSnowmanName();
+        const name =
+          clean(b.name, 35) ||
+          (season === "summer" ? randomSandcastleName() : randomSnowmanName());
         check(
           clean(b.area, 60) &&
             b.lat >= 32 &&
@@ -284,7 +307,7 @@ async function mutate(id, uid, b, action) {
           round = (x) => (exact ? +x : Math.round(x * 100) / 100);
         const [sido, sigungu] = clean(b.area, 60).split(/\s+/);
         const fields =
-          "user_id,name,description,is_maker,source,instagram_url,latitude,longitude,location_source,location_visibility,address,sido,sigungu,height_cm,snow_hardness,status,made_at,sun,shape,gone_at,diameter_cm,site";
+          "user_id,name,description,is_maker,source,instagram_url,latitude,longitude,location_source,location_visibility,address,sido,sigungu,height_cm,snow_hardness,status,made_at,sun,shape,gone_at,diameter_cm,site,season,shore";
         const args = [
           uid,
           name,
@@ -308,6 +331,8 @@ async function mutate(id, uid, b, action) {
           st === "gone" ? old?.gone_at || new Date() : null,
           b.diameter ? +b.diameter : null,
           JSON.stringify(siteOptions(b.site)),
+          season,
+          JSON.stringify(season === "summer" ? shoreOptions(b.shore) : {}),
         ];
         const vals = args.map((_, i) => "$" + (i + 1)).join(",");
         if (id) {
@@ -316,7 +341,7 @@ async function mutate(id, uid, b, action) {
               fields +
               ")=(" +
               vals +
-              "), updated_at=now() where id=$23",
+              "), updated_at=now() where id=$25",
             ...args,
             id,
           );
@@ -341,7 +366,7 @@ async function mutate(id, uid, b, action) {
       }
       // 캐릭터는 대표 사진에만 붙습니다.
       const traits =
-        !log && b.traits && typeof b.traits === "object"
+        !log && season === "winter" && b.traits && typeof b.traits === "object"
           ? JSON.stringify(normalize(b.traits))
           : null;
       if (traits && !b.photo)
@@ -376,7 +401,7 @@ async function mutate(id, uid, b, action) {
             pic.id,
             +b.analysis.size,
             clean(b.analysis.shape, 15),
-            b.analysis.sun == 1 ? "high" : "low",
+            season === "summer" ? null : b.analysis.sun == 1 ? "high" : "low",
             status(b.analysis.status),
             JSON.stringify(b.analysis),
           );
@@ -408,6 +433,7 @@ async function list(params, uid) {
     filter,
     period = "now",
   } = params;
+  const season = seasonOf(params);
   const isHallOfFame =
     sort === "popular" && (period === "all" || /^\d{4}$/.test(period));
   const personal =
@@ -416,10 +442,10 @@ async function list(params, uid) {
     filter === "visited" ||
     filter === "archive";
   const offSeason =
-    personal || bounds || isHallOfFame ? true : await isOffSeason();
+    personal || bounds || isHallOfFame ? true : await isOffSeason(season);
   const hideExpired = !personal && !bounds && !isHallOfFame && !offSeason;
   const args = [uid, sort === "popular" ? "%" : "%" + area.slice(0, 50) + "%"];
-  let sql = select + " where area ilike $2";
+  let sql = select + ` where f.season='${season}' and area ilike $2`;
   if (bounds) {
     const box = bounds.split(",").map(Number);
     check(box.length === 4 && box.every(Number.isFinite));
@@ -460,7 +486,8 @@ async function list(params, uid) {
     )))`
       : "null::float8";
     if (located) args.push(lat, lng);
-    const mixFilter = hideExpired ? " where " + freshSql : "";
+    const mixFilter =
+      ` where f.season='${season}'` + (hideExpired ? " and " + freshSql : "");
     const limit = Math.ceil((Number(offset) + 24) / 3) * 3;
     const ranked = await q(
       `with distances as (
@@ -505,6 +532,29 @@ async function list(params, uid) {
   );
   return json(rows.map(publicRow));
 }
+// 물때로 무너지는 시간을 내고, 저장된 글이면 순서를 정할 때 쓰도록 남깁니다.
+async function sandForecast(p, id) {
+  const tide = await readTide(+p.lat, +p.lng, +p.taken);
+  const value = predictSand(p, tide);
+  if (id && value.stamp && value.state !== "old")
+    await q(
+      `insert into survival_predictions(snowman_id,predicted_gone_at,model_version,weather_at)
+        select $1,$2,'sand1',$3 where not exists(select from survival_predictions where snowman_id=$1 and weather_at=$3 and predicted_gone_at is not distinct from $2::timestamptz)`,
+      id,
+      value.gone ? new Date(value.gone) : null,
+      new Date(value.stamp),
+    ).catch(() => {});
+  return value;
+}
+async function withRain(p, value) {
+  const w = await forecastWeather(
+    q,
+    +p.lat,
+    +p.lng,
+    Date.now() - 3600000,
+  ).catch(() => null);
+  return { ...value, rain: rainAhead(w), weather: !!w };
+}
 async function getPost(id, uid) {
   const p = await one(select + " where f.id=$2", uid, id);
   check(p, "삭제된 게시물입니다", 404);
@@ -538,6 +588,7 @@ export async function handle(req) {
     const uid = user?.user_id || null;
     if (method === "GET") {
       if (path === "me") {
+        const season = seasonOf(params);
         const currentYear = Number(
           new Intl.DateTimeFormat("en-US", {
             timeZone: "Asia/Seoul",
@@ -545,7 +596,8 @@ export async function handle(req) {
           }).format(new Date()),
         );
         const yearRows = await q(
-          "select distinct extract(year from (made_at at time zone 'Asia/Seoul'))::int y from snowmen order by y desc",
+          "select distinct extract(year from (made_at at time zone 'Asia/Seoul'))::int y from snowmen where season=$1 order by y desc",
+          season,
         );
         const years = Array.from(
           new Set([currentYear, ...yearRows.map((r) => r.y).filter(Boolean)]),
@@ -554,14 +606,16 @@ export async function handle(req) {
         if (uid) {
           const statsRow = await one(
             `select
-              (select count(*)::int from snowmen where user_id=$1) mine,
-              (select count(*)::int from visits where user_id=$1) visited,
-              (select count(*)::int from likes where user_id=$1) liked`,
+              (select count(*)::int from snowmen where user_id=$1 and season=$2) mine,
+              (select count(*)::int from visits v join snowmen s on s.id=v.snowman_id where v.user_id=$1 and s.season=$2) visited,
+              (select count(*)::int from likes l join snowmen s on s.id=l.snowman_id where l.user_id=$1 and s.season=$2) liked`,
             uid,
+            season,
           );
           const vYears = await q(
-            "select distinct extract(year from (created_at at time zone 'Asia/Seoul'))::int y from visits where user_id=$1 order by y desc",
+            "select distinct extract(year from (v.created_at at time zone 'Asia/Seoul'))::int y from visits v join snowmen s on s.id=v.snowman_id where v.user_id=$1 and s.season=$2 order by y desc",
             uid,
+            season,
           );
           myStats = {
             mine: statsRow?.mine ?? 0,
@@ -578,7 +632,7 @@ export async function handle(req) {
           kakao: !!key,
           map: env.NEXT_PUBLIC_KAKAO_JS_KEY,
           ai: ai(),
-          offSeason: await isOffSeason(),
+          offSeason: await isOffSeason(season),
           years,
           myStats,
         });
@@ -647,6 +701,20 @@ export async function handle(req) {
         const entries = await Promise.all(
           found.map(async (p) => {
             try {
+              if (p.season === "summer") {
+                const v = await sandForecast(p, p.id);
+                return [
+                  p.id,
+                  {
+                    state: v.state,
+                    gone: v.gone ?? null,
+                    until: v.until ?? null,
+                    a: v.a ?? null,
+                    b: v.b ?? null,
+                    kind: v.kind ?? null,
+                  },
+                ];
+              }
               const w = await forecastWeather(
                 q,
                 p.lat,
@@ -682,6 +750,8 @@ export async function handle(req) {
         const p = await one(select + " where f.id=$2", uid, id);
         check(p, "게시물 없음", 404);
         if (p.status === "사라짐") return json({ state: "gone" });
+        if (p.season === "summer")
+          return json(await withRain(p, await sandForecast(p, id)));
         const w = await forecastWeather(
           q,
           p.lat,
@@ -719,6 +789,25 @@ export async function handle(req) {
         "파일이 너무 큽니다",
       );
       const b = await req.json();
+      if (path === "preview" && method === "POST" && b.season === "summer") {
+        check(
+          b.lat >= 32 &&
+            b.lat <= 40 &&
+            b.lng >= 124 &&
+            b.lng <= 132.5 &&
+            b.taken > 0 &&
+            b.taken <= Date.now() + 60000,
+        );
+        const p = {
+          lat: +b.lat,
+          lng: +b.lng,
+          taken: +b.taken,
+          observed: +b.taken,
+          status: b.status,
+          shore: shoreOptions(b.shore),
+        };
+        return json(await withRain(p, await sandForecast(p)));
+      }
       if (path === "preview" && method === "POST") {
         check(
           b.lat >= 32 &&
@@ -766,14 +855,16 @@ export async function handle(req) {
             return json({ ok: true, visited: false });
           }
           const target = await one(
-            "select status,latitude lat,longitude lng,location_visibility visibility,updated_at::text version,exists(select from visits where snowman_id=$1 and user_id=$2) visited,(select image_url from photos where snowman_id=$1 and status_log_id is null order by id desc limit 1) original from snowmen where id=$1",
+            "select status,latitude lat,longitude lng,location_visibility visibility,updated_at::text version,season,exists(select from visits where snowman_id=$1 and user_id=$2) visited,(select image_url from photos where snowman_id=$1 and status_log_id is null order by id desc limit 1) original from snowmen where id=$1",
             id,
             uid,
           );
           check(target, "삭제된 게시물입니다", 404);
           check(
             target.status !== "gone",
-            "이미 녹은 눈사람은 방문 인증이 끝났어요.",
+            target.season === "summer"
+              ? "파도가 데려간 모래성은 방문 인증이 끝났어요."
+              : "이미 녹은 눈사람은 방문 인증이 끝났어요.",
             409,
           );
           if (target.visited) return json({ ok: true, visited: true });
@@ -790,7 +881,7 @@ export async function handle(req) {
             const limit = target.visibility === "exact" ? 0.3 : 1.5;
             check(
               km <= limit,
-              `눈사람과 약 ${km < 1 ? Math.round(km * 1000) + "m" : km.toFixed(1) + "km"} 떨어져 있어요. ${limit < 1 ? Math.round(limit * 1000) + "m" : limit + "km"} 이내에서 다시 시도해 주세요.`,
+              `${target.season === "summer" ? "모래성" : "눈사람"}과 약 ${km < 1 ? Math.round(km * 1000) + "m" : km.toFixed(1) + "km"} 떨어져 있어요. ${limit < 1 ? Math.round(limit * 1000) + "m" : limit + "km"} 이내에서 다시 시도해 주세요.`,
               403,
             );
           } else if (b.method === "photo") {
@@ -837,6 +928,7 @@ export async function handle(req) {
               {
                 key: env.GEMINI_API_KEY,
                 model: env.GEMINI_MODEL || "gemini-3.8-flash",
+                subject: target.season === "summer" ? "모래성" : "눈사람",
               },
             ).catch(() =>
               check(false, "사진 비교에 실패했어요. GPS로 인증해 주세요.", 502),
@@ -891,6 +983,6 @@ function failure(e) {
 }
 async function analyze(b, uid) {
   const bytes = await photo(b.photo);
-  const found = await verifySnowman(uid, bytes, true);
+  const found = await verifySnowman(uid, bytes, true, seasonOf(b));
   return json(found);
 }

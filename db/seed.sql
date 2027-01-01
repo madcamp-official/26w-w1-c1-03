@@ -35,3 +35,18 @@ SELECT s.id, ((s.made_at AT TIME ZONE 'Asia/Seoul')::date + 1 + TIME '14:30') AT
 FROM snowmen s JOIN users u ON u.id = s.user_id
 WHERE u.kakao_id = 'sample-6' AND s.name = '첫눈이' AND s.status = 'gone'
   AND NOT EXISTS (SELECT 1 FROM survival_predictions p WHERE p.snowman_id = s.id);
+
+-- 여름 예시 모래성
+INSERT INTO snowmen
+  (user_id, name, description, is_maker, source, latitude, longitude, location_source, sido, sigungu, height_cm, status, made_at, season, shore)
+SELECT u.id, v.name, v.description, v.is_maker, 'upload', v.latitude, v.longitude, 'manual', v.sido, v.sigungu, v.height_cm, v.status, now() - v.age, 'summer', v.shore::jsonb
+FROM (VALUES
+  ('sample-6','스르륵','협재의 예시 모래성',false,33.39,126.24,'제주특별자치도','제주시',30,'gone',interval '1 day','{"wet":1,"face":"joy"}'),
+  ('sample-5','첨벙이','만성리의 예시 모래성',false,34.77,127.75,'전라남도','여수시',35,'melting',interval '5 hours','{"wet":0,"face":"love"}'),
+  ('sample-4','삐뚤이','을왕리의 예시 모래성',true,37.45,126.37,'인천광역시','중구',50,'alive',interval '1 hour','{"wet":1,"face":"sulk"}'),
+  ('sample-3','퐁당이','영일대의 예시 모래성',true,36.06,129.38,'경상북도','포항시',60,'alive',interval '1 hour','{"wet":2,"face":"joy"}'),
+  ('sample-2','버킷경','경포의 예시 모래성',false,37.81,128.91,'강원특별자치도','강릉시',40,'alive',interval '2 hours','{"wet":2,"face":"blank"}'),
+  ('sample-1','성벽이','만리포의 예시 모래성',true,36.79,126.14,'충청남도','태안군',45,'alive',interval '40 minutes','{"wet":1,"face":"hello"}'),
+  ('sample-6','철벽이','해운대의 예시 모래성',true,35.16,129.16,'부산광역시','해운대구',70,'alive',interval '30 minutes','{"wet":0,"face":"love"}')
+) AS v (kakao_id, name, description, is_maker, latitude, longitude, sido, sigungu, height_cm, status, age, shore)
+JOIN users u ON u.kakao_id = v.kakao_id;

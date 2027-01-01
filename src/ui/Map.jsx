@@ -11,6 +11,8 @@ import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 
 function iconUrl(p, weather) {
+  if (summer())
+    return "/sand/pins/" + mood(p.sample, p.status, p.shore?.face) + ".png";
   if (p.image && p.traits) return traitsPin(p, weather);
   if (p.image) return "/api/photo/pin/" + p.id;
   if (!p.instagram) return "/pins/" + mood(p.sample, p.status) + ".png";
@@ -18,12 +20,12 @@ function iconUrl(p, weather) {
 }
 // 먼저 기본 배경으로 보여 주고, 날씨를 알게 되면 배경을 바꿉니다.
 function weatherize(img, p) {
-  if (p?.image && p.traits)
+  if (!summer() && p?.image && p.traits)
     skyOf(p).then((weather) => {
       if (weather) img.src = iconUrl(p, weather);
     });
 }
-const markUrl = (p) => (p && iconUrl(p)) || "/pins/hello.png";
+const markUrl = (p) => (p && iconUrl(p)) || plainPin();
 import {
   Map as Atlas,
   setWorkerUrl,
@@ -32,6 +34,12 @@ import {
 } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { winter } from "./winter.mjs";
+import { ripple, seaside } from "./seaside.mjs";
+import { say, seasonal, summer } from "./season";
+
+// 겨울 간식과 따뜻한 카페는 겨울 지도에만 둡니다.
+const spotsIn = (box, near) => (summer() ? [] : visibleSpots(box, near));
+const plainPin = () => (summer() ? "/sand/pins/hello.png" : "/pins/hello.png");
 export default function SnowMap({
   version,
 
@@ -43,7 +51,7 @@ export default function SnowMap({
 }) {
   const reload = useRef(),
     controls = useRef();
-  const [notice, say] = useState(
+  const [notice, note] = useState(
     open && !cachedLocation() ? "내 위치를 찾는 중…" : "",
   );
   useEffect(() => {
@@ -56,25 +64,28 @@ export default function SnowMap({
     let live = true;
     const t = setTimeout(async () => {
       try {
-        const r = await fetch("/api/posts?" + new URLSearchParams({ area: q }));
+        const r = await fetch(
+          seasonal("/api/posts?" + new URLSearchParams({ area: q })),
+        );
         if (!r.ok || !live) return;
         const rows = await r.json();
         if (!live) return;
         if (rows.length > 0) {
-          say("");
+          note("");
           controls.current?.focusArea?.(rows.map((p) => [p.lat, p.lng]));
           return;
         }
-        const matchedSpots = WARM_SPOTS.filter(
-          (s) => s.area.includes(q) || s.address.includes(q) || s.name.includes(q),
+        const matchedSpots = (summer() ? [] : WARM_SPOTS).filter(
+          (s) =>
+            s.area.includes(q) || s.address.includes(q) || s.name.includes(q),
         );
         if (matchedSpots.length > 0) {
-          say("");
+          note("");
           controls.current?.focusArea?.(
             matchedSpots.map((s) => [s.lat, s.lng]),
           );
         } else {
-          say(`‘${q}’ 지역의 눈사람이 아직 없어요.`);
+          note(`‘${q}’ 지역의 ${say("눈사람")}이 아직 없어요.`);
         }
       } catch {
         // ignore transient search errors
@@ -119,11 +130,11 @@ export default function SnowMap({
       "aria-label",
       near
         ? p.name + (rows.length > 1 ? " 외 " + (rows.length - 1) + "개" : "")
-        : rows.length + "개 눈사람 확대",
+        : rows.length + say("개 눈사람 확대"),
     );
     if (near) {
       const img = document.createElement("img");
-      img.src = iconUrl(p) || "/pins/hello.png";
+      img.src = iconUrl(p) || plainPin();
       img.alt = p.name;
       weatherize(img, p);
       el.append(img);
@@ -161,7 +172,7 @@ export default function SnowMap({
       async function here(auto = false) {
         const id = ++version;
         clearTimeout(timer);
-        if (!auto || !last) say("내 위치를 찾는 중…");
+        if (!auto || !last) note("내 위치를 찾는 중…");
         try {
           const xy = await locate({
             force: !auto,
@@ -170,18 +181,18 @@ export default function SnowMap({
           if (dead || id !== version) return;
           last = xy;
           focus(xy, globe);
-          say("");
+          note("");
         } catch {
           if (!dead && id === version) {
             overview();
-            say(
+            note(
               auto
                 ? "위치 권한이 없어 전국 지도로 표시해요."
                 : "위치 권한을 허용한 뒤 ‘내 위치’를 눌러 주세요.",
             );
             if (auto) {
               timer = setTimeout(() => {
-                if (!dead && id === version) say("");
+                if (!dead && id === version) note("");
               }, 3500);
             }
           }
@@ -192,7 +203,7 @@ export default function SnowMap({
         all: () => {
           version++;
           clearTimeout(timer);
-          say("");
+          note("");
           overview();
         },
         focusArea: (points) => {
@@ -203,7 +214,7 @@ export default function SnowMap({
       };
       if (last) {
         focus(last, globe);
-        say("");
+        note("");
       } else {
         queueMicrotask(() => {
           if (!dead) here(true);
@@ -213,7 +224,9 @@ export default function SnowMap({
     async function load(bounds, show) {
       const n = ++serial;
       try {
-        const r = await fetch("/api/posts?" + new URLSearchParams({ bounds }));
+        const r = await fetch(
+          seasonal("/api/posts?" + new URLSearchParams({ bounds })),
+        );
         if (!r.ok) throw Error();
         const rows = await r.json();
         if (!dead && n === serial) show(rows);
@@ -242,7 +255,11 @@ export default function SnowMap({
                 iconAnchor: [27, 27],
                 className: "art-pin",
               })
-            : L.divIcon({ className: "pin", html: "☃", iconSize: [38, 38] }),
+            : L.divIcon({
+                className: "pin",
+                html: summer() ? "" : "☃",
+                iconSize: [38, 38],
+              }),
         });
       let marker;
       active.current = (xy) => {
@@ -336,7 +353,7 @@ export default function SnowMap({
           load(box, (rows) => {
             group.clearLayers();
             const near = m.getZoom() >= 12;
-            for (const s of visibleSpots(box, near)) {
+            for (const s of spotsIn(box, near)) {
               const el = spotButton(s);
               L.DomEvent.disableClickPropagation(el);
               group.addLayer(
@@ -391,7 +408,7 @@ export default function SnowMap({
         setWorkerUrl("/map-worker");
         m = new Atlas({
           container,
-          style: winter(),
+          style: summer() ? seaside() : winter(),
           center: [center[1], center[0]],
           zoom: pos || (open && last) ? 15 : 6.1,
           minZoom: 4,
@@ -429,8 +446,8 @@ export default function SnowMap({
         spotMarks = [],
         failed = false;
       m.once("load", () =>
-        decorate(m, () => dead || failed).catch(() =>
-          warn("겨울 장식을 불러오지 못했어요."),
+        (summer() ? ripple : decorate)(m, () => dead || failed).catch(() =>
+          warn("지도 장식을 불러오지 못했어요."),
         ),
       );
       function fallback() {
@@ -477,8 +494,7 @@ export default function SnowMap({
           pickMine = new Marker({ element: globe, anchor: "bottom" })
             .setLngLat([lng, lat])
             .addTo(m);
-          if (!current.current.pos)
-            m.jumpTo({ center: [lng, lat], zoom: 14 });
+          if (!current.current.pos) m.jumpTo({ center: [lng, lat], zoom: 14 });
         };
         if (last) showPickMine(last);
         else
@@ -529,7 +545,7 @@ export default function SnowMap({
             marks.forEach((pin) => pin.remove());
             spotMarks.forEach((pin) => pin.remove());
             const near = m.getZoom() >= 11;
-            spotMarks = visibleSpots(box, near).map((s) =>
+            spotMarks = spotsIn(box, near).map((s) =>
               new Marker({ element: spotButton(s) })
                 .setLngLat([s.lng, s.lat])
                 .addTo(m),
@@ -573,7 +589,7 @@ export default function SnowMap({
   return (
     <div className="mapbox atlas">
       <div ref={ref} className="map" />
-      <Snowfall />
+      {!summer() && <Snowfall />}
       {open && (
         <>
           <div aria-hidden="true" className="garland" />
@@ -644,7 +660,7 @@ export default function SnowMap({
                 open(p.id);
               }}
             >
-              <SnowPhoto src={iconUrl(p) || "/pins/hello.png"} alt="" />
+              <SnowPhoto src={iconUrl(p) || plainPin()} alt="" />
               {p.name}
             </button>
           ))}

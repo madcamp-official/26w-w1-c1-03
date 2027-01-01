@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { say } from "./season";
 
 const listeners = new Set();
 let seq = 0;
@@ -41,7 +42,7 @@ export function ToastHost() {
           className={"toast " + item.kind}
           onClick={() => setItems((prev) => prev.filter((x) => x.id !== item.id))}
         >
-          {item.text}
+          {say(item.text)}
         </button>
       ))}
     </div>
