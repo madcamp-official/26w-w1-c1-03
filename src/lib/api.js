@@ -475,13 +475,7 @@ export async function handle(req) {
       const b = await req.json();
       if (path === "profile-preview" && method === "POST") {
         return json(
-          await startProfile(
-            uid,
-            await photo(b.photo),
-            b.strength,
-            b.mode,
-            b.expression,
-          ),
+          await startProfile(uid, await photo(b.photo), b.strength, b.mode),
         );
       }
       if (path === "preview" && method === "POST") {

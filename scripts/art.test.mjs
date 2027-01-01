@@ -55,3 +55,31 @@ test("기준 그림 여섯 가지, 자동 선택과 잘못된 참조 값", async
   assert.ok(results.has((await illustrate(scene)).toString("base64")));
   await assert.rejects(renderProfile(scene, -1), RangeError);
 });
+
+test("눈과 입 위치를 원본에서 읽고 없는 눈과 입을 그리지 않음", async () => {
+  const { character } = await import("../src/lib/character.mjs");
+  const raw = { width: 160, height: 200, channels: 3 };
+  const shape = Buffer.from(
+    '<svg width="160" height="200"><circle cx="80" cy="56" r="43" fill="white"/><circle cx="80" cy="134" r="54" fill="white"/></svg>',
+  );
+  const mask = await sharp(shape).extractChannel("alpha").raw().toBuffer();
+  const pos = (x, y) => (y * 160 + x) * 3;
+  for (const y of [47, 60]) {
+    const src = Buffer.alloc(160 * 200 * 3, 240);
+    for (const [left, top] of [
+      [56, y],
+      [90, 55],
+      [74, 75],
+    ]) {
+      for (let j = 0; j < 5; j++)
+        src.fill(20, pos(left, top + j), pos(left + 10, top + j));
+    }
+    const result = Buffer.from(src);
+    assert.ok(await character(mask, src, result, raw, 45));
+    assert.ok(result[pos(61, y + 2)] < 70);
+    assert.ok(result[pos(61, y === 47 ? 62 : 49)] > 180);
+    assert.ok(result[pos(95, 57)] < 70);
+    assert.ok(result[pos(79, 77)] < 70);
+    assert.ok(result[pos(80, 65)] > 180);
+  }
+});

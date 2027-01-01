@@ -61,12 +61,39 @@ function transfer(bytes, strength, mode) {
     child.stdin.end(bytes);
   });
 }
-export async function generate(
-  photo,
-  strength = 45,
-  mode = "subject",
-  expression = "auto",
-) {
+// Flatten the scenery separately so the face is identical in both modes.
+async function scenery(pixels, raw, strength) {
+  const image = sharp(pixels, { raw });
+  const radius = Math.max(1, Math.min(raw.width, raw.height) / 155);
+  const smooth = await image.blur(radius).raw().toBuffer();
+  const result = Buffer.alloc(pixels.length);
+  const levels = 10 - strength / 14;
+  const { width, height } = raw;
+  for (let y = 0; y < height; y++)
+    for (let x = 0; x < width; x++) {
+      const k = (y * width + x) * 3;
+      const luminance = (i) =>
+        (smooth[i] + smooth[i + 1] * 2 + smooth[i + 2]) / 4;
+      const l = luminance(k);
+      const slope =
+        Math.hypot(
+          x ? l - luminance(k - 3) : 0,
+          y ? l - luminance(k - 3 * width) : 0,
+        ) * radius;
+      const line = Math.min(0.85, Math.max(0, (slope - 14) / 27));
+      const tone = (Math.round((l * levels) / 255) * 255) / levels;
+      for (let c = 0; c < 3; c++) {
+        const flat =
+          0.86 * (tone + (smooth[k + c] - l) * 1.1) + 0.14 * [135, 172, 234][c];
+        result[k + c] = Math.max(
+          0,
+          Math.min(255, Math.round(flat * (1 - line) + [34, 43, 75][c] * line)),
+        );
+      }
+    }
+  return result;
+}
+export async function generate(photo, strength = 45, mode = "subject") {
   const { width, height } = await sharp(photo).metadata();
   const content = await sharp(photo)
     .resize(384, 384, { fit: "fill" })
@@ -87,15 +114,25 @@ export async function generate(
     .resize(width, height, { fit: "fill" })
     .raw()
     .toBuffer();
+  const background =
+    mode === "full" ? await scenery(cartoon, raw, strength) : null;
   let inked = false;
-  if (mode === "subject") {
+  {
     const mask = output.subarray(n);
     const area = mask.reduce((total, a) => total + (a > 127), 0) / mask.length;
-    if (!Number.isFinite(area) || area < 0.01 || area > 0.96)
+    if (!Number.isFinite(area) || area < 0.01 || area > 0.96) {
+      if (mode === "full") {
+        const art = await sharp(background, { raw })
+          .jpeg({ quality: 94 })
+          .toBuffer();
+        return { art, inked, pin: await marker(art) };
+      }
       fail(
         "눈사람을 구분하기 어려워요. 사진 전체로 바꾸거나 가까이 찍어 주세요.",
         422,
       );
+    }
+
     const matte = sharp(mask, { raw: { width: 320, height: 320, channels: 1 } })
       .resize(width, height, { fit: "fill" })
       .greyscale();
@@ -108,14 +145,7 @@ export async function generate(
         .toBuffer(),
       sharp(photo).removeAlpha().toColourspace("srgb").raw().toBuffer(),
     ]);
-    inked = !!(await character(
-      alpha,
-      source,
-      cartoon,
-      raw,
-      strength,
-      expression,
-    ));
+    inked = !!(await character(alpha, source, cartoon, raw, strength));
     for (let i = 0; i < alpha.length; i++) {
       const a = alpha[i] / 255,
         edge =
@@ -123,7 +153,7 @@ export async function generate(
           (inked ? 1 : Math.min(0.95, 0.25 + strength / 100));
       for (let j = 0; j < 3; j++) {
         const k = 3 * i + j;
-        const color = source[k] * (1 - a) + cartoon[k] * a;
+        const color = (background ?? source)[k] * (1 - a) + cartoon[k] * a;
         cartoon[k] = Math.round(color * (1 - edge) + [35, 33, 56][j] * edge);
       }
     }
@@ -149,18 +179,15 @@ export async function startProfile(
   bytes,
   strength = 45,
   mode = "subject",
-  expression = "auto",
 ) {
   if (!ready()) fail("이 서버에 그림 모델이 설치되지 않았어요.", 503);
   if (![25, 45, 70].includes(strength)) fail("변환 강도를 확인해 주세요.");
   if (!["subject", "full"].includes(mode)) fail("변환 영역을 확인해 주세요.");
-  if (!["auto", "happy", "sleepy"].includes(expression))
-    fail("표정을 확인해 주세요.");
   if (active >= 3) fail("변환 요청이 많아요. 잠시 후 다시 시도해 주세요.", 429);
   active++;
   try {
     const id = randomUUID(),
-      output = await generate(bytes, strength, mode, expression);
+      output = await generate(bytes, strength, mode);
     if (jobs.size >= 96) jobs.delete(jobs.keys().next().value);
     jobs.set(id, { uid, digest: digest(bytes), output });
     setTimeout(() => jobs.delete(id), 3600000).unref();

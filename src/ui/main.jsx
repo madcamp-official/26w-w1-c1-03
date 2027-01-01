@@ -418,7 +418,7 @@ async function read(file) {
   return c.toDataURL("image/jpeg", 0.87);
 }
 
-function useCartoon(photo, enabled, attempt, strength, mode, expression) {
+function useCartoon(photo, enabled, attempt, strength, mode) {
   const [result, set] = useState();
   useEffect(() => {
     if (!photo || !enabled) return;
@@ -429,23 +429,20 @@ function useCartoon(photo, enabled, attempt, strength, mode, expression) {
           photo,
           strength,
           mode,
-          expression,
         });
-        if (live) set({ photo, attempt, strength, mode, expression, ...data });
+        if (live) set({ photo, attempt, strength, mode, ...data });
       } catch (e) {
-        if (live)
-          set({ photo, attempt, strength, mode, expression, error: e.message });
+        if (live) set({ photo, attempt, strength, mode, error: e.message });
       }
     }, 180);
     return () => {
       live = false;
       clearTimeout(timer);
     };
-  }, [photo, enabled, attempt, strength, mode, expression]);
+  }, [photo, enabled, attempt, strength, mode]);
   return result?.photo === photo &&
     result?.attempt === attempt &&
     result.mode === mode &&
-    result.expression === expression &&
     result.strength === strength
     ? result
     : null;
@@ -472,15 +469,7 @@ function Editor({ me, p, open }) {
   const [attempt, retry] = useState(0);
   const [strength, setStrength] = useState(45);
   const [mode, setMode] = useState("subject");
-  const [expression, express] = useState("auto");
-  const profile = useCartoon(
-    b.photo,
-    me.cartoon,
-    attempt,
-    strength,
-    mode,
-    expression,
-  );
+  const profile = useCartoon(b.photo, me.cartoon, attempt, strength, mode);
   const waiting = b.photo && me.cartoon && !profile?.id;
   const [busy, wait] = useState(false);
   const patch = (o) => set((v) => ({ ...v, ...o }));
@@ -613,7 +602,7 @@ function Editor({ me, p, open }) {
               <small>
                 {mode === "subject"
                   ? "실제 배경을 유지해요. 경계가 어색하면 사진 전체를 선택해 보세요."
-                  : "눈사람과 배경을 함께 변환해요."}
+                  : "원래 표정을 살려 눈사람과 배경을 함께 만화풍으로 그려요."}
               </small>
               <div
                 className="position-mode"
@@ -638,36 +627,9 @@ function Editor({ me, p, open }) {
                 ))}
               </div>
               <div role="status">
-                {mode === "subject" && profile?.inked && (
-                  <>
-                    <small>표정</small>
-                    <div
-                      className="position-mode"
-                      role="group"
-                      aria-label="표정"
-                    >
-                      {[
-                        ["auto", "사진 따라"],
-                        ["happy", "활짝"],
-                        ["sleepy", "시크"],
-                      ].map(([v, t]) => (
-                        <button
-                          key={v}
-                          disabled={busy}
-                          type="button"
-                          aria-pressed={v === expression}
-                          className={v === expression ? "selected" : ""}
-                          onClick={() => express(v)}
-                        >
-                          {t}
-                        </button>
-                      ))}
-                    </div>
-                  </>
-                )}{" "}
-                {profile?.art && mode === "subject" && !profile.inked && (
+                {profile?.art && !profile.inked && (
                   <small>
-                    눈 위치가 불분명해 전경에만 카툰 효과를 입혔어요.
+                    윤곽이 불분명해 원래 생김새를 유지하며 카툰 효과를 입혔어요.
                   </small>
                 )}{" "}
                 {profile?.art ? (

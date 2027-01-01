@@ -38,21 +38,9 @@ const result = await post("profile-preview", { photo });
 const { id } = result;
 const full = await post("profile-preview", { photo, mode: "full" });
 assert.notEqual(result.art, full.art);
-if (result.inked) {
-  const altered = await post("profile-preview", {
-    photo,
-    mode: "subject",
-    expression: "happy",
-  });
-  const sleepy = await post("profile-preview", {
-    photo,
-    mode: "subject",
-    expression: "sleepy",
-  });
-  assert.notEqual(altered.art, sleepy.art);
-}
-await post("profile-preview", { photo, expression: "invalid" }, cookie, 400);
-console.log("Preview ms", Date.now() - start);
+assert.equal(full.inked, result.inked);
+await post("profile-preview", { photo, mode: "invalid" }, cookie, 400);
+console.log("Both modes verified in ms", Date.now() - start);
 if (process.argv[3])
   await writeFile(
     process.argv[3],

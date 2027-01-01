@@ -56,7 +56,7 @@ mixed = mixed * (1 - edge * .6 * strength)
 mixed = mixed * (1 - .15 * strength) + np.array([.70, .86, 1.0]) * .15 * strength
 sys.stdout.buffer.write(np.clip(mixed * 255 + .5, 0, 255).astype(np.uint8).tobytes())
 
-if sys.argv[3] == "subject":
+def foreground():
     import onnxruntime as ort
 
     options = ort.SessionOptions()
@@ -71,4 +71,6 @@ if sys.argv[3] == "subject":
     tensor = rgb.transpose(2, 0, 1)[None].astype(np.float32)
     mask = segmenter.run(None, {segmenter.get_inputs()[0].name: tensor})[0][0, 0]
     alpha = np.clip((mask - .18) / .62, 0, 1)
-    sys.stdout.buffer.write((alpha * 255).astype(np.uint8).tobytes())
+    return (alpha * 255).astype(np.uint8).tobytes()
+
+sys.stdout.buffer.write(foreground())
