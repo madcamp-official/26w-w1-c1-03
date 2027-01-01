@@ -92,3 +92,30 @@ test("15분 후 재조회 실패 시 이전 기상 표시", async (t) => {
   assert.ok((await forecastWeather(q, 36, 127, 0, 900000)).stale);
   assert.equal(mock.mock.calls.length, 1);
 });
+test("예보 끝부분의 빈 시간만 제외", async (t) => {
+  const names =
+    "temperature_2m,relative_humidity_2m,dew_point_2m,wind_speed_10m,wind_gusts_10m,direct_radiation,diffuse_radiation,cloud_cover,soil_temperature_0cm,snow_depth,rain,showers,snowfall,sunshine_duration".split(
+      ",",
+    );
+  const reply = (missing) => async () => ({
+    ok: true,
+    json: async () => ({
+      hourly: {
+        time: [1, 2, 3, 4].map((i) => i * 3600),
+        ...Object.fromEntries(
+          names.map((k) => [
+            k,
+            [0, 1, 2, 3].map((i) => (missing.includes(i) ? null : 1)),
+          ]),
+        ),
+      },
+    }),
+  });
+  const q = async () => [];
+  const mock = t.mock.method(globalThis, "fetch", reply([2, 3]));
+  assert.equal((await forecastWeather(q, 35, 128, 0, hour)).hours.length, 2);
+  mock.mock.mockImplementation(reply([1]));
+  assert.equal(await forecastWeather(q, 35, 128, 0, hour), null);
+  mock.mock.mockImplementation(reply([0, 1, 2, 3]));
+  assert.equal(await forecastWeather(q, 35, 128, 0, hour), null);
+});

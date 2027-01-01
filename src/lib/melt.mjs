@@ -61,12 +61,11 @@ async function readWeather(q, grid, past, now, start) {
       snow: h.snowfall[i],
       sunny: h.sunshine_duration[i],
     }));
-    if (
-      !hours.length ||
-      hours.some((r) =>
-        Object.entries(r).some(([k, v]) => k !== "soil" && !Number.isFinite(v)),
-      )
-    )
+    const incomplete = (r) =>
+      Object.entries(r).some(([k, v]) => k !== "soil" && !Number.isFinite(v));
+    // 예보 마지막 날의 끝부분은 아직 값이 없을 수 있어 그 시간만 제외합니다.
+    while (hours.length && incomplete(hours.at(-1))) hours.pop();
+    if (!hours.length || hours.some(incomplete))
       throw Error("incomplete forecast");
   } catch {
     return cached ? { ...cached, stale: true } : null;
