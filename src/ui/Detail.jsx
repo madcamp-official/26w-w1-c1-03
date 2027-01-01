@@ -19,7 +19,13 @@ async function share(p, estimate) {
     ctx.font = "bold " + size + "px sans-serif";
     ctx.fillText(s, 68, y, 764);
   };
-  write("Snowlog · 동네 눈사람 도감", 122, 40, "#f2703d");
+  const logo = new Image();
+  logo.src = "/logo.svg";
+  await logo.decode();
+  ctx.drawImage(logo, 64, 62, 312, 90);
+  ctx.fillStyle = "#596068";
+  ctx.font = "bold 32px sans-serif";
+  ctx.fillText("동네 눈사람 도감", 400, 124, 432);
   if (p.image || p.sample != null) {
     const img = new Image();
     const svg = p.image
