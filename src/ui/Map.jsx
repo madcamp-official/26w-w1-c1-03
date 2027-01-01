@@ -12,7 +12,10 @@ import "leaflet/dist/leaflet.css";
 
 function iconUrl(p, weather) {
   if (summer())
-    return "/sand/pins/" + mood(p.sample, p.status, p.shore?.face) + ".png";
+    return (
+      "/sand/pins/" +
+      `${mood(p.sample, p.status, p.shore?.face)}-${noseOf(p.shore?.nose)}.png`
+    );
   if (p.image && p.traits) return traitsPin(p, weather);
   if (p.image) return "/api/photo/pin/" + p.id;
   if (!p.instagram) return "/pins/" + mood(p.sample, p.status) + ".png";
@@ -34,12 +37,14 @@ import {
 } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { winter } from "./winter.mjs";
+import { noseOf } from "../lib/noses.mjs";
 import { ripple, seaside } from "./seaside.mjs";
 import { say, seasonal, summer } from "./season";
 
 // 겨울 간식과 따뜻한 카페는 겨울 지도에만 둡니다.
 const spotsIn = (box, near) => (summer() ? [] : visibleSpots(box, near));
-const plainPin = () => (summer() ? "/sand/pins/hello.png" : "/pins/hello.png");
+const plainPin = () =>
+  summer() ? "/sand/pins/hello-pebble.png" : "/pins/hello.png";
 export default function SnowMap({
   version,
 

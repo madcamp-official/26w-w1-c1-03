@@ -147,7 +147,10 @@ const beach = {
 };
 await call(a, "", beach, "POST", 400);
 await call(a, "", { ...beach, shore: { wet: 5 } }, "POST", 400);
-const sand = await call(a, "", { ...beach, shore: { wet: 1, face: "joy" } });
+const sand = await call(a, "", {
+  ...beach,
+  shore: { wet: 1, face: "joy", nose: "cherry" },
+});
 const snow = await call(a, "", draft);
 try {
   const ids = async (query) => (await call(a, "?" + query)).map((p) => p.id);
@@ -164,12 +167,16 @@ try {
   }
   const post = await call(a, "/" + sand.id);
   assert.equal(post.season, "summer");
-  assert.deepEqual(post.shore, { wet: 1, face: "joy" });
-  const edited = { ...beach, season: "winter", shore: { wet: 2, face: "<b>" } };
+  assert.deepEqual(post.shore, { wet: 1, face: "joy", nose: "cherry" });
+  const edited = {
+    ...beach,
+    season: "winter",
+    shore: { wet: 2, face: "<b>", nose: "<b>" },
+  };
   await call(a, "/" + sand.id, edited, "PUT");
   const after = await call(a, "/" + sand.id);
   assert.equal(after.season, "summer");
-  assert.deepEqual(after.shore, { wet: 2, face: "hello" });
+  assert.deepEqual(after.shore, { wet: 2, face: "hello", nose: "pebble" });
   const stats = async (season) =>
     (
       await fetch(base + "/api/me?season=" + season, { headers: { cookie: a } })

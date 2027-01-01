@@ -23,12 +23,12 @@ import {
   Footprints,
 } from "lucide-react";
 import SnowMap from "./Map";
-import Art, { characterUrl } from "./Art";
+import Art, { Character, characterUrl } from "./Art";
 import Scene from "./Scene";
 import Crossing, { calm, COVER, REVEAL, warm } from "./Crossing";
 import { useSky } from "./sky";
 import { toast, ToastHost } from "./toast";
-import { Beach, FacePicker, Tideline, WetPicker } from "./Sand";
+import { Beach, FacePicker, NosePicker, Tideline, WetPicker } from "./Sand";
 import { TidePreview, tideBadge } from "./Tide";
 import {
   applySeason,
@@ -88,7 +88,15 @@ const tabs = [
   ["마이페이지", UserRound],
 ];
 function WeatherArt({ p, ...rest }) {
-  return <Art {...rest} n={p.id} face={p.shore?.face} weather={useSky(p)} />;
+  return (
+    <Art
+      {...rest}
+      n={p.id}
+      face={p.shore?.face}
+      nose={p.shore?.nose}
+      weather={useSky(p)}
+    />
+  );
 }
 function Picture({ p, detail = false, art = true }) {
   const showPhoto = detail || !art;
@@ -738,10 +746,21 @@ function Village({ initialId, change, travel }) {
             </div>
             {!rows.length && (
               <div className="empty">
-                <SnowPhoto
-                  src={characterUrl(error ? "shock" : "blank", true)}
-                  alt=""
-                />
+                {summer() ? (
+                  <svg viewBox="0 0 100 100" aria-hidden="true">
+                    <Character
+                      name={error ? "shock" : "blank"}
+                      x={50}
+                      y={90}
+                      size={100}
+                    />
+                  </svg>
+                ) : (
+                  <SnowPhoto
+                    src={characterUrl(error ? "shock" : "blank", true)}
+                    alt=""
+                  />
+                )}
                 <p>{error || say("해당하는 눈사람이 없어요.")}</p>
                 {!error && page === 3 && filter === "mine" && (
                   <button className="primary" onClick={add}>
@@ -871,7 +890,11 @@ function Editor({ me, p, open }) {
     status: "생존 중",
     shape: "둥근형",
     instagram: "",
-    ...(summer() && { season: "summer", size: 40, shore: { face: "hello" } }),
+    ...(summer() && {
+      season: "summer",
+      size: 40,
+      shore: { face: "hello", nose: "pebble" },
+    }),
     ...p,
   }));
   const [busy, wait] = useState(false);
@@ -1076,7 +1099,13 @@ function Editor({ me, p, open }) {
           </div>
           <FacePicker
             value={b.shore?.face}
+            nose={b.shore?.nose}
             change={(face) => patch({ shore: { ...b.shore, face } })}
+          />
+          <NosePicker
+            value={b.shore?.nose}
+            face={b.shore?.face}
+            change={(nose) => patch({ shore: { ...b.shore, nose } })}
           />
         </>
       )}

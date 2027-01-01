@@ -1,6 +1,7 @@
 import React from "react";
 import { cardSky, skyName } from "./backdrop.mjs";
 import { emoticonPin, emoticonUrl } from "./emoticon.mjs";
+import { noseSvg } from "../lib/noses.mjs";
 import { summer } from "./season";
 import { Wave } from "./Sand";
 
@@ -33,16 +34,30 @@ export const traitsPin = (p, weather) =>
   emoticonPin(p.traits, palettes[p.id % palettes.length][0], weather);
 
 // SVG 안에 눈사람을 세웁니다. (x, y)는 발밑 가운데, size는 그림 칸의 크기입니다.
-export function Character({ name, src, x, y, size, text, className }) {
-  return (
+// 모래성은 그림에 코가 없어서, 고른 코(없으면 조약돌)를 그 위에 얹습니다.
+export function Character({ name, nose, src, x, y, size, text, className }) {
+  const left = x - size / 2,
+    top = y - size * 0.9,
+    k = size / 470;
+  const body = (
     <image
       className={className}
       href={src || characterUrl(name, text)}
-      x={x - size / 2}
-      y={y - size * 0.9}
+      x={left}
+      y={top}
       width={size}
       height={size}
     />
+  );
+  if (src || !summer()) return body;
+  return (
+    <g className={className}>
+      {React.cloneElement(body, { className: undefined })}
+      <g
+        transform={`translate(${left + 20 * k} ${top + 60 * k}) scale(${k})`}
+        dangerouslySetInnerHTML={{ __html: noseSvg(name, nose) }}
+      />
+    </g>
   );
 }
 
@@ -67,6 +82,7 @@ export default function Art({
   text,
   traits,
   face,
+  nose,
   label = summer() ? "예시 모래성 일러스트" : "예시 눈사람 일러스트",
   weather,
 }) {
@@ -129,6 +145,7 @@ export default function Art({
       <Character
         src={traits && emoticonUrl(traits)}
         name={traits ? null : mood(i, status, face)}
+        nose={nose}
         // 모자가 왼쪽 위 상태 표시에 가리지 않도록 조금 비켜 세웁니다.
         x={traits ? 260 : 240}
         y={292}

@@ -1,3 +1,4 @@
+import { noseOf } from "./noses.mjs";
 import { db } from "./db";
 import { mix } from "./mix.mjs";
 import { predict, forecastWeather, siteOptions } from "./melt.mjs";
@@ -51,7 +52,11 @@ function shoreOptions(b) {
     [0, 1, 2].includes(b?.wet),
     "모래성 옆 모래가 얼마나 젖었는지 골라 주세요.",
   );
-  return { wet: b.wet, face: FACES.includes(b.face) ? b.face : "hello" };
+  return {
+    wet: b.wet,
+    face: FACES.includes(b.face) ? b.face : "hello",
+    nose: noseOf(b.nose),
+  };
 }
 // 녹은 지 3일 이내이거나 아직 사라지지 않은 눈사람 조건
 const freshSql = `(f.status<>'사라짐' or coalesce((select gone_at from snowmen where id=f.id), to_timestamp(f.observed/1000.0)) >= now() - interval '3 days')`;

@@ -201,6 +201,16 @@
   font-size: 13px;
   padding: 4px 2px 8px;
 }
+.nose-picker > div {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+.nose-picker svg {
+  border-radius: 12px;
+}
+.empty > svg {
+  width: 190px;
+  margin: 0 auto;
+}
 .face-picker svg {
   width: 100%;
   max-width: 76px;

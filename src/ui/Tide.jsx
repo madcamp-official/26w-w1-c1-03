@@ -206,7 +206,7 @@ function Chart({ f, t }) {
   );
 }
 // 시간을 밀면 물이 차오르고 모래성 표정이 바뀝니다.
-function Later({ f, face, t, set }) {
+function Later({ f, face, nose, t, set }) {
   const { curve, a, b } = f;
   const first = Math.max(f.taken, Math.min(f.now, a - 20 * min)),
     last = Math.min(b + 40 * min, curve.at(-1)[0]);
@@ -252,7 +252,7 @@ function Later({ f, face, t, set }) {
           stroke="#1b1a1c"
           strokeWidth="3.5"
         />
-        <Character name={name} x={195} y={210} size={206} />
+        <Character name={name} nose={nose} x={195} y={210} size={206} />
         <g transform={`translate(0 ${water})`}>
           <Wave
             x={-26}
@@ -282,7 +282,7 @@ function Later({ f, face, t, set }) {
     </div>
   );
 }
-export function Tide({ f, preview = false, face = "hello" }) {
+export function Tide({ f, preview = false, face = "hello", nose }) {
   const [moved, move] = useState(null);
   const ready = f?.curve?.length > 1,
     playable = ready && !preview && f.a != null && f.state !== "past";
@@ -308,7 +308,7 @@ export function Tide({ f, preview = false, face = "hello" }) {
       </div>
       <h3>{tideSummary(f)}</h3>
       {f && f.state !== "gone" && <p className="tide-why">{why(f)}</p>}
-      {playable && <Later f={f} face={face} t={t} set={move} />}
+      {playable && <Later f={f} face={face} nose={nose} t={t} set={move} />}
       {ready && <Chart f={f} t={t} />}
       {f?.stamp && f.state !== "old" && (
         <div className="tide-facts">

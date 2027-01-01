@@ -1,4 +1,5 @@
 import React from "react";
+import { NOSES, NOSE_AT, noseOf } from "../lib/noses.mjs";
 import { Character } from "./Art";
 
 const INK = "#1b1a1c";
@@ -177,7 +178,7 @@ export function WetPicker({ value, change }) {
     </div>
   );
 }
-export function FacePicker({ value, change }) {
+export function FacePicker({ value, nose, change }) {
   return (
     <fieldset className="face-picker">
       <legend>모래성 캐릭터</legend>
@@ -191,7 +192,43 @@ export function FacePicker({ value, change }) {
             onClick={() => change(name)}
           >
             <svg viewBox="0 0 100 92" aria-hidden="true">
-              <Character name={name} x={50} y={88} size={98} />
+              <Character name={name} nose={nose} x={50} y={88} size={98} />
+            </svg>
+            {label}
+          </button>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+// 고른 캐릭터의 얼굴을 크게 보여 주며 코를 고릅니다.
+export function NosePicker({ value, face, change }) {
+  const [x, y] = NOSE_AT[face] ?? NOSE_AT.hello,
+    chosen = noseOf(value);
+  return (
+    <fieldset className="face-picker nose-picker">
+      <legend>모래성 코</legend>
+      <div role="group" aria-label="모래성 코">
+        {NOSES.map(([name, label]) => (
+          <button
+            key={name}
+            type="button"
+            aria-pressed={chosen === name}
+            className={chosen === name ? "selected" : ""}
+            onClick={() => change(name)}
+          >
+            {/* 그림 원래 크기(470)로 그리고 얼굴만 잘라 봅니다. */}
+            <svg
+              viewBox={`${x + 20 - 60} ${y + 60 - 44} 120 88`}
+              aria-hidden="true"
+            >
+              <Character
+                name={face ?? "hello"}
+                nose={name}
+                x={235}
+                y={423}
+                size={470}
+              />
             </svg>
             {label}
           </button>

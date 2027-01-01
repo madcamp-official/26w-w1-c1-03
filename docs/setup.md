@@ -46,6 +46,7 @@ npm.cmd run dev -- --hostname 127.0.0.1
 
 - 008 마이그레이션이 snowmen에 season(기본값 winter)과 shore를 추가합니다. 기존 글은 모두 겨울 글로 남습니다. 목록 API는 season=summer가 없으면 겨울 글만 돌려줍니다.
 - 계절별 문구와 상태는 src/ui/season.js, 여름 색은 src/ui/summer.css, 여름 그림은 src/ui/Sand.jsx와 public/sand, 물때 화면은 src/ui/Tide.jsx에 있습니다.
+- 모래성의 코 9종은 src/lib/noses.mjs에 있고 고른 코는 shore에 저장합니다. 코나 캐릭터 그림을 바꾸면 node scripts/sand-pins.mjs로 지도 핀을 다시 만드세요.
 - src/lib/tide.mjs가 사진 시각과 주변 모래의 물기로 모래성 높이의 범위를 잡고, 물이 다시 그 높이에 닿는 시간을 범위로 계산합니다. 젖은 모래는 물이 빠진 지 0~30분, 축축한 모래는 30~90분으로 봅니다. 이 기준은 추정치라 실제 사진으로 맞춰 봐야 합니다.
 - 물높이는 키 없이 Open-Meteo 바다 모델을 사용합니다. 해안에서는 실제 물때와 다를 수 있습니다. 바다에서 먼 위치는 계산하지 않습니다.
 - KHOA_API_KEY는 선택입니다. [공공데이터포털의 조석예보 API](https://www.data.go.kr/data/15156018/openapi.do)를 신청하고 Decoding 키를 넣으면 국립해양조사원 예보를 먼저 사용합니다. 응답이 없거나 관측소 위치가 맞지 않으면 Open-Meteo로 돌아갑니다.

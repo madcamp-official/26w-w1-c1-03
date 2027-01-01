@@ -315,7 +315,12 @@ export default function Detail({ id, me, close, login, edit, change }) {
       {p.status === "사라짐" ? (
         <MeltTime p={p} now={now} />
       ) : summer() ? (
-        <Tide key={p.id} f={forecast} face={p.shore?.face} />
+        <Tide
+          key={p.id}
+          f={forecast}
+          face={p.shore?.face}
+          nose={p.shore?.nose}
+        />
       ) : (
         <Melt f={forecast} />
       )}
