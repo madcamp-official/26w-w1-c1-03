@@ -1,7 +1,7 @@
 import { Preview } from "./Melt";
 import { FeedLocation } from "./Location";
 import { locate } from "./locate";
-import SnowPhoto from "./Photo";
+import SnowPhoto, { Logo } from "./Photo";
 import Traits from "./Traits";
 import React, { useEffect, useState, useRef } from "react";
 
@@ -22,6 +22,7 @@ import {
 import SnowMap from "./Map";
 import Art, { characterUrl } from "./Art";
 import Scene from "./Scene";
+import { useSky } from "./sky";
 import "./style.css";
 async function api(path, body, method = "POST") {
   const r = await fetch(
@@ -51,10 +52,20 @@ const tabs = [
   ["인기 순위", Trophy],
   ["마이페이지", UserRound],
 ];
+function WeatherArt({ p, ...rest }) {
+  return <Art {...rest} n={p.id} weather={useSky(p)} />;
+}
 function Picture({ p, detail = false, art = true }) {
   const showPhoto = detail || !art;
   if (p.image && p.traits && !showPhoto)
-    return <Art i={p.id} traits={p.traits} label={p.name + " 캐릭터"} />;
+    return (
+      <WeatherArt
+        p={p}
+        i={p.id}
+        traits={p.traits}
+        label={p.name + " 캐릭터"}
+      />
+    );
   if (p.image)
     return (
       <SnowPhoto
@@ -77,7 +88,7 @@ function Picture({ p, detail = false, art = true }) {
     ) : (
       <div className="insta">Instagram ↗</div>
     );
-  return <Art i={p.sample} status={p.status} text={detail} />;
+  return <WeatherArt p={p} i={p.sample} status={p.status} text={detail} />;
 }
 // 상태에 따라 눈사람이 점점 녹아내리는 작은 그림
 function State({ n }) {
@@ -187,10 +198,7 @@ export default function App() {
       <header>
         <div className="shell bar">
           <button className="logo" onClick={() => navigate(0)}>
-            <span className="logo-face" aria-hidden="true">
-              <SnowPhoto src="/pins/hello.png" alt="" />
-            </span>
-            눈사람 지도
+            <Logo />
           </button>
           <nav>
             {tabs.map(([t, I], i) => (
@@ -436,7 +444,10 @@ export default function App() {
           ) : modal.login ? (
             <div className="login">
               <Art i={0} text />
-              <h2>눈사람 지도 로그인</h2>
+              <h2>
+                <Logo />
+                로그인
+              </h2>
               {me.kakao && (
                 <form action="/api/auth/kakao">
                   <button className="yellow">카카오로 시작하기</button>
@@ -647,6 +658,12 @@ function Editor({ me, p, open }) {
           </label>
         ))}
       </div>
+      {me.ai && (
+        <small className="terms">
+          사진을 고르면 눈사람 확인과 캐릭터 제작을 위해 Google Gemini로
+          전송돼요. 전송된 사진은 Google 서비스 개선에 쓰일 수 있어요.
+        </small>
+      )}
       {b.photo ? (
         <>
           <SnowPhoto alt="등록 미리보기" src={b.photo} />

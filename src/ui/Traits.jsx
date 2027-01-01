@@ -1,83 +1,85 @@
 import React, { useState } from "react";
-import { normalize } from "../lib/snowmoji.mjs";
+import { COLORS, OPTIONS, normalize } from "../lib/snowmoji.mjs";
+import { COLOR_LABELS, FIELDS, choose } from "../lib/snowmoji-labels.mjs";
 import SnowPhoto from "./Photo";
-import { emoticonUrl } from "./emoticon.mjs";
+import { emoticonThumb, emoticonUrl } from "./emoticon.mjs";
 
-const colors = {
-  black: "검정",
-  gray: "회색",
-  white: "하양",
-  red: "빨강",
-  pink: "분홍",
-  orange: "주황",
-  yellow: "노랑",
-  green: "초록",
-  blue: "파랑",
-  navy: "남색",
-  purple: "보라",
-  brown: "갈색",
-};
-const none = (f, k) => f[k] === "none";
-// [특징, 이름, 선택지, 숨길 조건]
-const rows = [
-  [
-    "mood",
-    "표정",
-    {
-      calm: "담담함",
-      smile: "흐뭇함",
-      smug: "으쓱함",
-      laugh: "신남",
-      blank: "멍함",
-      sulk: "삐짐",
-      shock: "놀람",
-    },
-  ],
-  [
-    "hat",
-    "모자",
-    {
-      none: "없음 (귤)",
-      top_hat: "신사 모자",
-      beanie: "털모자",
-      santa: "산타 모자",
-      bucket: "양동이",
-      straw: "밀짚모자",
-      earmuffs: "귀마개",
-    },
-  ],
-  ["hatColor", "모자 색", colors, (f) => none(f, "hat")],
-  ["scarf", "목도리", { none: "없음", short: "짧게", long: "길게" }],
-  ["scarfColor", "목도리 색", colors, (f) => none(f, "scarf")],
-  [
-    "accessory",
-    "소품",
-    {
-      none: "없음",
-      glasses: "안경",
-      sunglasses: "선글라스",
-      pipe: "파이프",
-    },
-  ],
-  [
-    "accessoryColor",
-    "소품 색",
-    colors,
-    // 안경테는 늘 검은 선으로 그립니다.
-    (f) => none(f, "accessory") || f.accessory === "glasses",
-  ],
-  ["buttons", "단추", { 0: "없음", 1: "1개", 2: "2개", 3: "3개" }],
-];
+const groups = [...new Set(FIELDS.map((x) => x.group))];
 
-// 모자를 직접 고르면 어울리는 색부터 보여 줍니다.
-const hatColors = {
-  top_hat: "black",
-  beanie: "red",
-  santa: "red",
-  bucket: "blue",
-  straw: "yellow",
-  earmuffs: "pink",
-};
+// 부품을 그림으로 보고 고릅니다. 묶음 → 부품 → 모양 순서로 하나씩만 펼칩니다.
+function Picker({ f, change }) {
+  const [key, pick] = useState("count");
+  const shown = FIELDS.filter((x) => !x.show || x.show(f));
+  const field = shown.find((x) => x.key === key) ?? shown[0];
+  const { options } = field;
+  // 부품이 잘 보이도록, 고를 때는 한 명만 똑바로 세워 보여 줍니다.
+  const base = {
+    ...f,
+    ...(field.key !== "pose" && { pose: "stand" }),
+    ...(field.key !== "count" && { count: 1 }),
+  };
+  return (
+    <div className="picker">
+      <div className="picker-groups" role="group" aria-label="부품 묶음">
+        {groups.map((g) => (
+          <button
+            type="button"
+            key={g}
+            aria-pressed={g === field.group}
+            onClick={() => pick(shown.find((x) => x.group === g).key)}
+          >
+            {g}
+          </button>
+        ))}
+      </div>
+      <div className="picker-fields" role="group" aria-label={field.group}>
+        {shown
+          .filter((x) => x.group === field.group)
+          .map((x) => (
+            <button
+              type="button"
+              key={x.key}
+              aria-pressed={x === field}
+              onClick={() => pick(x.key)}
+            >
+              {x.title}
+            </button>
+          ))}
+      </div>
+      <div
+        className={options ? "picker-parts" : "picker-colors"}
+        role="group"
+        aria-label={field.title}
+      >
+        {Object.entries(options ?? COLOR_LABELS).map(([name, title]) => {
+          // 단추 개수와 술은 글자가 아니라 숫자와 참거짓입니다.
+          const v = OPTIONS[field.key].find((x) => String(x) === name);
+          return (
+            <button
+              type="button"
+              key={name}
+              aria-pressed={f[field.key] === v}
+              onClick={() => change(choose(f, field.key, v))}
+            >
+              {options ? (
+                <SnowPhoto
+                  src={emoticonThumb(
+                    choose(base, field.key, v),
+                    field.group === "얼굴",
+                  )}
+                  alt=""
+                />
+              ) : (
+                <i style={{ background: COLORS[name] }} />
+              )}
+              {title}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
 
 // 사진의 눈사람을 캐릭터로 보여 줍니다. AI가 만들고, 고치고 싶거나 AI를 쓸 수 없을 때만 직접 고릅니다.
 export default function Traits({ value, change, ai, state, make }) {
@@ -115,35 +117,7 @@ export default function Traits({ value, change, ai, state, make }) {
           onToggle={(e) => toggle(e.currentTarget.open)}
         >
           <summary>직접 고치기</summary>
-          <div className="pair">
-            {rows.map(
-              ([k, title, opts, hidden]) =>
-                !hidden?.(f) && (
-                  <label key={k}>
-                    {title}
-                    <select
-                      value={f[k]}
-                      onChange={(e) =>
-                        change({
-                          ...f,
-                          [k]:
-                            k === "buttons" ? +e.target.value : e.target.value,
-                          ...(k === "hat" && {
-                            hatColor: hatColors[e.target.value] || f.hatColor,
-                          }),
-                        })
-                      }
-                    >
-                      {Object.entries(opts).map(([v, t]) => (
-                        <option key={v} value={v}>
-                          {t}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                ),
-            )}
-          </div>
+          {(open || !!failed) && <Picker f={f} change={change} />}
         </details>
       )}
     </fieldset>

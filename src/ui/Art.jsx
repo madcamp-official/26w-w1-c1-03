@@ -1,4 +1,5 @@
 import React from "react";
+import { cardSky, skyName } from "./backdrop.mjs";
 import { emoticonPin, emoticonUrl } from "./emoticon.mjs";
 
 const palettes = [
@@ -23,8 +24,8 @@ export const characterUrl = (name, text) =>
   "/character/" + name + (text ? "-text" : "") + ".svg";
 
 // 올린 사진의 캐릭터를 담은 지도 핀
-export const traitsPin = (p) =>
-  emoticonPin(p.traits, palettes[p.id % palettes.length][0]);
+export const traitsPin = (p, weather) =>
+  emoticonPin(p.traits, palettes[p.id % palettes.length][0], weather);
 
 // SVG 안에 눈사람을 세웁니다. (x, y)는 발밑 가운데, size는 그림 칸의 크기입니다.
 export function Character({ name, src, x, y, size, text, className }) {
@@ -53,7 +54,17 @@ export function Fir({ x, y, s = 1, fill }) {
   );
 }
 
-export default function Art({ i = 0, status, text, traits, label }) {
+// weather를 알면 날씨 배경을, 모르면 기본 배경을 그립니다.
+export default function Art({
+  i = 0,
+  n = i,
+  status,
+  text,
+  traits,
+  label = "예시 눈사람 일러스트",
+  weather,
+}) {
+  const now = cardSky(weather, +n, text);
   const [sky, snow, dot] = palettes[i % palettes.length];
   return (
     <svg
@@ -61,27 +72,37 @@ export default function Art({ i = 0, status, text, traits, label }) {
       width="100%"
       preserveAspectRatio="xMidYMid slice"
       role="img"
-      aria-label={label || "예시 눈사람 일러스트"}
+      aria-label={now ? label + ", 지금 날씨 " + skyName(weather) : label}
     >
-      <rect width="480" height="320" fill={sky} />
-      {Array.from({ length: 14 }, (_, n) => (
-        <circle
-          key={n}
-          cx={((n * 97 + i * 29) % 440) + 20}
-          cy={((n * 61 + i * 19) % 190) + 20}
-          r={n % 3 === 0 ? 5 : 3.2}
-          fill={dot}
-          opacity={n % 2 === 0 ? "0.85" : "0.55"}
-        />
-      ))}
+      <rect width="480" height="320" fill={now?.sky ?? sky} />
+      {now && <g dangerouslySetInnerHTML={{ __html: now.behind }} />}
+      {!now &&
+        Array.from({ length: 14 }, (_, k) => (
+          <circle
+            key={k}
+            cx={((k * 97 + i * 29) % 440) + 20}
+            cy={((k * 61 + i * 19) % 190) + 20}
+            r={k % 3 === 0 ? 5 : 3.2}
+            fill={dot}
+            opacity={k % 2 === 0 ? "0.85" : "0.55"}
+          />
+        ))}
       <path
         d="M-12 248 Q120 222 240 242 T492 238 V332 H-12 Z"
-        fill={snow}
+        fill={now?.ground ?? snow}
         stroke="#1b1a1c"
         strokeWidth="3.5"
         strokeLinecap="round"
       />
-      <ellipse cx={traits ? 260 : 240} cy="284" rx="68" ry="10" fill="#1b1a1c" opacity="0.08" />
+      {now?.front && <g dangerouslySetInnerHTML={{ __html: now.front }} />}
+      <ellipse
+        cx={traits ? 260 : 240}
+        cy="284"
+        rx="68"
+        ry="10"
+        fill="#1b1a1c"
+        opacity="0.08"
+      />
       <Character
         src={traits && emoticonUrl(traits)}
         name={traits ? null : mood(i, status)}

@@ -99,7 +99,6 @@ svg.liked {
 
 h1,
 h2,
-.logo,
 .rank {
   font-family: var(--display);
   font-weight: 850;
@@ -210,30 +209,23 @@ header {
 }
 
 .logo {
-  font-size: 24px;
   padding: 0;
-  gap: 9px;
-  color: var(--ink);
   border: 0;
 }
 
-.logo-face {
-  width: 34px;
-  height: 34px;
-  border-radius: 50%;
-  overflow: hidden;
-  border: 2px solid var(--ink);
-  background: var(--sky);
-  display: inline-flex;
-  flex-shrink: 0;
-  box-shadow: 0 2px 0 var(--ink);
+.logo img {
+  display: block;
+  width: auto;
+  height: 46px;
 }
 
-.logo-face img {
-  width: 100%;
-  height: 100%;
-  aspect-ratio: 1;
-  object-fit: cover;
+/* 로고는 사진처럼 자르거나 배경을 깔지 않습니다. */
+.logo img,
+.login h2 img {
+  aspect-ratio: 913 / 263;
+  object-fit: contain;
+  background: none;
+  border-radius: 0;
 }
 
 header .logo.logo:hover {
@@ -912,6 +904,12 @@ article small {
   margin: 0 0 12px;
 }
 
+.login h2 img {
+  display: block;
+  width: 168px;
+  margin: 0 auto 6px;
+}
+
 .login .exit {
   background: var(--surface);
 }
@@ -1008,6 +1006,7 @@ form.line button {
 }
 
 .traits {
+  min-width: 0;
   border: 2px solid var(--ink);
   padding: 16px;
   margin: 14px 0;
@@ -1062,6 +1061,91 @@ form.line button {
 
 .traits .reading img {
   opacity: 0.35;
+}
+
+/* 사진 선택 아래 작은 안내 문구 */
+.terms {
+  display: block;
+  margin: 8px 0 12px;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+/* 캐릭터 부품을 그림으로 고르는 화면 */
+.picker button {
+  min-width: 44px;
+  min-height: 44px;
+  background: var(--surface);
+  color: var(--ink);
+  border: 2px solid var(--line);
+  border-radius: 12px;
+}
+
+.picker button[aria-pressed="true"] {
+  background: var(--butter);
+  border-color: var(--ink);
+}
+
+.picker-groups,
+.picker-fields {
+  display: flex;
+  gap: 5px;
+  margin-bottom: 8px;
+}
+
+.picker-groups button {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 8px 1px;
+  font-size: 13px;
+}
+
+.picker .picker-groups button[aria-pressed="true"] {
+  background: var(--ink);
+  color: #fff;
+}
+
+.picker-fields {
+  flex-wrap: wrap;
+}
+
+.picker-fields button {
+  padding: 6px 12px;
+  font-size: 14px;
+  border-radius: 999px;
+}
+
+.picker-parts,
+.picker-colors {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(64px, 1fr));
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.picker-parts button,
+.picker-colors button {
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 4px;
+  padding: 6px 2px 8px;
+  font-size: 13px;
+  line-height: 1.25;
+  white-space: normal;
+  word-break: keep-all;
+}
+
+.picker-parts img {
+  width: 100%;
+  max-width: 84px;
+  margin: 0;
+}
+
+.picker-colors i {
+  width: 32px;
+  height: 32px;
+  border: 2px solid var(--ink);
+  border-radius: 50%;
 }
 
 .position-mode {
@@ -1560,13 +1644,8 @@ form.line button {
     height: 60px;
     gap: 4px;
   }
-  .logo {
-    font-size: 20px;
-    gap: 6px;
-  }
-  .logo-face {
-    width: 28px;
-    height: 28px;
+  .logo img {
+    height: 38px;
   }
   .account,
   .add {
@@ -1688,8 +1767,8 @@ form.line button {
   .shell {
     width: calc(100% - 24px);
   }
-  .logo {
-    font-size: 18px;
+  .logo img {
+    height: 31px;
   }
   .add {
     padding-inline: 10px;

@@ -8,6 +8,7 @@ import { mkdir, writeFile, readFile } from "node:fs/promises";
 import { thumbnail, clearFiles } from "./illustrate.mjs";
 import { normalize } from "./snowmoji.mjs";
 import { readSnowman } from "./gemini.mjs";
+import { skies } from "./sky.mjs";
 import { randomSnowmanName } from "./names.mjs";
 const env = process.env,
   prod = env.NODE_ENV === "production",
@@ -483,6 +484,16 @@ export async function handle(req) {
             "Cache-Control": "no-store",
           },
         });
+      }
+      if (path === "sky") {
+        const ids = String(params.ids ?? "").split(",");
+        check(ids.length <= 100 && ids.every((v) => /^\d{1,15}$/.test(v)));
+        const found = await q(
+          "select id,lat,lng from feed where id=any($1::bigint[]) and status<>'사라짐'",
+          ids,
+        );
+        const now = await skies(found);
+        return json(Object.fromEntries(found.map((p, i) => [p.id, now[i]])));
       }
       if (kind === "forecast") {
         const p = await one(select + " where f.id=$2", uid, id);

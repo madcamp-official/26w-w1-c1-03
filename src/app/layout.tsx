@@ -3,7 +3,7 @@ import "pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "눈사람 지도",
+  title: "Snowlog",
   description: "우리 동네 눈사람을 모으고 기록하는 아기자기한 겨울 지도",
 };
 

@@ -3,16 +3,24 @@ import { locate } from "./locate";
 import { decorate } from "./storybook.mjs";
 import SnowPhoto from "./Photo";
 import { mood, traitsPin } from "./Art";
+import { skyOf } from "./sky";
 import { groups } from "./groups.mjs";
 import React, { useEffect, useRef, useState } from "react";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 
-function iconUrl(p) {
-  if (p.image && p.traits) return traitsPin(p);
+function iconUrl(p, weather) {
+  if (p.image && p.traits) return traitsPin(p, weather);
   if (p.image) return "/api/photo/pin/" + p.id;
   if (!p.instagram) return "/pins/" + mood(p.sample, p.status) + ".png";
   return null;
+}
+// 먼저 기본 배경으로 보여 주고, 날씨를 알게 되면 배경을 바꿉니다.
+function weatherize(img, p) {
+  if (p?.image && p.traits)
+    skyOf(p).then((weather) => {
+      if (weather) img.src = iconUrl(p, weather);
+    });
 }
 const markUrl = (p) => (p && iconUrl(p)) || "/pins/hello.png";
 import {
@@ -62,6 +70,7 @@ export default function SnowMap({
       const img = document.createElement("img");
       img.src = iconUrl(p) || "/pins/hello.png";
       img.alt = p.name;
+      weatherize(img, p);
       el.append(img);
       if (rows.length > 1) {
         const n = document.createElement("span");
@@ -333,6 +342,7 @@ export default function SnowMap({
         pin?.remove();
         const img = document.createElement("img");
         img.src = markUrl(current.current.mark);
+        weatherize(img, current.current.mark);
         img.className = "focus-snow";
         img.alt = "선택 위치";
         pin = new Marker({ element: img }).setLngLat([lng, lat]).addTo(m);

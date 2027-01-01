@@ -49,7 +49,14 @@ const draft = {
   density: 1,
   status: "생존 중",
   visibility: "approximate",
-  traits: { hat: "top_hat", mood: "<script>", buttons: 9 },
+  traits: {
+    hat: "antlers",
+    held: "fish_bread",
+    kind: "bear",
+    mood: "<script>",
+    buttons: 9,
+    count: 24,
+  },
 };
 await call("", "", draft, "POST", 401);
 const { id } = await call(a, "", draft);
@@ -72,9 +79,14 @@ try {
   assert.equal(post.lng, 127.36);
   assert.equal(post.mine, false);
   assert.deepEqual(
-    [post.traits.hat, post.traits.mood, post.traits.buttons],
-    ["top_hat", "calm", 3],
+    ["hat", "held", "kind", "mood", "buttons", "count"].map(
+      (k) => post.traits[k],
+    ),
+    ["antlers", "fish_bread", "bear", "calm", 3, 3],
   );
+  const sky = await fetch(base + "/api/sky?ids=" + id).then((r) => r.json());
+  assert(id in sky);
+  assert.equal((await fetch(base + "/api/sky?ids=x")).status, 400);
   assert((await call(a, "?bounds=36,37,127,128")).some((p) => p.id === id));
   assert(!(await call(a, "?bounds=33,34,125,126")).some((p) => p.id === id));
   await call(b, path, draft, "PUT", 403);
