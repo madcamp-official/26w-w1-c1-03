@@ -1,4 +1,4 @@
-import { validReference } from "./references.mjs";
+import { ready, startProfile, getProfile } from "./generate.mjs";
 import { db } from "./db";
 import { mix } from "./mix.mjs";
 import { predict, forecastWeather, siteOptions } from "./melt.mjs";
@@ -6,7 +6,7 @@ import { NextResponse } from "next/server";
 import sharp from "sharp";
 import { randomUUID } from "node:crypto";
 import { mkdir, writeFile, readFile } from "node:fs/promises";
-import { thumbnail, clearFiles, renderProfile, marker } from "./illustrate.mjs";
+import { thumbnail, clearFiles } from "./illustrate.mjs";
 const env = process.env,
   prod = env.NODE_ENV === "production",
   base = env.BASE_URL || "http://localhost:3000";
@@ -241,11 +241,15 @@ async function mutate(id, uid, b, action) {
           )[0].id;
       }
       if (b.photo) {
-        check(b.reference == null || validReference(b.reference));
         const bytes = await photo(b.photo);
         fresh = "/api/photo/" + randomUUID();
         await mkdir(".uploads", { recursive: true });
         await writeFile(filename(fresh), bytes);
+        if (!log && b.profileId) {
+          const profile = getProfile(uid, b.profileId, bytes);
+          await writeFile(filename(fresh) + ".ai.art", profile.art);
+          await writeFile(filename(fresh) + ".ai.pin", profile.pin);
+        }
         if (!log)
           removed = await run(
             "delete from photos where snowman_id=$1 and status_log_id is null returning image_url",
@@ -257,7 +261,7 @@ async function mutate(id, uid, b, action) {
             id,
             log,
             fresh,
-            log ? null : (b.reference ?? null),
+            null,
           )
         )[0];
         if (b.analysis && !log)
@@ -383,6 +387,7 @@ export async function handle(req) {
           kakao: !!key,
           map: env.NEXT_PUBLIC_KAKAO_JS_KEY,
           ai,
+          cartoon: ready(),
         });
       if (kind === "auth") return auth(req, path, params).catch(failure);
       if (path === "area") {
@@ -469,17 +474,15 @@ export async function handle(req) {
       );
       const b = await req.json();
       if (path === "profile-preview" && method === "POST") {
-        check(b.reference == null || validReference(b.reference));
-        const { art, index } = await renderProfile(
-          await photo(b.photo),
-          b.reference,
+        return json(
+          await startProfile(
+            uid,
+            await photo(b.photo),
+            b.strength,
+            b.mode,
+            b.expression,
+          ),
         );
-        const pin = await marker(art);
-        return json({
-          index,
-          pin: "data:image/png;base64," + pin.toString("base64"),
-          art: "data:image/jpeg;base64," + art.toString("base64"),
-        });
       }
       if (path === "preview" && method === "POST") {
         check(

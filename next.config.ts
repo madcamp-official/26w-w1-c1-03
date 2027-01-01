@@ -1,6 +1,7 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  outputFileTracingExcludes: { "/*": [".snowlog-ai/**/*"] },
   devIndicators: false,
   turbopack: {
     rules: {

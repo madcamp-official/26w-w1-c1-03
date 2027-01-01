@@ -38,7 +38,6 @@ const photo =
       .toBuffer()
   ).toString("base64");
 const draft = {
-  reference: 0,
   photo,
   name: "테스트",
   lat: 36.37214,
@@ -55,21 +54,11 @@ await call("", "", draft, "POST", 401);
 const { id } = await call(a, "", draft);
 const path = "/" + id;
 try {
-  const preview = await fetch(base + "/api/profile-preview", {
-    method: "POST",
-    headers: { cookie: a, origin: base, "Content-Type": "application/json" },
-    body: JSON.stringify(draft),
-  }).then((r) => r.json());
-  assert.equal(preview.index, 0);
   const images = await Promise.all(
     ["posts", "art", "pin"].map(async (variant) => {
       const res = await fetch(base + "/api/photo/" + variant + path);
       assert.equal(res.status, 200);
       const buf = Buffer.from(await res.arrayBuffer());
-      if (variant !== "posts")
-        assert.ok(
-          buf.equals(Buffer.from(preview[variant].split(",")[1], "base64")),
-        );
       return sharp(buf).metadata();
     }),
   );
@@ -86,15 +75,12 @@ try {
   assert(!(await call(a, "?bounds=33,34,125,126")).some((p) => p.id === id));
   await call(b, path, draft, "PUT", 403);
   await call(b, path, {}, "DELETE", 403);
-  await call(a, path, { ...draft, reference: 6 }, "PUT", 400);
-  await call(a, path, { ...draft, reference: 1, name: "변경" }, "PUT");
+  await call(a, path, { ...draft, profileId: "missing" }, "PUT", 404);
+  await call(a, path, { ...draft, name: "변경" }, "PUT");
   assert.notEqual((await call(a, path)).portrait, post.portrait);
   const replacement = await fetch(base + "/api/photo/pin" + path);
   assert.equal(replacement.status, 200);
-  assert.notEqual(
-    Buffer.from(await replacement.arrayBuffer()).toString("base64"),
-    preview.pin.split(",")[1],
-  );
+
   for (let i = 0; i < 2; i++) await call(b, path + "/like", { liked: true });
   await call(b, path + "/comment", { body: "좋아요" });
   await call(a, path + "/history", { status: "사라짐", photo });

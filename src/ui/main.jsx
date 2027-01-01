@@ -1,4 +1,3 @@
-import { names } from "../lib/references.mjs";
 import { Preview } from "./Melt";
 import { FeedLocation } from "./Location";
 import { locate } from "./locate";
@@ -419,87 +418,37 @@ async function read(file) {
   return c.toDataURL("image/jpeg", 0.87);
 }
 
-function ProfileChoice({ photo, reference, choose }) {
-  const [result, setResult] = useState(null);
-  const [retry, again] = useState(0);
+function useCartoon(photo, enabled, attempt, strength, mode, expression) {
+  const [result, set] = useState();
   useEffect(() => {
-    const controller = new AbortController();
+    if (!photo || !enabled) return;
+    let live = true;
     const timer = setTimeout(async () => {
       try {
-        const res = await fetch("/api/profile-preview", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ photo, reference }),
-          signal: controller.signal,
+        const data = await api("/profile-preview", {
+          photo,
+          strength,
+          mode,
+          expression,
         });
-        if (!res.ok) throw Error();
-        const data = await res.json();
-        if (!controller.signal.aborted)
-          setResult({ photo, reference, ...data });
-      } catch {
-        if (!controller.signal.aborted)
-          setResult({ photo, reference, error: true });
+        if (live) set({ photo, attempt, strength, mode, expression, ...data });
+      } catch (e) {
+        if (live)
+          set({ photo, attempt, strength, mode, expression, error: e.message });
       }
-    }, 220);
+    }, 180);
     return () => {
+      live = false;
       clearTimeout(timer);
-      controller.abort();
     };
-  }, [photo, reference, retry]);
-  const shown =
-    result?.photo === photo && result.reference === reference ? result : null;
-  return (
-    <fieldset className="profile-choice">
-      <legend>눈사람 프로필</legend>
-      <div className="profile-samples">
-        {names.map((name, i) => (
-          <button
-            type="button"
-            key={name}
-            aria-pressed={reference === i}
-            aria-label={name + " 그림 선택"}
-            onClick={() => choose(i)}
-          >
-            <SnowPhoto alt="" src={"/pins/" + i + ".png"} />
-            {name}
-          </button>
-        ))}
-      </div>
-      <button
-        className="profile-auto"
-        type="button"
-        aria-pressed={reference == null}
-        onClick={() => choose(null)}
-      >
-        사진에 맞춰 자동 선택
-      </button>
-      <div role="status">
-        {!shown ? (
-          "프로필을 그리는 중이에요…"
-        ) : shown.error ? (
-          <button
-            type="button"
-            onClick={() => {
-              setResult(null);
-              again((x) => x + 1);
-            }}
-          >
-            미리보기 다시 시도
-          </button>
-        ) : (
-          <>
-            <div className="profile-result">
-              <SnowPhoto src={shown.art} alt="피드 일러스트 미리보기" />
-              <SnowPhoto src={shown.pin} alt="지도 프로필 미리보기" />
-            </div>
-            <small>
-              {names[shown.index]} 그림 · 피드와 지도에 이렇게 보여요.
-            </small>
-          </>
-        )}
-      </div>
-    </fieldset>
-  );
+  }, [photo, enabled, attempt, strength, mode, expression]);
+  return result?.photo === photo &&
+    result?.attempt === attempt &&
+    result.mode === mode &&
+    result.expression === expression &&
+    result.strength === strength
+    ? result
+    : null;
 }
 function Editor({ me, p, open }) {
   const [b, set] = useState(() => ({
@@ -520,6 +469,19 @@ function Editor({ me, p, open }) {
     instagram: "",
     ...p,
   }));
+  const [attempt, retry] = useState(0);
+  const [strength, setStrength] = useState(45);
+  const [mode, setMode] = useState("subject");
+  const [expression, express] = useState("auto");
+  const profile = useCartoon(
+    b.photo,
+    me.cartoon,
+    attempt,
+    strength,
+    mode,
+    expression,
+  );
+  const waiting = b.photo && me.cartoon && !profile?.id;
   const [busy, wait] = useState(false);
   const patch = (o) => set((v) => ({ ...v, ...o }));
   const field = (k) => ({
@@ -527,7 +489,7 @@ function Editor({ me, p, open }) {
     onChange: (e) => patch({ [k]: e.target.value }),
   });
   const request = useRef(0);
-  const [mode, change] = useState(p.gps ? "gps" : "map"),
+  const [locationMode, change] = useState(p.gps ? "gps" : "map"),
     [lookup, info] = useState("");
   function manual() {
     request.current++;
@@ -572,7 +534,7 @@ function Editor({ me, p, open }) {
         analysis: null,
         source: camera ? "camera" : "upload",
         photo: await read(file),
-        reference: null,
+
         instagram: "",
         taken: shot > 0 && shot <= stamp() ? shot : camera ? stamp() : b.taken,
       });
@@ -583,12 +545,13 @@ function Editor({ me, p, open }) {
   }
   async function submit(e) {
     e.preventDefault();
+    if (waiting) return;
     if (!b.lat) return alert("지도에서 위치를 선택하세요");
     wait(true);
     try {
       const a = await api(
         p.id ? "/posts/" + p.id : "/posts",
-        { ...b, instagram: b.instagram.split("?")[0] },
+        { ...b, profileId: profile?.id, instagram: b.instagram.split("?")[0] },
         p.id ? "PUT" : "POST",
       );
       open(a.id);
@@ -617,17 +580,123 @@ function Editor({ me, p, open }) {
         ))}
       </div>
       <small>
-        사진을 선택하면 프로필 미리보기를 위해 앱 서버로 전송해요. 저장하기
-        전에는 파일로 남기지 않아요.
+        {me.cartoon
+          ? "사진을 고르면 앱 서버에서 눈사람을 찾아 카툰 효과를 입혀요."
+          : "이 서버에는 스타일 변환 모델이 없어 기본 일러스트로 표시돼요."}
       </small>
       {b.photo ? (
         <>
-          <ProfileChoice
-            photo={b.photo}
-            reference={b.reference}
-            choose={(reference) => patch({ reference })}
-          />
-          <details>
+          {me.cartoon && (
+            <fieldset className="profile-choice">
+              <legend>카툰 프로필</legend>
+              <div
+                className="position-mode"
+                role="group"
+                aria-label="변환 영역"
+              >
+                {[
+                  ["subject", "눈사람만"],
+                  ["full", "사진 전체"],
+                ].map(([v, label]) => (
+                  <button
+                    key={v}
+                    type="button"
+                    disabled={busy}
+                    aria-pressed={mode === v}
+                    className={mode === v ? "selected" : ""}
+                    onClick={() => setMode(v)}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              <small>
+                {mode === "subject"
+                  ? "실제 배경을 유지해요. 경계가 어색하면 사진 전체를 선택해 보세요."
+                  : "눈사람과 배경을 함께 변환해요."}
+              </small>
+              <div
+                className="position-mode"
+                role="group"
+                aria-label="카툰 강도"
+              >
+                {[
+                  [25, "은은하게"],
+                  [45, "보통"],
+                  [70, "진하게"],
+                ].map(([v, label]) => (
+                  <button
+                    type="button"
+                    key={v}
+                    disabled={busy}
+                    className={strength === v ? "selected" : ""}
+                    aria-pressed={strength === v}
+                    onClick={() => setStrength(v)}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              <div role="status">
+                {mode === "subject" && profile?.inked && (
+                  <>
+                    <small>표정</small>
+                    <div
+                      className="position-mode"
+                      role="group"
+                      aria-label="표정"
+                    >
+                      {[
+                        ["auto", "사진 따라"],
+                        ["happy", "활짝"],
+                        ["sleepy", "시크"],
+                      ].map(([v, t]) => (
+                        <button
+                          key={v}
+                          disabled={busy}
+                          type="button"
+                          aria-pressed={v === expression}
+                          className={v === expression ? "selected" : ""}
+                          onClick={() => express(v)}
+                        >
+                          {t}
+                        </button>
+                      ))}
+                    </div>
+                  </>
+                )}{" "}
+                {profile?.art && mode === "subject" && !profile.inked && (
+                  <small>
+                    눈 위치가 불분명해 전경에만 카툰 효과를 입혔어요.
+                  </small>
+                )}{" "}
+                {profile?.art ? (
+                  <>
+                    <div className="profile-result">
+                      <SnowPhoto src={profile.art} alt="피드 카툰" />
+                      <SnowPhoto src={profile.pin} alt="지도 프로필" />
+                    </div>
+                    <small>
+                      피드와 지도에 이 그림이 표시돼요. 사진과 다른 부분이
+                      있는지 확인해 주세요.
+                    </small>
+                  </>
+                ) : (
+                  profile?.error || "카툰 효과를 입히고 있어요…"
+                )}
+              </div>
+              {profile?.error && (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => retry((x) => x + 1)}
+                >
+                  다시 시도
+                </button>
+              )}
+            </fieldset>
+          )}
+          <details open={!profile?.art}>
             <summary>상세 화면에 공개되는 실제 사진</summary>
             <SnowPhoto alt="등록 미리보기" src={b.photo} />
           </details>
@@ -708,7 +777,7 @@ function Editor({ me, p, open }) {
       <div className="position-mode">
         <button
           type="button"
-          className={mode === "gps" ? "selected" : ""}
+          className={locationMode === "gps" ? "selected" : ""}
           onClick={gps}
         >
           <LocateFixed />
@@ -716,7 +785,7 @@ function Editor({ me, p, open }) {
         </button>
         <button
           type="button"
-          className={mode === "map" ? "selected" : ""}
+          className={locationMode === "map" ? "selected" : ""}
           onClick={manual}
         >
           <MapPin />
@@ -835,7 +904,10 @@ function Editor({ me, p, open }) {
         확인해 주세요.
       </small>
       {b.lat && +b.size > 0 && b.status !== "사라짐" && <Preview b={b} />}
-      <button disabled={busy || lookup.endsWith("…")} className="primary">
+      <button
+        disabled={busy || waiting || lookup.endsWith("…")}
+        className="primary"
+      >
         저장하기
       </button>
     </form>

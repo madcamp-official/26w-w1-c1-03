@@ -43,3 +43,16 @@ npm.cmd run dev -- --hostname 127.0.0.1
 ## 몰입캠프 제출 전
 
 [참가자 Wiki](https://github.com/madcamp-official/participant-guide/wiki)를 기준으로 팀원 역할과 GitHub 계정을 확정하고, 서비스 또는 시연 링크와 외부 접근 권한을 확인한 뒤 팀 저장소 main 브랜치에 병합합니다. 외부 GitHub App 권한이 필요하면 운영진에게 요청합니다. 비밀 키, 사용자 업로드, DB, 대용량 영상은 커밋하지 않습니다.
+
+## 카툰 프로필
+
+Windows x64에서 Python 3.12와 CPU로 실행하는 명령입니다. 별도의 GPU나 유료 API 키 없이 사용할 수 있습니다. 저장소 루트에서 PowerShell로 실행하고 앱을 새로고침하세요.
+
+```powershell
+./scripts/setup-profile.ps1
+```
+
+- 설치 스크립트가 .snowlog-ai/lite에 가상환경을 만들고 NumPy, LiteRT와 [TensorFlow Lite 스타일 전송 모델](https://blog.tensorflow.org/2020/04/optimizing-style-transfer-to-run-on-mobile-with-tflite.html) 두 개, ONNX Runtime과 [U²-NetP 전경 분리 모델](https://github.com/danielgatis/rembg)을 설치합니다. 모델 파일은 합계 약 7.7MB이고 SHA-256을 검사합니다. 다른 OS에서는 같은 이름의 가중치와 lite/bin/python이 있는 디렉터리를 SNOWLOG_AI_DIR로 지정할 수 있습니다.
+- 로그인 후 대표 사진을 선택합니다. 서버는 public/snowlog-styles.png의 그림 6장에서 각각 100차원 스타일 벡터를 추출하고 평균을 냅니다. 사진 전체를 384×384에서 변환한 뒤 원래 비율로 복원합니다. 기본 모드에서는 전경에만 효과를 합성합니다. 눈밭과 경계가 불분명하거나 여러 피사체가 있으면 분리가 부정확할 수 있습니다. 원본과 섞는 강도는 25%, 45%, 70%입니다. 외부로 사진을 보내지 않습니다. 선택형 Gemini 분석은 별도 기능입니다.
+- 등록 전 미리보기는 동일 Node.js 프로세스의 메모리에 최대 1시간, 전체 96건까지 보관합니다. 다른 계정이나 다른 원본 사진에 적용할 수 없습니다. 저장 시 .uploads의 대표 사진 옆에 .ai.art와 .ai.pin으로 보관합니다. 여러 서버에서 운영하려면 공유 저장소와 공용 미리보기 캐시가 필요합니다. 모델이 없을 때는 기존 SVG 방식임을 표시합니다.
+- 개발 서버에서 node scripts/profile-smoke.mjs 사진경로 명령으로 실제 모델과 API를 함께 검사합니다. 테스트용 계정과 게시물을 생성하고 검증 후 글을 삭제합니다. 본인에게 사용 권한이 있는 사진만 사용하세요.

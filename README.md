@@ -20,12 +20,12 @@
 
 ### 사진과 위치
 
-사진을 선택하면 앱 서버에 미리보기 요청을 보냅니다. 여섯 가지 예시 중 사진의 색에 맞춰 자동으로 선택하거나 직접 기준 그림을 고릅니다. 예시와 같은 눈사람 도형을 사용해 사진의 비율과 색상, 배경을 반영합니다. 미리보기는 디스크에 저장하지 않습니다. 기존 게시물은 대표 사진을 다시 선택할 때 기준 그림을 변경할 수 있습니다.
+사진을 선택하면 앱 서버에서 [기존 예시 6장](public/snowlog-styles.png)의 특징을 평균한 스타일을 적용합니다. 기본값인 **눈사람만**은 U²-NetP로 전경을 분리해 실제 배경 위에 카툰을 합성합니다. 눈 위치를 찾으면 눈매, 입꼬리와 고개 각도를 추정해 2D 캐릭터로 그립니다. 기본 표정은 사진 따라이며 활짝 또는 시크로 바꿀 수 있습니다. 얼굴이 불분명하면 전경 스타일만 바꿉니다. 배경까지 변환하려면 **사진 전체**를 선택하세요. 얼굴과 구도를 유지하기 위해 원본 색과 변환 결과를 섞습니다. 카툰 강도를 은은하게·보통·진하게 중에서 선택하고 피드와 지도에서 보일 모습을 확인하세요. [로컬 모델 설치](docs/setup.md#카툰-프로필)가 필요합니다.
 
 - 직접 올린 사진은 피드에서 눈사람 일러스트로 표시됩니다. 지도에서는 숫자를 누르면 확대되고, 가까이에서는 원형 프로필이 보입니다. 겹치는 프로필을 누르면 목록에서 선택할 수 있습니다. 상세 화면과 공유 이미지에는 실제 사진을 사용합니다.
-- 서버는 사진 중앙의 밝은 부분과 색상으로 눈사람의 비율과 모자·목도리 색을 추정합니다. 사진 배경은 색 단계를 줄여 겨울색으로 표현합니다. 직접 그린 SVG 캐릭터를 사용하며 이 기능에 외부 AI 호출이나 API 키가 필요하지 않습니다. 가운데에 눈사람 한 개가 크게 보이는 사진에서 가장 잘 동작합니다. 여러 눈사람이나 복잡한 배경은 다르게 표현될 수 있습니다.
+- 모델이 없는 서버에서는 등록 화면에 안내하고 기존 SVG 기반 기본 일러스트를 사용합니다. 기존 게시물의 사진은 자동으로 재처리하지 않습니다.
 - 본인이 촬영했거나 공유 및 변형 권한이 있는 사진을 사용하세요. 일러스트는 익명화 수단이 아니며 실제 사진이 공개됩니다. Instagram 링크는 원본 사진을 내려받아 변환하지 않습니다.
-- 변환본은 첫 조회 시 생성해 .uploads에 저장하고 게시물을 삭제하거나 대표 사진을 교체하면 함께 정리합니다. GET /api/photo/art/{id}는 피드용 JPEG, GET /api/photo/pin/{id}는 지도용 PNG입니다.
+- 생성된 피드 그림과 원형 마커는 등록할 때 .uploads에 저장하고 게시물을 삭제하거나 대표 사진을 교체하면 함께 정리합니다. GET /api/photo/art/{id}는 피드용 JPEG, GET /api/photo/pin/{id}는 지도용 PNG입니다.
 - 인스타그램은 공개 게시물 및 릴스 링크를 삽입합니다. 게시물의 외부 삽입 설정에 따라 표시되지 않을 수 있습니다.
 - 추천 기준점과 게시물 위치는 별도로 선택합니다. 대략적 위치를 선택하면 좌표를 소수점 둘째 자리까지 반올림하고 지역명은 첫 두 단어만 저장합니다.
 
@@ -75,7 +75,7 @@ npm.cmd run dev
 | 화면과 API | Next.js App Router, React, CSS, Node.js Route Handlers |
 | 저장 | PostgreSQL, pg, 개발용 PGlite, 로컬 JPEG 파일 |
 | 지도 | MapLibre GL JS와 OpenFreeMap, WebGL 미지원 시 Leaflet |
-| 사진 | exifr로 촬영 시각 읽기, Sharp와 SVG로 일러스트 변환, Canvas 공유 카드 |
+| 사진 | exifr, Sharp, LiteRT 기반 Magenta 스타일 전송, 기본 SVG 일러스트, Canvas 공유 카드 |
 | 선택 연동 | 카카오 로그인·행정구역 조회, 사용자 동의 후 Gemini 사진 분석 |
 
 [환경 변수 예시](.env.example)의 `BASE_URL`과 실제 접속 주소가 일치해야 저장할 수 있습니다. 지도 표시와 일러스트 변환에는 카카오·Gemini 키가 필요하지 않습니다. 지도 타일과 날씨 조회에는 인터넷이 필요합니다. 연동 키와 콜백 주소는 [설정 가이드](docs/setup.md)를 참고하세요. 공개 배포 및 시연 링크는 아직 없습니다.
@@ -182,7 +182,7 @@ LIMIT 10;
 | [002_app.sql](db/migrations/002_app.sql) | 세션, 햇빛 계수와 형태, 피드 뷰 추가 |
 | [003_melt.sql](db/migrations/003_melt.sql) | 몸통 지름, 강우량과 신적설량, 기상 조회 시각과 예측 인덱스 추가 |
 | [004_site.sql](db/migrations/004_site.sql) | 현장 조건과 시간대별 기상 상세값을 JSONB로 추가 |
-| [005_profile.sql](db/migrations/005_profile.sql) | 사진별 기준 일러스트 번호(0~5, NULL이면 자동 선택) |
+| [005_profile.sql](db/migrations/005_profile.sql) | 기존 일러스트 호환용 번호(0~5), 생성형 프로필은 NULL |
 
 [마이그레이션 실행기](scripts/db-migrate.mjs)는 `schema_migrations`에서 적용한 파일명을 확인한 뒤 새 파일만 이름순으로 실행합니다. 각 파일은 별도 트랜잭션으로 처리됩니다. 이미 적용한 SQL은 유지하고 다음 변경은 `006_*.sql`로 추가하세요.
 
@@ -201,7 +201,7 @@ LIMIT 10;
 | POST | /api/posts/:id/history | 변화 기록 | status, photo, estimate | id | 작성자 |
 | GET | /api/photo/posts/:id, /api/photo/history/:id | 사진 | 게시물 또는 이력 id | JPEG | 공개 |
 | GET | /api/photo/art/:id, /api/photo/pin/:id | 피드 일러스트, 지도 프로필 | 게시물 id | JPEG, PNG | 공개 |
-| POST | /api/profile-preview | 프로필 미리보기 | photo, reference | 그림 번호, 피드 JPEG, 지도 PNG | 로그인 |
+| POST | /api/profile-preview | 카툰 변환 | photo, mode (subject/full), expression (auto/happy/sleepy), strength (25/45/70) | 미리보기 ID, 피드 JPEG, 지도 PNG | 로그인 |
 | POST | /api/preview | 등록 전 융해 예측 | 위치·크기·환경·시간 | 시간별 예보 기반 추정 | 로그인 |
 | GET | /api/forecast/:id | 융해 추정 | id | 상태, 예상 시각, 기상 요약 | 공개 |
 | POST | /api/analyze | 사진 분석 | photo | 특징 | 필요 |

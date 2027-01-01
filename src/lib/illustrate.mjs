@@ -199,7 +199,15 @@ export async function renderProfile(input, reference = null) {
   return { art, index };
 }
 export async function marker(input) {
+  const { width, height } = await sharp(input).metadata();
+  const side = Math.min(width, height);
   return sharp(input)
+    .extract({
+      width: side,
+      height: side,
+      left: Math.round((width - side) / 2),
+      top: Math.round((height - side) * 0.18),
+    })
     .resize(128, 128)
     .composite([
       {
@@ -217,7 +225,7 @@ export async function marker(input) {
     .png()
     .toBuffer();
 }
-const variants = ["art", "pin", "ref2.art", "ref2.pin"];
+const variants = ["art", "pin", "ref2.art", "ref2.pin", "ai.art", "ai.pin"];
 export async function clearFiles(file) {
   await pending.get(file)?.catch(() => {});
   await Promise.allSettled(
@@ -226,6 +234,11 @@ export async function clearFiles(file) {
 }
 const pending = new Map();
 export async function thumbnail(file, type, reference = null) {
+  try {
+    return await readFile(file + (type === "pin" ? ".ai.pin" : ".ai.art"));
+  } catch (e) {
+    if (e.code !== "ENOENT") throw e;
+  }
   const path = file + (type === "pin" ? ".ref2.pin" : ".ref2.art");
   try {
     return await readFile(path);
