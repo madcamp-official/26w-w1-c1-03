@@ -84,7 +84,8 @@ async function scenery(pixels, raw, strength) {
       const tone = (Math.round((l * levels) / 255) * 255) / levels;
       for (let c = 0; c < 3; c++) {
         const flat =
-          0.86 * (tone + (smooth[k + c] - l) * 1.1) + 0.14 * [135, 172, 234][c];
+          0.86 * (tone + (smooth[k + c] - l) * 1.65) +
+          0.14 * [125, 174, 246][c];
         result[k + c] = Math.max(
           0,
           Math.min(255, Math.round(flat * (1 - line) + [34, 43, 75][c] * line)),
@@ -140,7 +141,7 @@ export async function generate(photo, strength = 45, mode = "subject") {
       matte.clone().blur(0.6).raw().toBuffer(),
       matte
         .clone()
-        .blur(Math.max(1.6, Math.min(width, height) * 0.008))
+        .blur(Math.max(1.8, Math.min(width, height) * 0.01))
         .raw()
         .toBuffer(),
       sharp(photo).removeAlpha().toColourspace("srgb").raw().toBuffer(),
@@ -149,12 +150,12 @@ export async function generate(photo, strength = 45, mode = "subject") {
     for (let i = 0; i < alpha.length; i++) {
       const a = alpha[i] / 255,
         edge =
-          Math.max(0, 1 - Math.abs(soft[i] / 255 - 0.5) * 2.25) ** 0.7 *
+          Math.min(1, Math.max(0, (0.31 - Math.abs(soft[i] / 255 - 0.5)) * 7)) *
           (inked ? 1 : Math.min(0.95, 0.25 + strength / 100));
       for (let j = 0; j < 3; j++) {
         const k = 3 * i + j;
         const color = (background ?? source)[k] * (1 - a) + cartoon[k] * a;
-        cartoon[k] = Math.round(color * (1 - edge) + [35, 33, 56][j] * edge);
+        cartoon[k] = Math.round(color * (1 - edge) + [25, 21, 40][j] * edge);
       }
     }
   }
