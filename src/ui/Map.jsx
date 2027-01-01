@@ -85,7 +85,7 @@ export default function SnowMap({
           seasonal("/api/posts?" + new URLSearchParams({ area: q })),
         );
         if (!r.ok || !live) return;
-        const rows = await r.json();
+        const rows = (await r.json()).filter((p) => p.status !== "사라짐");
         if (!live) return;
         if (rows.length > 0) {
           note("");
@@ -253,7 +253,7 @@ export default function SnowMap({
           seasonal("/api/posts?" + new URLSearchParams({ bounds })),
         );
         if (!r.ok) throw Error();
-        const rows = await r.json();
+        const rows = (await r.json()).filter((p) => p.status !== "사라짐");
         if (!dead && n === serial) show(rows);
       } catch {
         if (!dead) warn("마커를 불러오지 못했어요");
