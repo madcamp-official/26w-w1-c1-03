@@ -1,4 +1,5 @@
 import React from "react";
+import { emoticonPin, emoticonUrl } from "./emoticon.mjs";
 
 const palettes = [
   // 하늘, 언덕, 나무
@@ -21,12 +22,16 @@ export function mood(i = 0, status) {
 export const characterUrl = (name, text) =>
   "/character/" + name + (text ? "-text" : "") + ".svg";
 
+// 올린 사진의 캐릭터를 담은 지도 핀
+export const traitsPin = (p) =>
+  emoticonPin(p.traits, palettes[p.id % palettes.length][0]);
+
 // SVG 안에 눈사람을 세웁니다. (x, y)는 발밑 가운데, size는 그림 칸의 크기입니다.
-export function Character({ name, x, y, size, text, className }) {
+export function Character({ name, src, x, y, size, text, className }) {
   return (
     <image
       className={className}
-      href={characterUrl(name, text)}
+      href={src || characterUrl(name, text)}
       x={x - size / 2}
       y={y - size * 0.9}
       width={size}
@@ -52,15 +57,15 @@ export function Fir({ x, y, s = 1, fill }) {
   );
 }
 
-export default function Art({ i = 0, status, text }) {
-  const [sky, hill, tree] = palettes[i];
+export default function Art({ i = 0, status, text, traits, label }) {
+  const [sky, hill, tree] = palettes[i % palettes.length];
   return (
     <svg
       viewBox="0 0 480 320"
       width="100%"
       preserveAspectRatio="xMidYMid slice"
       role="img"
-      aria-label="예시 눈사람 일러스트"
+      aria-label={label || "예시 눈사람 일러스트"}
     >
       <rect width="480" height="320" fill={sky} />
       <path d="M-10 214Q70 150 170 190T350 176T490 196V330H-10" fill={hill} />
@@ -85,7 +90,8 @@ export default function Art({ i = 0, status, text }) {
         />
       ))}
       <Character
-        name={mood(i, status)}
+        src={traits && emoticonUrl(traits)}
+        name={traits ? null : mood(i, status)}
         x={240}
         y={286}
         size={312}

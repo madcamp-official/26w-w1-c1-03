@@ -49,6 +49,7 @@ const draft = {
   density: 1,
   status: "생존 중",
   visibility: "approximate",
+  traits: { hat: "top_hat", mood: "<script>", buttons: 9 },
 };
 await call("", "", draft, "POST", 401);
 const { id } = await call(a, "", draft);
@@ -70,16 +71,27 @@ try {
   assert.equal(post.lat, 36.37);
   assert.equal(post.lng, 127.36);
   assert.equal(post.mine, false);
+  assert.deepEqual(
+    [post.traits.hat, post.traits.mood, post.traits.buttons],
+    ["top_hat", "calm", 3],
+  );
   assert((await call(a, "?bounds=36,37,127,128")).some((p) => p.id === id));
   assert(!(await call(a, "?bounds=33,34,125,126")).some((p) => p.id === id));
   await call(b, path, draft, "PUT", 403);
   await call(b, path, {}, "DELETE", 403);
   await call(a, path, { ...draft, name: "변경" }, "PUT");
+  await call(
+    a,
+    path,
+    { ...draft, photo: "", name: "변경", traits: { hat: "santa" } },
+    "PUT",
+  );
   for (let i = 0; i < 2; i++) await call(b, path + "/like", { liked: true });
   await call(b, path + "/comment", { body: "좋아요" });
   await call(a, path + "/history", { status: "사라짐", photo });
   const updated = await call(a, path);
   assert.equal(updated.name, "변경");
+  assert.equal(updated.traits.hat, "santa");
   assert.equal(updated.hearts, 1);
   assert.equal(updated.comments[0].body, "좋아요");
   assert.equal(updated.status, "사라짐");

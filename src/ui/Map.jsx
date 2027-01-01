@@ -2,13 +2,14 @@ import Snowfall from "./Snowfall";
 import { locate } from "./locate";
 import { decorate } from "./storybook.mjs";
 import SnowPhoto from "./Photo";
-import { mood } from "./Art";
+import { mood, traitsPin } from "./Art";
 import { groups } from "./groups.mjs";
 import React, { useEffect, useRef, useState } from "react";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 
 function iconUrl(p) {
+  if (p.image && p.traits) return traitsPin(p);
   if (p.image) return "/api/photo/pin/" + p.id;
   if (!p.instagram) return "/pins/" + mood(p.sample, p.status) + ".png";
   return null;

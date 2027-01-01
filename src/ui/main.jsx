@@ -2,6 +2,7 @@ import { Preview } from "./Melt";
 import { FeedLocation } from "./Location";
 import { locate } from "./locate";
 import SnowPhoto from "./Photo";
+import Traits from "./Traits";
 import React, { useEffect, useState, useRef } from "react";
 
 import {
@@ -53,6 +54,8 @@ const tabs = [
   ["마이페이지", UserRound],
 ];
 function Picture({ p, detail = false }) {
+  if (p.image && p.traits && !detail)
+    return <Art i={p.id} traits={p.traits} label={p.name + " 캐릭터"} />;
   if (p.image)
     return (
       <SnowPhoto
@@ -530,6 +533,7 @@ function Editor({ me, p, open }) {
       const shot = +(meta?.DateTimeOriginal ?? meta?.CreateDate);
       patch({
         analysis: null,
+        traits: {},
         source: camera ? "camera" : "upload",
         photo: await read(file),
         instagram: "",
@@ -538,6 +542,23 @@ function Editor({ me, p, open }) {
       if (camera && confirm("현재 위치를 등록 위치로 사용할까요?")) gps();
     } catch {
       alert("다른 사진을 선택하세요.");
+    }
+  }
+  async function analyze() {
+    if (
+      !confirm(
+        "사진을 Google Gemini로 보내 모자, 표정, 크기 등을 읽을까요? 무료 사용량으로 보내면 Google 서비스 개선에 쓰일 수 있어요.",
+      )
+    )
+      return;
+    wait(true);
+    try {
+      const analysis = await api("/analyze", { photo: b.photo });
+      patch({ ...analysis, analysis });
+    } catch (e) {
+      notify(e);
+    } finally {
+      wait(false);
     }
   }
   async function submit(e) {
@@ -591,24 +612,20 @@ function Editor({ me, p, open }) {
           {...field("instagram")}
         />
       )}
-      {b.photo && me.ai && (
-        <button
-          type="button"
-          disabled={busy}
-          onClick={async () => {
-            if (!confirm("사진을 Gemini로 전송해 분석할까요?")) return;
-            wait(true);
-            try {
-              const analysis = await api("/analyze", { photo: b.photo });
-              patch({ ...analysis, analysis });
-            } catch (e) {
-              notify(e);
-            } finally {
-              wait(false);
-            }
-          }}
-        >
-          AI로 크기와 상태 추정
+      {b.traits && (b.photo || p.image) && (
+        <Traits value={b.traits} change={(traits) => patch({ traits })}>
+          {b.photo && me.ai ? (
+            <button type="button" disabled={busy} onClick={analyze}>
+              {busy ? "사진을 읽고 있어요…" : "AI로 사진과 닮게 만들기"}
+            </button>
+          ) : (
+            <small>사진 속 눈사람과 닮게 골라 주세요.</small>
+          )}
+        </Traits>
+      )}
+      {p.image && !b.traits && (
+        <button type="button" onClick={() => patch({ traits: {} })}>
+          눈사람 캐릭터로 바꾸기
         </button>
       )}
       <div className="pair">

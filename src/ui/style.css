@@ -612,6 +612,32 @@ form.line button {
   padding: 20px 12px;
   margin: 0 0 14px;
 }
+.traits {
+  border: 0;
+  padding: 14px;
+  margin: 14px 0;
+  background: var(--frost);
+  border-radius: 16px;
+}
+.traits legend {
+  float: left;
+  width: 100%;
+  font-weight: 700;
+}
+.traits > button {
+  width: 100%;
+  margin-bottom: 12px;
+  background: var(--bulb);
+}
+.traits > small {
+  text-align: center;
+}
+.traits img {
+  clear: both;
+  width: 220px;
+  aspect-ratio: 1;
+  margin: 0 auto;
+}
 .position-mode {
   display: flex;
   background: var(--frost);
