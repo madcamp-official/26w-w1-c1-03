@@ -5,6 +5,7 @@ import SnowPhoto from "./Photo";
 import { mood, traitsPin } from "./Art";
 import { skyOf } from "./sky";
 import { groups } from "./groups.mjs";
+import { visibleSpots, spotMapUrl } from "./warmSpots.mjs";
 import React, { useEffect, useRef, useState } from "react";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
@@ -55,6 +56,24 @@ export default function SnowMap({
     current.current = { pick, open, pos, mark };
   }, [pick, open, pos, mark]);
   const [stack, setStack] = useState([]);
+  const [spot, setSpot] = useState(null);
+  function spotButton(s) {
+    const el = document.createElement("button");
+    el.type = "button";
+    el.className = "map-spot " + s.kind;
+    el.title = s.name + " · 근처 쉴 곳";
+    el.setAttribute("aria-label", s.name + " 근처 쉴 곳 보기");
+    el.innerHTML =
+      s.kind === "snack"
+        ? '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 13c2.5-4.5 7.5-6 12-3.5c2 1.1 3.3 2.5 4 3.5c-.7 1-2 2.4-4 3.5C11.5 19 6.5 17.5 4 13Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><path d="M4 13l-2-2.2M4 13l-2 2.2M15.5 12.2h.01" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>'
+        : '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 10h10v5a5 5 0 0 1-10 0v-5Zm10 1h2a2.5 2.5 0 0 1 0 5h-2M8 6.5c0-1 .8-1.5.8-2.5M12 6.5c0-1 .8-1.5.8-2.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    el.onclick = (e) => {
+      e.stopPropagation();
+      setStack([]);
+      setSpot(s);
+    };
+    return el;
+  }
   function button(rows, near, zoom) {
     const p = rows[0],
       el = document.createElement("button");
@@ -80,6 +99,7 @@ export default function SnowMap({
     } else el.textContent = rows.length;
     el.onclick = (e) => {
       e.stopPropagation();
+      setSpot(null);
       if (!near) zoom();
       else if (rows.length > 1) setStack(rows);
       else current.current.open(p.id);
@@ -238,36 +258,53 @@ export default function SnowMap({
         );
         const update = () => {
           const b = m.getBounds();
-          load(
-            [b.getSouth(), b.getNorth(), b.getWest(), b.getEast()],
-            (rows) => {
-              group.clearLayers();
-              const near = m.getZoom() >= 12;
-              for (const g of groups(
-                rows,
-                (p) => m.latLngToContainerPoint([p.lat, p.lng]),
-                near,
-              )) {
-                const p = g.rows[0],
-                  xy = [p.lat, p.lng];
-                const el = button(g.rows, near, () =>
-                  m.setView(xy, Math.max(12, m.getZoom() + 2)),
-                );
-                L.DomEvent.disableClickPropagation(el);
-                group.addLayer(
-                  L.marker(xy, {
-                    keyboard: false,
-                    icon: L.divIcon({
-                      html: el,
-                      className: "profile-host",
-                      iconSize: near ? [54, 54] : [42, 42],
-                    }),
+          const box = [b.getSouth(), b.getNorth(), b.getWest(), b.getEast()];
+          load(box, (rows) => {
+            group.clearLayers();
+            const near = m.getZoom() >= 12;
+            for (const s of visibleSpots(box, near, query.current)) {
+              const el = spotButton(s);
+              L.DomEvent.disableClickPropagation(el);
+              group.addLayer(
+                L.marker([s.lat, s.lng], {
+                  keyboard: false,
+                  zIndexOffset: -100,
+                  icon: L.divIcon({
+                    html: el,
+                    className: "spot-host",
+                    iconSize: [30, 30],
                   }),
-                );
-              }
-            },
-          );
+                }),
+              );
+            }
+            for (const g of groups(
+              rows,
+              (p) => m.latLngToContainerPoint([p.lat, p.lng]),
+              near,
+            )) {
+              const p = g.rows[0],
+                xy = [p.lat, p.lng];
+              const el = button(g.rows, near, () =>
+                m.setView(xy, Math.max(12, m.getZoom() + 2)),
+              );
+              L.DomEvent.disableClickPropagation(el);
+              group.addLayer(
+                L.marker(xy, {
+                  keyboard: false,
+                  icon: L.divIcon({
+                    html: el,
+                    className: "profile-host",
+                    iconSize: near ? [54, 54] : [42, 42],
+                  }),
+                }),
+              );
+            }
+          });
         };
+        m.on("click", () => {
+          setSpot(null);
+          setStack([]);
+        });
         m.on("moveend", update);
         reload.current = update;
         update();
@@ -315,6 +352,7 @@ export default function SnowMap({
       );
       let pin,
         marks = [],
+        spotMarks = [],
         failed = false;
       m.once("load", () =>
         decorate(m, () => dead || failed).catch(() =>
@@ -375,25 +413,33 @@ export default function SnowMap({
         }, overview);
         const update = () => {
           const b = m.getBounds();
-          load(
-            [b.getSouth(), b.getNorth(), b.getWest(), b.getEast()],
-            (rows) => {
-              if (failed) return;
-              marks.forEach((pin) => pin.remove());
-              const near = m.getZoom() >= 11;
-              marks = groups(rows, (p) => m.project([p.lng, p.lat]), near).map(
-                (g) => {
-                  const p = g.rows[0],
-                    xy = [p.lng, p.lat];
-                  const element = button(g.rows, near, () =>
-                    m.flyTo({ center: xy, zoom: 12, duration: 720 }),
-                  );
-                  return new Marker({ element }).setLngLat(xy).addTo(m);
-                },
-              );
-            },
-          );
+          const box = [b.getSouth(), b.getNorth(), b.getWest(), b.getEast()];
+          load(box, (rows) => {
+            if (failed) return;
+            marks.forEach((pin) => pin.remove());
+            spotMarks.forEach((pin) => pin.remove());
+            const near = m.getZoom() >= 11;
+            spotMarks = visibleSpots(box, near, query.current).map((s) =>
+              new Marker({ element: spotButton(s) })
+                .setLngLat([s.lng, s.lat])
+                .addTo(m),
+            );
+            marks = groups(rows, (p) => m.project([p.lng, p.lat]), near).map(
+              (g) => {
+                const p = g.rows[0],
+                  xy = [p.lng, p.lat];
+                const element = button(g.rows, near, () =>
+                  m.flyTo({ center: xy, zoom: 12, duration: 720 }),
+                );
+                return new Marker({ element }).setLngLat(xy).addTo(m);
+              },
+            );
+          });
         };
+        m.on("click", () => {
+          setSpot(null);
+          setStack([]);
+        });
         reload.current = update;
         m.on("moveend", update);
         update();
@@ -426,6 +472,7 @@ export default function SnowMap({
               type="button"
               onClick={() => {
                 setStack([]);
+                setSpot(null);
                 controls.current?.here();
               }}
             >
@@ -435,6 +482,7 @@ export default function SnowMap({
               type="button"
               onClick={() => {
                 setStack([]);
+                setSpot(null);
                 controls.current?.all();
               }}
             >
@@ -447,6 +495,33 @@ export default function SnowMap({
             </div>
           )}
         </>
+      )}
+      {spot && (
+        <aside className="spot-card" aria-label={spot.name}>
+          <div className="spot-top">
+            <span className="spot-label">
+              근처 몸 녹일 곳 · {spot.kind === "snack" ? "겨울 간식" : "카페"}
+              <em className="spot-partner">제휴</em>
+            </span>
+            <button
+              type="button"
+              className="spot-close"
+              aria-label="닫기"
+              onClick={() => setSpot(null)}
+            >
+              ×
+            </button>
+          </div>
+          <strong>{spot.name}</strong>
+          <p className="spot-menu">{spot.menu}</p>
+          <p className="spot-perk">{spot.perk}</p>
+          <div className="spot-foot">
+            <span>{spot.address}</span>
+            <a href={spotMapUrl(spot)} target="_blank" rel="noreferrer">
+              지도 보기 ↗
+            </a>
+          </div>
+        </aside>
       )}
       {stack.length > 0 && (
         <div className="stack">
