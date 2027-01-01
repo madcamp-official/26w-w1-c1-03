@@ -822,7 +822,7 @@ export default function ShareStudio({
         },
         buttons: [
           {
-            title: say("눈사람 보러가기"),
+            title: "폴라로이드 보기 · 저장",
             link: {
               mobileWebUrl: shareUrl,
               webUrl: shareUrl,
@@ -879,6 +879,24 @@ export default function ShareStudio({
       if (e?.name !== "AbortError") {
         toast("공유를 완료하지 못했어요. PNG 저장이나 링크 복사를 이용해 주세요.", "error");
       }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function copyPolaroidImage(sheet) {
+    setBusy(true);
+    try {
+      if (navigator.clipboard?.write && typeof ClipboardItem !== "undefined") {
+        await navigator.clipboard.write([
+          new ClipboardItem({ "image/png": sheet.blob }),
+        ]);
+        toast("폴라로이드 이미지를 복사했어요!", "ok");
+        return;
+      }
+      await downloadImage(sheet.blob);
+    } catch {
+      await downloadImage(sheet.blob);
     } finally {
       setBusy(false);
     }
@@ -1091,17 +1109,29 @@ export default function ShareStudio({
         </div>
 
         <div className="sheet-footer-actions">
+          {canNativeShare ? (
+            <button
+              type="button"
+              className="primary"
+              disabled={busy}
+              onClick={() => sharePhotoFile(shareSheet)}
+            >
+              <Share2 />
+              다른 앱으로 공유
+            </button>
+          ) : (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => copyPolaroidImage(shareSheet)}
+            >
+              <Copy />
+              이미지 복사
+            </button>
+          )}
           <button
             type="button"
-            className="primary"
-            disabled={busy}
-            onClick={() => sharePhotoFile(shareSheet)}
-          >
-            <Share2 />
-            이미지로 바로 공유
-          </button>
-          <button
-            type="button"
+            className={canNativeShare ? "" : "primary"}
             disabled={busy}
             onClick={() => downloadImage(shareSheet.blob)}
           >

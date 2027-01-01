@@ -662,15 +662,21 @@ export async function handle(req) {
         if (id === "share") {
           check(/^[a-z0-9]{6,20}$/.test(action));
           const s = await one(
-            "select image_url from shares where code=$1",
+            "select sh.image_url, s.season from shares sh join snowmen s on s.id=sh.snowman_id where sh.code=$1",
             action,
           );
           check(s, "공유 이미지 없음", 404);
+          const prefix = s.season === "summer" ? "sandlog" : "snowlog";
+          const headers = {
+            "Content-Type": "image/jpeg",
+            "Cache-Control": "public, max-age=31536000, immutable",
+          };
+          if (params.download === "1") {
+            headers["Content-Disposition"] =
+              `attachment; filename="${prefix}-${action}.jpg"`;
+          }
           return new Response(await readFile(filename(s.image_url)), {
-            headers: {
-              "Content-Type": "image/jpeg",
-              "Cache-Control": "public, max-age=31536000, immutable",
-            },
+            headers,
           });
         }
         const p = await one(
