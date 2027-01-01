@@ -40,7 +40,8 @@ function distanceKm(lat1, lng1, lat2, lng2) {
       Math.sin(rad(lng2 - lng1) / 2) ** 2;
   return 12742 * Math.asin(Math.sqrt(Math.min(1, a)));
 }
-const select = `select f.*,(select traits from photos where snowman_id=f.id and status_log_id is null order by id desc limit 1) traits,(select diameter_cm from snowmen where id=f.id) diameter,(select site from snowmen where id=f.id) site,(select (extract(epoch from predicted_gone_at)*1000)::bigint from survival_predictions where snowman_id=f.id order by id desc limit 1) predicted_gone,(select count(*)::int from visits where snowman_id=f.id) visits,exists(select from visits where snowman_id=f.id and user_id=$1) visited,(select (extract(epoch from created_at)*1000)::bigint from visits where snowman_id=f.id and user_id=$1) visited_at,user_id=$1 mine,exists(select from likes where snowman_id=f.id and user_id=$1) liked from feed f`;
+const popularityOrder = "popularity desc, visits desc, id desc";
+const select = `select f.*, hearts + 3 * visits as popularity from (select f.*,(select (extract(epoch from gone_at)*1000)::bigint from snowmen where id=f.id) gone_at,(select traits from photos where snowman_id=f.id and status_log_id is null order by id desc limit 1) traits,(select diameter_cm from snowmen where id=f.id) diameter,(select site from snowmen where id=f.id) site,(select (extract(epoch from predicted_gone_at)*1000)::bigint from survival_predictions where snowman_id=f.id order by id desc limit 1) predicted_gone,(select count(*)::int from visits where snowman_id=f.id) visits,exists(select from visits where snowman_id=f.id and user_id=$1) visited,(select (extract(epoch from created_at)*1000)::bigint from visits where snowman_id=f.id and user_id=$1) visited_at,user_id=$1 mine,exists(select from likes where snowman_id=f.id and user_id=$1) liked from feed f) f`;
 // 녹은 지 3일 이내이거나 아직 사라지지 않은 눈사람 조건
 const freshSql = `(f.status<>'사라짐' or coalesce((select gone_at from snowmen where id=f.id), to_timestamp(f.observed/1000.0)) >= now() - interval '3 days')`;
 async function isOffSeason() {
@@ -234,7 +235,7 @@ async function mutate(id, uid, b, action) {
       check(st);
       if (action === "history") {
         await run(
-          "update snowmen set status=$1,gone_at=case when $1='gone' then now() end,updated_at=now() where id=$2",
+          "update snowmen set status=$1,gone_at=case when $1='gone' then coalesce(gone_at,now()) end,updated_at=now() where id=$2",
           st,
           id,
         );
@@ -447,7 +448,7 @@ async function list(params, uid) {
   if (sort === "urgent" && !bounds && filter !== "archive")
     sql += " and status<>'사라짐'";
   check(Number.isSafeInteger(+offset) && +offset >= 0);
-  if (sort === "mix" && !bounds) {
+  if (sort === "mix" && !bounds && filter !== "archive") {
     const located = params.lat != null && params.lng != null;
     const lat = Number(params.lat),
       lng = Number(params.lng);
@@ -460,17 +461,18 @@ async function list(params, uid) {
       : "null::float8";
     if (located) args.push(lat, lng);
     const mixFilter = hideExpired ? " where " + freshSql : "";
+    const limit = Math.ceil((Number(offset) + 24) / 3) * 3;
     const ranked = await q(
       `with distances as (
       select candidates.*,area ilike $2 as eligible, ${km} km from (${select}${mixFilter}) candidates
     ), ranked as (
       select distances.*,row_number() over(order by eligible desc,km,id desc) local_rank,
-      row_number() over(order by hearts desc,id desc) pop_rank from distances
-    ) select * from ranked where local_rank<=${Number(offset) + 24} or pop_rank<=${Number(offset) + 24}`,
+      row_number() over(order by ${popularityOrder}) pop_rank from distances
+    ) select * from ranked where local_rank<=${limit} or pop_rank<=${limit}`,
       ...args,
     );
     return json(
-      mix(ranked, located, +offset).map((row) => {
+      mix(ranked, located, +offset, 24, Number(params.seed)).map((row) => {
         delete row.eligible;
         delete row.local_rank;
         delete row.pop_rank;
@@ -478,14 +480,19 @@ async function list(params, uid) {
       }),
     );
   }
+  // Keep a single shuffle across pages until the visitor reopens the gallery.
+  if (filter === "archive")
+    args.push((params.seed || randomUUID()).slice(0, 64));
   const orderSql =
-    filter === "visited"
-      ? "(select created_at from visits where snowman_id=f.id and user_id=$1) desc, f.id desc"
-      : sort === "popular"
-        ? "hearts desc, (select count(*) from visits where snowman_id=f.id) desc, f.id desc"
-        : sort === "urgent"
-          ? "(select predicted_gone_at from survival_predictions where snowman_id=f.id order by id desc limit 1) asc nulls last, case when status='녹는 중' then 0 else 1 end, f.id desc"
-          : "f.id desc";
+    filter === "archive"
+      ? "md5(f.id::text || ':' || $" + args.length + "::text), f.id"
+      : filter === "visited"
+        ? "(select created_at from visits where snowman_id=f.id and user_id=$1) desc, f.id desc"
+        : sort === "popular"
+          ? popularityOrder
+          : sort === "urgent"
+            ? "(select predicted_gone_at from survival_predictions where snowman_id=f.id order by id desc limit 1) asc nulls last, case when status='녹는 중' then 0 else 1 end, f.id desc"
+            : "f.id desc";
   const rows = await q(
     sql +
       " order by " +
@@ -759,11 +766,16 @@ export async function handle(req) {
             return json({ ok: true, visited: false });
           }
           const target = await one(
-            "select latitude lat,longitude lng,location_visibility visibility,updated_at::text version,exists(select from visits where snowman_id=$1 and user_id=$2) visited,(select image_url from photos where snowman_id=$1 and status_log_id is null order by id desc limit 1) original from snowmen where id=$1",
+            "select status,latitude lat,longitude lng,location_visibility visibility,updated_at::text version,exists(select from visits where snowman_id=$1 and user_id=$2) visited,(select image_url from photos where snowman_id=$1 and status_log_id is null order by id desc limit 1) original from snowmen where id=$1",
             id,
             uid,
           );
           check(target, "삭제된 게시물입니다", 404);
+          check(
+            target.status !== "gone",
+            "이미 녹은 눈사람은 방문 인증이 끝났어요.",
+            409,
+          );
           if (target.visited) return json({ ok: true, visited: true });
           if (b.method === "gps") {
             const { lat, lng } = b;
@@ -841,7 +853,7 @@ export async function handle(req) {
             );
           }
           const result = await one(
-            "with target as (select id from snowmen where id=$2 and updated_at=$3::timestamptz for share), stamp as (insert into visits(user_id,snowman_id) select $1,id from target on conflict do nothing) select id from target",
+            "with target as (select id from snowmen where id=$2 and status<>'gone' and updated_at=$3::timestamptz for share), stamp as (insert into visits(user_id,snowman_id) select $1,id from target on conflict do nothing) select id from target",
             uid,
             id,
             target.version,

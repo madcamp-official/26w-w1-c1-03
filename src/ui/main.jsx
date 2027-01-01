@@ -1,3 +1,4 @@
+import MeltTime from "./MeltTime";
 import { Preview } from "./Melt";
 import { FeedLocation } from "./Location";
 import { locate, warmLocation } from "./locate";
@@ -81,12 +82,7 @@ function Picture({ p, detail = false, art = true }) {
   const showPhoto = detail || !art;
   if (p.image && p.traits && !showPhoto)
     return (
-      <WeatherArt
-        p={p}
-        i={p.id}
-        traits={p.traits}
-        label={p.name + " 캐릭터"}
-      />
+      <WeatherArt p={p} i={p.id} traits={p.traits} label={p.name + " 캐릭터"} />
     );
   if (p.image)
     return (
@@ -135,12 +131,13 @@ function Badge({ p, countdown, now }) {
       </span>
     );
   }
-  const gone = countdown?.gone ?? p.predicted_gone ?? null;
+  const gone =
+    countdown?.state === "beyond"
+      ? null
+      : (countdown?.gone ?? p.predicted_gone ?? null);
   const ms = gone != null && now != null ? +gone - now : null;
   const urgent =
-    p.status === "녹는 중" ||
-    countdown?.state === "past" ||
-    (ms != null && ms <= 6 * 3600000);
+    countdown?.state === "past" || (ms != null && ms <= 24 * 3600000);
   let label = p.status;
   if (countdown?.state === "past") label = "소멸 임박";
   else if (ms != null) label = shortLeft(ms);
@@ -180,6 +177,16 @@ function reason(p) {
 /** @param {{initialId?: number | null}} props */
 export default function App({ initialId = null }) {
   const [me, user] = useState({}),
+    [seed, setSeed] = useState(() => {
+      try {
+        const last = Number(sessionStorage.getItem("snowlog:mix"));
+        if (Number.isSafeInteger(last) && last > 0) return last + 1;
+      } catch {
+        /* Storage is optional. */
+      }
+      return 1 + Math.floor(Math.random() * 100000);
+    }),
+    [archiveSeed, shuffleArchive] = useState(""),
     [page, go] = useState(0),
     [sort, order] = useState("mix"),
     [rankPeriod, setRankPeriod] = useState("now"),
@@ -194,6 +201,13 @@ export default function App({ initialId = null }) {
     [error, fail] = useState(""),
     [artMode, setArtMode] = useState(true),
     [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    try {
+      sessionStorage.setItem("snowlog:mix", String(seed));
+    } catch {
+      /* Storage is optional. */
+    }
+  }, [seed]);
   const countdowns = useCountdowns(rows, rev);
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 60000);
@@ -225,6 +239,8 @@ export default function App({ initialId = null }) {
     "/posts?" +
     new URLSearchParams({
       area,
+      ...(page === 0 && sort === "mix" ? { seed } : {}),
+      ...(page === 0 && filter === "archive" ? { seed: archiveSeed } : {}),
       sort: page === 2 ? "popular" : sort,
       ...(page === 2
         ? { period: rankPeriod }
@@ -273,6 +289,7 @@ export default function App({ initialId = null }) {
   }
   function navigate(i) {
     if (i === 3 && !me.name) return login();
+    if (i === 0) setSeed((x) => x + 1);
     go(i);
     choose("mine");
     order(i === 0 ? "mix" : "recent");
@@ -326,8 +343,8 @@ export default function App({ initialId = null }) {
                   녹기 전에 모아봐요
                 </h1>
                 <p>
-                  길에서 만난 눈사람 사진과 위치를 콕 찍어두면, 동네 날씨에
-                  맞춰 언제쯤 녹을지도 함께 계산해 줘요.
+                  길에서 만난 눈사람 사진과 위치를 콕 찍어두면, 동네 날씨에 맞춰
+                  언제쯤 녹을지도 함께 계산해 줘요.
                 </p>
                 <div className="hero-btns">
                   <button className="primary" onClick={add}>
@@ -429,7 +446,7 @@ export default function App({ initialId = null }) {
                   ["urgent", "곧 사라져요"],
                   ["recent", "최신순"],
                   ["popular", "전국 인기순"],
-                  ["archive", "아카이브"],
+                  ["archive", "눈사람 추억관"],
                 ]
             ).map(([k, t]) => (
               <button
@@ -440,7 +457,10 @@ export default function App({ initialId = null }) {
                     : ""
                 }
                 onClick={() => {
-                  if (k === "popular") search("");
+                  if (k === "mix") setSeed((x) => x + 1);
+                  if (k === "archive")
+                    shuffleArchive(Math.random().toString(36).slice(2));
+                  if (k === "popular" || k === "archive") search("");
                   choose(k);
                   order(
                     k === "mix" || k === "popular" || k === "urgent"
@@ -528,6 +548,11 @@ export default function App({ initialId = null }) {
             ))}
           </div>
         )}
+        {page === 2 && (
+          <p className="season-note">
+            좋아요 1점 · 방문 인증 3점 · 동점이면 방문자가 많은 순
+          </p>
+        )}
         {(page === 0 || (page === 2 && rankPeriod === "now")) &&
           me.offSeason &&
           filter !== "archive" && (
@@ -559,6 +584,7 @@ export default function App({ initialId = null }) {
                   <div className="caption">
                     <h3>
                       {p.name}
+                      {page === 2 && <span>{p.popularity}점</span>}
                       {page === 0 && sort === "mix" && p.reason && (
                         <span>{reason(p)}</span>
                       )}
@@ -566,6 +592,7 @@ export default function App({ initialId = null }) {
                         <span>방문 {shortDay(p.visited_at)}</span>
                       )}
                     </h3>
+                    <MeltTime p={p} now={now} />
                     <div className="meta">
                       <MapPin />
                       <span>{p.area}</span>
@@ -984,7 +1011,11 @@ function Editor({ me, p, open }) {
         <span className="field-label">
           눈사람 크기 <small>약 {b.size}cm</small>
         </span>
-        <div className="size-presets" role="group" aria-label="눈사람 크기 선택">
+        <div
+          className="size-presets"
+          role="group"
+          aria-label="눈사람 크기 선택"
+        >
           {[
             ["손바닥", 20, 0, 34],
             ["무릎", 55, 35, 79],
@@ -1055,7 +1086,13 @@ function Editor({ me, p, open }) {
         <div className="pair">
           <label>
             정확한 높이 (cm)
-            <input type="number" required min="1" max="500" {...field("size")} />
+            <input
+              type="number"
+              required
+              min="1"
+              max="500"
+              {...field("size")}
+            />
           </label>
           <label>
             몸통 지름 (cm)

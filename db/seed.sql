@@ -28,3 +28,10 @@ INSERT INTO likes (snowman_id, user_id)
 SELECT s.id, u.id
 FROM snowmen s JOIN users u ON u.kakao_id = 'sample-2'
 WHERE s.name = '꽁꽁이' AND s.user_id = (SELECT id FROM users WHERE kakao_id = 'sample-1');
+
+-- 첫눈이의 예시 예측값은 만든 다음 날 오후 2시 30분(한국 시간)입니다.
+INSERT INTO survival_predictions (snowman_id, predicted_gone_at, model_version)
+SELECT s.id, ((s.made_at AT TIME ZONE 'Asia/Seoul')::date + 1 + TIME '14:30') AT TIME ZONE 'Asia/Seoul', 'sample'
+FROM snowmen s JOIN users u ON u.id = s.user_id
+WHERE u.kakao_id = 'sample-6' AND s.name = '첫눈이' AND s.status = 'gone'
+  AND NOT EXISTS (SELECT 1 FROM survival_predictions p WHERE p.snowman_id = s.id);
