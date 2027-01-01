@@ -8,12 +8,16 @@ const groups = [...new Set(FIELDS.map((x) => x.group))];
 
 // 부품을 그림으로 보고 고릅니다. 묶음 → 부품 → 모양 순서로 하나씩만 펼칩니다.
 function Picker({ f, change }) {
-  const [key, pick] = useState("kind");
+  const [key, pick] = useState("count");
   const shown = FIELDS.filter((x) => !x.show || x.show(f));
   const field = shown.find((x) => x.key === key) ?? shown[0];
   const { options } = field;
-  // 기울거나 거꾸로 선 모습이면 부품이 잘 안 보여서, 고를 때는 똑바로 세웁니다.
-  const base = field.key === "pose" ? f : { ...f, pose: "stand" };
+  // 부품이 잘 보이도록, 고를 때는 한 명만 똑바로 세워 보여 줍니다.
+  const base = {
+    ...f,
+    ...(field.key !== "pose" && { pose: "stand" }),
+    ...(field.key !== "count" && { count: 1 }),
+  };
   return (
     <div className="picker">
       <div className="picker-groups" role="group" aria-label="부품 묶음">

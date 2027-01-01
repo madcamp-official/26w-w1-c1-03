@@ -55,6 +55,7 @@ const draft = {
     kind: "bear",
     mood: "<script>",
     buttons: 9,
+    count: 24,
   },
 };
 await call("", "", draft, "POST", 401);
@@ -78,8 +79,10 @@ try {
   assert.equal(post.lng, 127.36);
   assert.equal(post.mine, false);
   assert.deepEqual(
-    ["hat", "held", "kind", "mood", "buttons"].map((k) => post.traits[k]),
-    ["antlers", "fish_bread", "bear", "calm", 3],
+    ["hat", "held", "kind", "mood", "buttons", "count"].map(
+      (k) => post.traits[k],
+    ),
+    ["antlers", "fish_bread", "bear", "calm", 3, 3],
   );
   assert((await call(a, "?bounds=36,37,127,128")).some((p) => p.id === id));
   assert(!(await call(a, "?bounds=33,34,125,126")).some((p) => p.id === id));

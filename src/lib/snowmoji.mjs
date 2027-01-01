@@ -151,6 +151,7 @@ export const OPTIONS = {
   ],
   heldColor: C,
   heldSide: ["left", "right"],
+  count: [1, 2, 3],
 };
 export const DEFAULTS = {
   body: "round",
@@ -189,6 +190,7 @@ export const DEFAULTS = {
   held: "none",
   heldColor: "red",
   heldSide: "right",
+  count: 1,
 };
 export const CAPTIONS = {
   calm: "(안녕)",
@@ -226,6 +228,7 @@ export const RESPONSE_SCHEMA = {
 };
 export const PROMPT = `이 사진의 눈사람을 보고 특징을 JSON으로만 답하세요.
 - 눈으로 만든 동물(곰, 토끼, 고양이, 강아지, 펭귄)과 눈오리도 눈사람으로 봅니다. 눈으로 만든 것이 없으면 isSnowman을 false로 하고 나머지는 아래 목록의 첫 값으로 채우세요.
+- count: 사진에 있는 눈사람 수이고, 3명보다 많으면 3입니다. 여럿이면 나머지 특징은 가장 크고 잘 보이는 한 명만 보고 적으세요.
 - left/right는 사진을 보는 사람 기준입니다.
 - 사진에 보이는 것만 적으세요. 안 보이거나 확실하지 않으면 none, buttons는 0입니다.
 - 목록에 똑같은 것이 없으면 모양이 가장 비슷한 것을 고르세요.
@@ -254,8 +257,8 @@ export function normalize(f = {}) {
   const o = {};
   for (const k in OPTIONS) {
     let v = f?.[k];
-    if (k === "buttons" && v != null && Number.isFinite(+v))
-      v = Math.max(0, Math.min(3, Math.round(+v)));
+    if ((k === "buttons" || k === "count") && v != null && Number.isFinite(+v))
+      v = Math.max(OPTIONS[k][0], Math.min(3, Math.round(+v)));
     o[k] = OPTIONS[k].includes(v) ? v : DEFAULTS[k];
   }
   return o;
@@ -3970,10 +3973,37 @@ function held(p, k, x, y, c, d) {
   }
 }
 
+/** 여럿일 때: 원래 눈사람은 가운데에 크게, 꾸미지 않은 작은 눈사람은 옆에 하나씩(둘이면 오른쪽만) */
+function crowd(f, opt) {
+  // 옆으로 뻗은 손은 작은 눈사람 머리 뒤로 비쳐 뿔처럼 보여서 위로 듭니다.
+  const lift = (v, near) => (near && v === "out" ? "up" : v),
+    main = {
+      ...f,
+      leftArm: lift(f.leftArm, f.count > 2),
+      rightArm: lift(f.rightArm, true),
+    };
+  const id = opt.id ?? "sm",
+    inner = (x, o) =>
+      renderSnowman({ ...x, count: 1 }, o).replace(/^<svg[^>]*>|<\/svg>$/g, ""),
+    small = (side, x, mood) =>
+      `<g transform="translate(${x} 386) scale(0.42) translate(-200 -386)">${inner(
+        {
+          kind: f.kind,
+          body: f.body,
+          mood,
+          leftArm: "none",
+          rightArm: "none",
+        },
+        { seed: side === "left" ? 11 : 23, id: `${id}-${side}` },
+      )}</g>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-15 -15 430 430" role="img" aria-label="눈사람 캐릭터 여럿"><g transform="translate(${f.count > 2 ? 200 : 170} 386) scale(0.84) translate(-200 -386)">${inner(main, opt)}</g>${f.count > 2 ? small("left", 42, "smile") : ""}${small("right", f.count > 2 ? 358 : 340, "laugh")}</svg>`;
+}
+
 /** features: AI가 준 JSON. opt.caption=true 면 손글씨 말풍선 추가(Gaegu 폰트 필요). opt.seed 로 선의 삐뚤빼뚤함을 고정 */
 export function renderSnowman(features, opt = {}) {
-  const f = normalize(features),
-    g = layout(f),
+  const f = normalize(features);
+  if (f.count > 1) return crowd(f, opt);
+  const g = layout(f),
     p = new Pen(opt.seed ?? 7, opt.id ?? "sm");
   const late = (v) => v === "hips" || v === "front",
     duck = f.kind === "duck",

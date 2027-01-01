@@ -30,6 +30,17 @@ test("AI에게 묻는 목록, 고르기 화면, 부품이 같은 선택지를 �
   }
   for (const m of OPTIONS.mood) assert(CAPTIONS[m], m);
 });
+test("여럿이면 가운데 한 명과 작은 눈사람을 함께 그림", () => {
+  const groups = (count) =>
+    renderSnowman({ count }).match(/<g transform="translate\(\d+ 386\)/g)
+      ?.length ?? 0;
+  assert.deepEqual([1, 2, 3, 24].map(groups), [0, 2, 3, 3]);
+  assert.equal(renderSnowman({ count: "x" }), renderSnowman({}));
+  const ids = [
+    ...renderSnowman({ count: 3, scarf: "long" }).matchAll(/ id="([^"]+)"/g),
+  ].map((m) => m[1]);
+  assert.equal(new Set(ids).size, ids.length);
+});
 test("예전에 저장한 캐릭터는 그림이 바뀌지 않음", () => {
   const old = [
     {},

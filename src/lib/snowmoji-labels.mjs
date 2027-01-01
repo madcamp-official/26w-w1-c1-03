@@ -28,6 +28,12 @@ const knit = (f) => f.scarf === "short" || f.scarf === "long";
 // group: 묶음 이름, options: 선택지 이름(없으면 색), show: 이 조건일 때만 보여 줌
 export const FIELDS = [
   {
+    key: "count",
+    group: "모양",
+    title: "몇 명",
+    options: { 1: "하나", 2: "둘", 3: "셋 이상" },
+  },
+  {
     key: "kind",
     group: "모양",
     title: "종류",
