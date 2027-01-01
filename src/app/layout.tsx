@@ -4,7 +4,7 @@ import "@fontsource/bagel-fat-one";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "눈사람 지도",
+  title: "Snowlog",
   description: "눈사람의 사진과 위치를 기록하고 함께 나누는 지도",
 };
 

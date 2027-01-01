@@ -1,4 +1,5 @@
 import React from "react";
+import { cardSky, skyName } from "./backdrop.mjs";
 import { emoticonPin, emoticonUrl } from "./emoticon.mjs";
 
 const palettes = [
@@ -23,8 +24,8 @@ export const characterUrl = (name, text) =>
   "/character/" + name + (text ? "-text" : "") + ".svg";
 
 // 올린 사진의 캐릭터를 담은 지도 핀
-export const traitsPin = (p) =>
-  emoticonPin(p.traits, palettes[p.id % palettes.length][0]);
+export const traitsPin = (p, weather) =>
+  emoticonPin(p.traits, palettes[p.id % palettes.length][0], weather);
 
 // SVG 안에 눈사람을 세웁니다. (x, y)는 발밑 가운데, size는 그림 칸의 크기입니다.
 export function Character({ name, src, x, y, size, text, className }) {
@@ -57,17 +58,30 @@ export function Fir({ x, y, s = 1, fill }) {
   );
 }
 
-export default function Art({ i = 0, status, text, traits, label }) {
-  const [sky, hill, tree] = palettes[i % palettes.length];
+// weather를 알면 날씨 배경을, 모르면 기본 배경을 그립니다.
+export default function Art({
+  i = 0,
+  n = i,
+  status,
+  text,
+  traits,
+  label = "예시 눈사람 일러스트",
+  weather,
+}) {
+  const now = cardSky(weather, +n, text);
+  const [sky, hill, tree] = now
+    ? [now.sky, now.hill, now.tree]
+    : palettes[i % palettes.length];
   return (
     <svg
       viewBox="0 0 480 320"
       width="100%"
       preserveAspectRatio="xMidYMid slice"
       role="img"
-      aria-label={label || "예시 눈사람 일러스트"}
+      aria-label={now ? label + ", 지금 날씨 " + skyName(weather) : label}
     >
       <rect width="480" height="320" fill={sky} />
+      {now && <g dangerouslySetInnerHTML={{ __html: now.behind }} />}
       <path d="M-10 214Q70 150 170 190T350 176T490 196V330H-10" fill={hill} />
       {[20, 74, 410, 462].map((x, j) => (
         <Fir
@@ -78,17 +92,22 @@ export default function Art({ i = 0, status, text, traits, label }) {
           fill={tree}
         />
       ))}
-      <path d="M-10 246Q110 226 236 244T490 238V330H-10" fill="#f6fbfb" />
-      {Array.from({ length: 22 }, (_, n) => (
-        <circle
-          key={n}
-          cx={(n * 137) % 480}
-          cy={(n * n * 31) % 220}
-          r={(n % 3) + 1.5}
-          fill="white"
-          opacity=".85"
-        />
-      ))}
+      <path
+        d="M-10 246Q110 226 236 244T490 238V330H-10"
+        fill={now?.ground ?? "#f6fbfb"}
+      />
+      {now?.front && <g dangerouslySetInnerHTML={{ __html: now.front }} />}
+      {!now &&
+        Array.from({ length: 22 }, (_, k) => (
+          <circle
+            key={k}
+            cx={(k * 137) % 480}
+            cy={(k * k * 31) % 220}
+            r={(k % 3) + 1.5}
+            fill="white"
+            opacity=".85"
+          />
+        ))}
       <Character
         src={traits && emoticonUrl(traits)}
         name={traits ? null : mood(i, status)}

@@ -16,7 +16,7 @@ async function share(p, estimate) {
     ctx.font = "bold " + size + "px sans-serif";
     ctx.fillText(s, 60, y, 780);
   };
-  write("❄  눈사람 지도", 125, 44);
+  write("❄  Snowlog", 125, 44);
   if (p.image || p.sample != null) {
     const img = new Image();
     const svg = p.image

@@ -1,4 +1,5 @@
 import { normalize, renderSnowman } from "../lib/snowmoji.mjs";
+import { pinSky } from "./backdrop.mjs";
 
 // 같은 특징은 한 번만 그립니다.
 const made = new Map();
@@ -32,9 +33,10 @@ export const emoticonThumb = (traits, face) => {
   );
 };
 // 지도용 원형 프로필
-export const emoticonPin = (traits, color) => {
+export const emoticonPin = (traits, color, weather) => {
   const f = normalize(traits);
-  return cached(color + JSON.stringify(f), () => {
+  const sky = pinSky(weather);
+  return cached(color + weather + JSON.stringify(f), () => {
     // 든 물건, 눈오리 꼬리, 거꾸로 선 머리는 옆과 아래까지 보여야 합니다.
     const whole =
       f.held !== "none" || f.kind === "duck" || f.pose === "headstand";
@@ -48,6 +50,6 @@ export const emoticonPin = (traits, color) => {
       FULL,
       `x="10" y="10" width="108" height="108" viewBox="${view}"`,
     );
-    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128"><clipPath id="round"><circle cx="64" cy="64" r="56"/></clipPath><circle cx="64" cy="64" r="62" fill="#fff"/><circle cx="64" cy="64" r="56" fill="${color}"/><g clip-path="url(#round)">${body}</g></svg>`;
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128"><clipPath id="round"><circle cx="64" cy="64" r="56"/></clipPath><circle cx="64" cy="64" r="62" fill="#fff"/><circle cx="64" cy="64" r="56" fill="${sky?.color ?? color}"/><g clip-path="url(#round)">${sky?.art ?? ""}${body}</g></svg>`;
   });
 };

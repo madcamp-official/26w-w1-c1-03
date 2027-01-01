@@ -84,6 +84,9 @@ try {
     ),
     ["antlers", "fish_bread", "bear", "calm", 3, 3],
   );
+  const sky = await fetch(base + "/api/sky?ids=" + id).then((r) => r.json());
+  assert(id in sky);
+  assert.equal((await fetch(base + "/api/sky?ids=x")).status, 400);
   assert((await call(a, "?bounds=36,37,127,128")).some((p) => p.id === id));
   assert(!(await call(a, "?bounds=33,34,125,126")).some((p) => p.id === id));
   await call(b, path, draft, "PUT", 403);

@@ -23,6 +23,7 @@ import {
 import SnowMap from "./Map";
 import Art, { characterUrl } from "./Art";
 import Scene from "./Scene";
+import { useSky } from "./sky";
 import Snowfall from "./Snowfall";
 import "./style.css";
 async function api(path, body, method = "POST") {
@@ -53,9 +54,19 @@ const tabs = [
   ["인기 순위", Trophy],
   ["마이페이지", UserRound],
 ];
+function WeatherArt({ p, ...rest }) {
+  return <Art {...rest} n={p.id} weather={useSky(p)} />;
+}
 function Picture({ p, detail = false }) {
   if (p.image && p.traits && !detail)
-    return <Art i={p.id} traits={p.traits} label={p.name + " 캐릭터"} />;
+    return (
+      <WeatherArt
+        p={p}
+        i={p.id}
+        traits={p.traits}
+        label={p.name + " 캐릭터"}
+      />
+    );
   if (p.image)
     return (
       <SnowPhoto
@@ -78,7 +89,7 @@ function Picture({ p, detail = false }) {
     ) : (
       <div className="insta">Instagram ↗</div>
     );
-  return <Art i={p.sample} status={p.status} text={detail} />;
+  return <WeatherArt p={p} i={p.sample} status={p.status} text={detail} />;
 }
 // 상태에 따라 눈사람이 점점 녹아내리는 작은 그림
 function State({ n }) {
@@ -188,7 +199,7 @@ export default function App() {
         <div className="shell bar">
           <button className="logo" onClick={() => navigate(0)}>
             <Snowflake />
-            눈사람 지도
+            Snowlog
           </button>
           <nav>
             {tabs.map(([t, I], i) => (
@@ -401,7 +412,7 @@ export default function App() {
           ) : modal.login ? (
             <div className="login">
               <Art i={0} text />
-              <h2>눈사람 지도 로그인</h2>
+              <h2>Snowlog 로그인</h2>
               {me.kakao && (
                 <form action="/api/auth/kakao">
                   <button className="yellow">카카오로 시작하기</button>
