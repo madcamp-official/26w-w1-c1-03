@@ -13,7 +13,8 @@
 1. **발견하기** — GPS 또는 지도에서 기준점을 고르면 반경 10km의 가까운 글과 전국 인기 글이 번갈아 나옵니다. 위치를 정하지 않으면 최신 글과 인기 글이 섞입니다.
 2. **지도 둘러보기** — 위치 권한을 허용하면 내 위치 주변으로 확대되고 스노글로브가 표시됩니다. 멀리서는 숫자로 모아 보고, 확대하면 눈사람별 프로필을 볼 수 있습니다.
 3. **기록하기** — 직접 촬영하거나 사진을 선택하고, 위치와 공개 범위를 정합니다. 촬영 시각과 크기, 햇빛 조건을 확인한 뒤 예상 소멸 시각을 미리 볼 수 있습니다.
-4. **다시 방문하기** — 작성자는 상태와 사진을 추가하거나 글을 수정·삭제할 수 있습니다. 사라진 눈사람은 아카이브에서 다시 볼 수 있습니다.
+4. **방문 도장** — 상세 화면에서 GPS로 인증합니다. 정확한 위치는 300m, 대략적인 위치는 1.5km 이내여야 합니다. 원본 사진과 Gemini 키가 있으면 동의 후 등록 사진과 현장 사진을 Google Gemini로 비교할 수도 있습니다. 같은 눈사람을 새로 찍은 사진으로 판단될 때만 인정합니다. 브라우저 위치와 AI 비교는 실제 방문을 보장하지 않습니다.
+5. **다시 방문하기** — 작성자는 상태와 사진을 추가하거나 글을 수정·삭제할 수 있습니다. 사라진 눈사람은 아카이브에서 다시 볼 수 있습니다.
 5. **공유하기** — 댓글과 좋아요를 남기고 공유 이미지를 만들 수 있습니다. 마이페이지에서는 내 글과 좋아요한 글을 모아 봅니다.
 
 [추천 피드](docs/near.png) · [겨울 지도](docs/winter.png) · [내 위치](docs/globe.png) · [확대 화면](docs/zoom.png)
@@ -82,7 +83,7 @@ npm.cmd run dev
 
 ## 데이터베이스
 
-[마이그레이션 004](db/migrations/004_site.sql)까지 적용한 기준으로 서비스 테이블 10개, 조회용 뷰 1개, 적용 이력 테이블 1개입니다. **게시물의 현재 상태**, **방문 시 확인한 기록**, **기상 예측**을 따로 저장합니다.
+[마이그레이션 007](db/migrations/007_visits.sql)까지 적용한 기준으로 서비스 테이블 11개, 조회용 뷰 1개, 적용 이력 테이블 1개입니다. **게시물의 현재 상태**, **방문 시 확인한 기록**, **기상 예측**을 따로 저장합니다.
 
 ### 테이블 관계
 
@@ -90,6 +91,8 @@ npm.cmd run dev
 erDiagram
     users ||--o{ sessions : authenticates
     users ||--o{ snowmen : creates
+    users ||--o{ visits : visits
+    snowmen ||--o{ visits : receives
     users |o--o{ status_logs : records
     users ||--o{ comments : writes
     users ||--o{ likes : gives
@@ -113,7 +116,8 @@ erDiagram
 | 게시물 등록 | `snowmen`에 작성자, 사진 출처, 위치, 크기와 환경을 저장합니다. `made_at`은 촬영·제작 시각, `created_at`은 등록 시각입니다. |
 | 사진 추가 | `photos.status_log_id`가 비어 있으면 대표 사진, 값이 있으면 해당 상태 기록의 사진입니다. DB에는 경로만 저장하며 JPEG와 변환본은 `.uploads/`에 둡니다. |
 | 사진 분석 | 선택한 Gemini 분석 결과는 사진과 함께 저장할 때 `ai_analyses`에 기록합니다. 사용자가 수정한 실제 계산 입력값은 `snowmen`에 남습니다. |
-| 상태 기록 | 작성자의 변경을 `status_logs`에 추가하고 같은 트랜잭션에서 `snowmen.status`를 변경합니다. 상태는 `alive`, `melting`, `gone`이며 사라짐 확인 시각은 `gone_at`입니다. `note`에는 직전 예상 문구를 남깁니다. |
+| 방문 인증 | 사용자와 눈사람마다 도장 하나만 저장하며 취소 시 삭제합니다. 인증 좌표와 인증 사진은 Snowlog에 저장하지 않습니다. 상태 제보로 도장이 생기지 않습니다. |
+| 상태 기록 | 작성자와 제보자의 변경을 `status_logs`에 추가하고 같은 트랜잭션에서 `snowmen.status`를 변경합니다. 상태는 `alive`, `melting`, `gone`이며 사라짐 확인 시각은 `gone_at`입니다. `note`에는 직전 예상 문구를 남깁니다. |
 | 반응 | `likes`는 게시물과 사용자의 복합 기본 키로 중복을 차단합니다. `comments.content`는 1~500자입니다. |
 | 기상 조회 | `weather_cache`는 격자 위도·경도와 예보 대상 시각을 복합 기본 키로 사용합니다. 같은 키의 자료는 갱신하고 조회 시각을 `fetched_at`에 남깁니다. |
 | 예측 조회 | 등록 전 미리보기는 예측 이력을 만들지 않습니다. 상세 조회 시 유효한 최신 자료로 계산한 결과를 `survival_predictions`에 기록합니다. 같은 게시물·기상 조회 시각·예상 시각의 중복 저장을 피합니다. |
@@ -135,6 +139,7 @@ erDiagram
 | `sessions` | `token uuid` | `user_id bigint`, `expires timestamptz` |
 | `snowmen` | `id bigint` | `user_id bigint`, `name text`, `description text`, `is_maker boolean`, `source text`, `instagram_url text?`, `latitude double precision`, `longitude double precision`, `location_source text`, `location_visibility text`, `address text?`, `sido text?`, `sigungu text?`, `height_cm integer?`, `snow_hardness text?`, `status text`, `made_at timestamptz`, `gone_at timestamptz?`, `created_at timestamptz`, `updated_at timestamptz`, `sun real`, `shape text`, `diameter_cm integer?`, `site jsonb` |
 | `photos` | `id bigint` | `snowman_id bigint`, `status_log_id bigint?`, `image_url text`, `created_at timestamptz` |
+| `visits` | `snowman_id, user_id` | `created_at timestamptz` |
 | `status_logs` | `id bigint` | `snowman_id bigint`, `user_id bigint?`, `status text`, `note text`, `observed_at timestamptz` |
 | `likes` | `snowman_id bigint`<br>`user_id bigint` | `created_at timestamptz` |
 | `comments` | `id bigint` | `snowman_id bigint`, `user_id bigint`, `content text`, `created_at timestamptz` |
@@ -182,6 +187,8 @@ LIMIT 10;
 | [002_app.sql](db/migrations/002_app.sql) | 세션, 햇빛 계수와 형태, 피드 뷰 추가 |
 | [003_melt.sql](db/migrations/003_melt.sql) | 몸통 지름, 강우량과 신적설량, 기상 조회 시각과 예측 인덱스 추가 |
 | [004_site.sql](db/migrations/004_site.sql) | 현장 조건과 시간대별 기상 상세값을 JSONB로 추가 |
+| [006_traits.sql](db/migrations/006_traits.sql) | 사진 특징 저장 |
+| [007_visits.sql](db/migrations/007_visits.sql) | 방문 도장 및 조회 인덱스 |
 | [006_traits.sql](db/migrations/006_traits.sql) | 대표 사진의 눈사람 캐릭터 특징을 JSONB로 추가 |
 
 [마이그레이션 실행기](scripts/db-migrate.mjs)는 `schema_migrations`에서 적용한 파일명을 확인한 뒤 새 파일만 이름순으로 실행합니다. 각 파일은 별도 트랜잭션으로 처리됩니다. 이미 적용한 SQL은 유지하고 다음 변경은 `005_*.sql`로 추가하세요.

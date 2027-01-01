@@ -51,7 +51,7 @@ export function warmLocation() {
     .catch(() => {});
 }
 
-export function locate({ force = false, timeout = 3500 } = {}) {
+export function locate({ visit = false, force = visit, timeout = 3500 } = {}) {
   if (!force) {
     const cached = readCache();
     if (cached) return Promise.resolve(cached);
@@ -59,20 +59,24 @@ export function locate({ force = false, timeout = 3500 } = {}) {
   return new Promise((resolve, reject) => {
     const unavailable = () =>
       reject(
-        new Error("현재 위치를 확인할 수 없어요. 지도에서 선택해 주세요."),
+        new Error(
+          visit
+            ? "위치 권한과 GPS를 확인한 뒤 다시 시도해 주세요."
+            : "현재 위치를 확인할 수 없어요. 지도에서 선택해 주세요.",
+        ),
       );
     if (!navigator.geolocation) return unavailable();
     const request = () =>
       navigator.geolocation.getCurrentPosition(
         ({ coords }) => {
           const xy = [coords.latitude, coords.longitude];
-          writeCache(xy);
+          if (!visit) writeCache(xy);
           resolve(xy);
         },
         unavailable,
         {
           timeout,
-          enableHighAccuracy: false,
+          enableHighAccuracy: visit,
           maximumAge: force ? 0 : 300000,
         },
       );

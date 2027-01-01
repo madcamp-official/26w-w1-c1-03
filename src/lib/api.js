@@ -7,7 +7,7 @@ import { randomUUID, createHash } from "node:crypto";
 import { mkdir, writeFile, readFile } from "node:fs/promises";
 import { thumbnail, clearFiles } from "./illustrate.mjs";
 import { normalize } from "./snowmoji.mjs";
-import { readSnowman } from "./gemini.mjs";
+import { readSnowman, matchVisit } from "./gemini.mjs";
 import { skies } from "./sky.mjs";
 import { randomSnowmanName } from "./names.mjs";
 const env = process.env,
@@ -31,6 +31,15 @@ const clean = (x, n) =>
     .slice(0, n);
 const status = (x) =>
   ({ "생존 중": "alive", "녹는 중": "melting", 사라짐: "gone" })[x];
+function distanceKm(lat1, lng1, lat2, lng2) {
+  const rad = (d) => (d * Math.PI) / 180;
+  const a =
+    Math.sin(rad(lat2 - lat1) / 2) ** 2 +
+    Math.cos(rad(lat1)) *
+      Math.cos(rad(lat2)) *
+      Math.sin(rad(lng2 - lng1) / 2) ** 2;
+  return 12742 * Math.asin(Math.sqrt(Math.min(1, a)));
+}
 const select = `select f.*,(select traits from photos where snowman_id=f.id and status_log_id is null order by id desc limit 1) traits,(select diameter_cm from snowmen where id=f.id) diameter,(select site from snowmen where id=f.id) site,(select (extract(epoch from predicted_gone_at)*1000)::bigint from survival_predictions where snowman_id=f.id order by id desc limit 1) predicted_gone,(select count(*)::int from visits where snowman_id=f.id) visits,exists(select from visits where snowman_id=f.id and user_id=$1) visited,(select (extract(epoch from created_at)*1000)::bigint from visits where snowman_id=f.id and user_id=$1) visited_at,user_id=$1 mine,exists(select from likes where snowman_id=f.id and user_id=$1) liked from feed f`;
 // 녹은 지 3일 이내이거나 아직 사라지지 않은 눈사람 조건
 const freshSql = `(f.status<>'사라짐' or coalesce((select gone_at from snowmen where id=f.id), to_timestamp(f.observed/1000.0)) >= now() - interval '3 days')`;
@@ -138,7 +147,7 @@ function isVerified(uid, bytes) {
   const ts = verifiedSnowmen.get(photoKey(uid, bytes));
   return Boolean(ts && Date.now() - ts < 3600000);
 }
-async function verifySnowman(uid, bytes, countLimit = true) {
+function consumeAnalysis(countLimit = true) {
   if (day !== new Date().toDateString()) {
     day = new Date().toDateString();
     count = 0;
@@ -149,6 +158,9 @@ async function verifySnowman(uid, bytes, countLimit = true) {
       "분석 한도 또는 설정을 확인하세요",
     );
   count++;
+}
+async function verifySnowman(uid, bytes, countLimit = true) {
+  consumeAnalysis(countLimit);
   const found = await readSnowman(bytes.toString("base64"), {
     key: env.GEMINI_API_KEY,
     model: env.GEMINI_MODEL || "gemini-3.8-flash",
@@ -235,11 +247,6 @@ async function mutate(id, uid, b, action) {
             clean(b.estimate, 50),
           )
         )[0].id;
-        await run(
-          "insert into visits(user_id,snowman_id) values($1,$2) on conflict do nothing",
-          uid,
-          id,
-        );
       } else {
         const insta = clean(b.instagram, 160) || null;
         check(
@@ -392,7 +399,14 @@ async function mutate(id, uid, b, action) {
 let day,
   count = 0;
 async function list(params, uid) {
-  const { bounds, sort, area = "", offset = 0, filter, period = "now" } = params;
+  const {
+    bounds,
+    sort,
+    area = "",
+    offset = 0,
+    filter,
+    period = "now",
+  } = params;
   const isHallOfFame =
     sort === "popular" && (period === "all" || /^\d{4}$/.test(period));
   const personal =
@@ -720,6 +734,8 @@ export async function handle(req) {
       if (kind === "posts") {
         if (method === "POST" && !id) return await mutate(null, uid, b, "new");
         check(/^\d+$/.test(id));
+        if (action === "visit")
+          check(method === "POST", "POST 요청만 가능해요.", 405);
         if (method === "PUT" || method === "DELETE")
           return await mutate(id, uid, b, method === "PUT" ? "edit" : "delete");
         if (action === "history") return await mutate(id, uid, b, action);
@@ -734,14 +750,104 @@ export async function handle(req) {
           return json(true);
         }
         if (action === "visit") {
-          await q(
-            b.visited
-              ? "insert into visits(user_id,snowman_id) values($1,$2) on conflict do nothing"
-              : "delete from visits where user_id=$1 and snowman_id=$2",
+          if (b.visited === false) {
+            await q(
+              "delete from visits where user_id=$1 and snowman_id=$2",
+              uid,
+              id,
+            );
+            return json({ ok: true, visited: false });
+          }
+          const target = await one(
+            "select latitude lat,longitude lng,location_visibility visibility,updated_at::text version,exists(select from visits where snowman_id=$1 and user_id=$2) visited,(select image_url from photos where snowman_id=$1 and status_log_id is null order by id desc limit 1) original from snowmen where id=$1",
+            id,
+            uid,
+          );
+          check(target, "삭제된 게시물입니다", 404);
+          if (target.visited) return json({ ok: true, visited: true });
+          if (b.method === "gps") {
+            const { lat, lng } = b;
+            check(
+              Number.isFinite(lat) &&
+                Number.isFinite(lng) &&
+                Math.abs(lat) <= 90 &&
+                Math.abs(lng) <= 180,
+              "현재 위치 정보를 확인하지 못했어요.",
+            );
+            const km = distanceKm(lat, lng, +target.lat, +target.lng);
+            const limit = target.visibility === "exact" ? 0.3 : 1.5;
+            check(
+              km <= limit,
+              `눈사람과 약 ${km < 1 ? Math.round(km * 1000) + "m" : km.toFixed(1) + "km"} 떨어져 있어요. ${limit < 1 ? Math.round(limit * 1000) + "m" : limit + "km"} 이내에서 다시 시도해 주세요.`,
+              403,
+            );
+          } else if (b.method === "photo") {
+            check(b.photo, "인증할 눈사람 사진을 선택해 주세요.");
+
+            check(
+              target.original?.startsWith("/api/photo/"),
+              "등록 사진이 없어 GPS 인증만 가능해요.",
+            );
+            check(
+              ai(),
+              "사진 인증을 사용할 수 없어요. GPS로 인증해 주세요.",
+              503,
+            );
+            check(b.consent === true, "사진 비교에 동의해 주세요.");
+            const bytes = await photo(b.photo).catch(() =>
+              check(false, "사진을 읽지 못했어요."),
+            );
+            const original = await readFile(filename(target.original)).catch(
+              () =>
+                check(
+                  false,
+                  "등록 사진을 읽지 못했어요. GPS로 인증해 주세요.",
+                  409,
+                ),
+            );
+            const pixels = (data) =>
+              sharp(data)
+                .resize(32, 32, { fit: "fill" })
+                .greyscale()
+                .raw()
+                .toBuffer();
+            const [a, c] = await Promise.all([pixels(original), pixels(bytes)]);
+            check(
+              a.reduce((sum, v, i) => sum + Math.abs(v - c[i]), 0) >
+                2 * a.length,
+              "등록 사진과 달라야 해요. 현장에서 새로 촬영해 주세요.",
+              422,
+            );
+            consumeAnalysis();
+            const match = await matchVisit(
+              original.toString("base64"),
+              bytes.toString("base64"),
+              {
+                key: env.GEMINI_API_KEY,
+                model: env.GEMINI_MODEL || "gemini-3.8-flash",
+              },
+            ).catch(() =>
+              check(false, "사진 비교에 실패했어요. GPS로 인증해 주세요.", 502),
+            );
+            check(
+              match,
+              "같은 눈사람의 다른 사진인지 확인하기 어려워요. 주변도 함께 찍어 주세요.",
+              422,
+            );
+          } else {
+            check(
+              false,
+              "방문 도장은 GPS 위치 인증 또는 눈사람 사진 인증으로만 받을 수 있어요.",
+            );
+          }
+          const result = await one(
+            "with target as (select id from snowmen where id=$2 and updated_at=$3::timestamptz for share), stamp as (insert into visits(user_id,snowman_id) select $1,id from target on conflict do nothing) select id from target",
             uid,
             id,
+            target.version,
           );
-          return json(true);
+          check(result, "게시물이 변경됐어요. 다시 열어 주세요.", 409);
+          return json({ ok: true, visited: true, method: b.method });
         }
         if (action === "comment") {
           check(clean(b.body, 300));
