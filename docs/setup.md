@@ -31,7 +31,31 @@ npm.cmd run dev -- --hostname 127.0.0.1
 2. REST API 키는 KAKAO_REST_API_KEY, 로그인용 시크릿은 KAKAO_CLIENT_SECRET에 저장합니다. 좌표를 행정구역으로 바꾸려면 카카오 로컬 서비스 권한도 확인합니다. 실패하면 지역을 직접 입력합니다.
 3. 지도 렌더링에는 카카오 JavaScript 키가 필요하지 않습니다. 지역명 자동 입력에는 카카오 REST API 키가 필요합니다.
 4. [Google AI Studio](https://aistudio.google.com/apikey)에서 무료 등급 키를 만들어 .env의 GEMINI_API_KEY= 뒤에 붙여 넣습니다. 개발 서버는 저장하면 바로 반영하고, 배포 서버는 다시 시작합니다. GEMINI_MODEL을 비우면 gemini-3.8-flash를 사용합니다. 키가 있으면 사진을 골랐을 때 Google로 전송해 특징을 읽어 캐릭터를 만듭니다. 무료 등급으로 보낸 사진은 Google 서비스 개선에 쓰일 수 있습니다. AI_DAILY_LIMIT은 서버 전체의 하루 요청 한도이며 재시작하면 초기화됩니다. 모델별 무료 한도와 결제 설정은 Google AI Studio에서 확인하세요.
-5. 운영에는 영구 PostgreSQL의 DATABASE_URL, HTTPS BASE_URL, 카카오 키, 영구 파일 볼륨이 필요합니다. .uploads에 저장한 JPEG 파일과 DB를 함께 백업하세요. 일회성 파일시스템이나 여러 서버에 배포하려면 먼저 공용 저장소로 전환하세요. 배포 서버에서 npm ci → npm run db:migrate → npm run build → npm start 순으로 실행합니다. 운영에서는 db:start, db:seed를 실행하지 않습니다.
+5. 운영에는 영구 PostgreSQL의 DATABASE_URL, HTTPS BASE_URL, 카카오 키, 영구 파일 볼륨이 필요합니다. .uploads에 저장한 JPEG 파일과 DB를 함께 백업하세요. 일회성 파일시스템이나 여러 서버에 배포하려면 먼저 공용 저장소로 전환하세요. 운영에서는 db:start, db:seed를 실행하지 않습니다.
+
+## 자동 배포 확인
+
+운영 주소는 [Snowlog](https://snowlog.madcamp-kaist.org/)입니다. 운영 서버의 `BASE_URL`은 `https://snowlog.madcamp-kaist.org`이며 카카오 로그인 리다이렉트 URI는 `https://snowlog.madcamp-kaist.org/api/auth/kakao/callback`입니다. 로컬에서 카카오 로그인을 테스트하려면 개발용 콜백도 카카오 콘솔에 등록해야 합니다.
+
+1. KCloud VM의 `snowlog-deploy.timer`가 약 1분마다 GitHub의 `main`을 확인합니다. 커밋이 같으면 실행 중인 앱을 유지합니다.
+2. 새 커밋은 별도 폴더에서 `npm ci`, `npm test`, `npm run build` 순으로 검증합니다. 이 단계에서 실패하면 기존 버전이 계속 실행됩니다.
+3. PostgreSQL을 백업하고 마이그레이션을 적용한 후 새 버전으로 전환합니다. 홈과 피드 API 상태 확인에 실패하면 이전 앱으로 돌아갑니다. **DB 변경은 자동 복구되지 않으므로 이전 앱에서도 동작하도록 마이그레이션을 작성하세요.**
+4. 운영 DB와 업로드 폴더는 배포 간 유지됩니다. VM 회수에 대비해 DB와 사진을 별도로 백업하세요.
+
+서버 관리자는 VM에서 아래 명령으로 배포한 커밋과 최근 로그를 확인할 수 있습니다.
+
+```sh
+sudo cat /opt/snowlog/revision
+systemctl status snowlog snowlog-tunnel snowlog-deploy.timer
+sudo journalctl -u snowlog-deploy.service -n 50 --no-pager
+```
+
+특정 와이파이에서만 주소를 찾지 못하면 모바일 데이터로 같은 주소를 열어 보세요. 아래 두 조회 결과가 다르면 사용 중인 네트워크의 DNS 캐시 문제일 수 있습니다.
+
+```sh
+nslookup snowlog.madcamp-kaist.org
+nslookup snowlog.madcamp-kaist.org 1.1.1.1
+```
 
 ## 구조와 검증
 
