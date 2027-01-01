@@ -1,6 +1,6 @@
 import { db } from "./db";
 import { mix } from "./mix.mjs";
-import { predict, weather } from "./melt.mjs";
+import { predict, forecastWeather, siteOptions } from "./melt.mjs";
 import { NextResponse } from "next/server";
 import sharp from "sharp";
 import { randomUUID } from "node:crypto";
@@ -26,7 +26,7 @@ const clean = (x, n) =>
     .slice(0, n);
 const status = (x) =>
   ({ "생존 중": "alive", "녹는 중": "melting", 사라짐: "gone" })[x];
-const select = `select f.*,user_id=$1 mine,exists(select from likes where snowman_id=f.id and user_id=$1) liked from feed f`;
+const select = `select f.*,(select diameter_cm from snowmen where id=f.id) diameter,(select site from snowmen where id=f.id) site,user_id=$1 mine,exists(select from likes where snowman_id=f.id and user_id=$1) liked from feed f`;
 function publicRow(row) {
   delete row.user_id;
   return row;
@@ -173,6 +173,10 @@ async function mutate(id, uid, b, action) {
             Number.isInteger(+b.size) &&
             b.size >= 1 &&
             b.size <= 500 &&
+            (!b.diameter ||
+              (Number.isInteger(+b.diameter) &&
+                +b.diameter >= 1 &&
+                +b.diameter <= 500)) &&
             b.sun >= 0.2 &&
             b.sun <= 1,
         );
@@ -180,7 +184,7 @@ async function mutate(id, uid, b, action) {
           round = (x) => (exact ? +x : Math.round(x * 100) / 100);
         const [sido, sigungu] = clean(b.area, 60).split(/\s+/);
         const fields =
-          "user_id,name,description,is_maker,source,instagram_url,latitude,longitude,location_source,location_visibility,address,sido,sigungu,height_cm,snow_hardness,status,made_at,sun,shape,gone_at";
+          "user_id,name,description,is_maker,source,instagram_url,latitude,longitude,location_source,location_visibility,address,sido,sigungu,height_cm,snow_hardness,status,made_at,sun,shape,gone_at,diameter_cm,site";
         const args = [
           uid,
           clean(b.name, 35),
@@ -202,6 +206,8 @@ async function mutate(id, uid, b, action) {
           +b.sun,
           clean(b.shape, 15),
           st === "gone" ? old?.gone_at || new Date() : null,
+          b.diameter ? +b.diameter : null,
+          JSON.stringify(siteOptions(b.site)),
         ];
         const vals = args.map((_, i) => "$" + (i + 1)).join(",");
         if (id) {
@@ -210,7 +216,7 @@ async function mutate(id, uid, b, action) {
               fields +
               ")=(" +
               vals +
-              "), updated_at=now() where id=$21",
+              "), updated_at=now() where id=$23",
             ...args,
             id,
           );
@@ -416,21 +422,25 @@ export async function handle(req) {
         });
       }
       if (kind === "forecast") {
-        const p = await one("select * from feed where id=$1", id);
-        check(p);
-        if (p.status === "사라짐") return json(p.status);
-        const h = await cachedWeather(p.lat, p.lng);
-        const value = predict(p, h);
-        if (h)
+        const p = await one(select + " where f.id=$2", uid, id);
+        check(p, "게시물 없음", 404);
+        if (p.status === "사라짐") return json({ state: "gone" });
+        const w = await forecastWeather(
+          q,
+          p.lat,
+          p.lng,
+          Math.min(+p.taken, +p.observed),
+        );
+        const value = predict(p, w);
+        if (w && !w.stale && value.next) {
           await q(
-            `insert into survival_predictions(snowman_id,predicted_gone_at,model_version) select $1,$2,'v1' where not exists(select from survival_predictions where snowman_id=$1 and created_at>now()-interval '30 minutes')`,
+            `insert into survival_predictions(snowman_id,predicted_gone_at,model_version,weather_at)
+        select $1,$2,'v2', $3 where not exists(select from survival_predictions where snowman_id=$1 and weather_at=$3 and predicted_gone_at is not distinct from $2::timestamptz)`,
             id,
-            value.includes("시간")
-              ? new Date(Date.now() + parseInt(value) * 3600000)
-              : value.startsWith("이미")
-                ? new Date()
-                : null,
+            value.gone ? new Date(value.gone) : null,
+            new Date(w.stamp),
           );
+        }
         return json(value);
       }
     } else {
@@ -452,6 +462,24 @@ export async function handle(req) {
         "파일이 너무 큽니다",
       );
       const b = await req.json();
+      if (path === "preview" && method === "POST") {
+        check(
+          b.lat >= 32 &&
+            b.lat <= 40 &&
+            b.lng >= 124 &&
+            b.lng <= 132.5 &&
+            b.taken > 0 &&
+            b.taken <= Date.now() + 60000 &&
+            b.size > 0 &&
+            b.size <= 500 &&
+            b.sun >= 0.2 &&
+            b.sun <= 1,
+        );
+        const w = await forecastWeather(q, +b.lat, +b.lng, +b.taken);
+        return json(
+          predict({ ...b, created: Date.now(), observed: b.taken }, w),
+        );
+      }
       if (path === "analyze") return await analyze(b);
       if (kind === "posts") {
         if (method === "POST" && !id) return await mutate(null, uid, b, "new");
@@ -496,40 +524,6 @@ function failure(e) {
     },
     { status: e.status || 500 },
   );
-}
-async function cachedWeather(lat, lng) {
-  const grid = [+lat.toFixed(1), +lng.toFixed(1)];
-  const rows = await q(
-    `select extract(epoch from forecast_at)::int time,temperature_c temperature_2m,
- solar_radiation shortwave_radiation,wind_speed_ms*3.6 wind_speed_10m,
- humidity_pct relative_humidity_2m,precipitation_mm precipitation
- from weather_cache where grid_lat=$1 and grid_lng=$2 and fetched_at>now()-interval '30 minutes'
- order by forecast_at`,
-    ...grid,
-  );
-  if (rows.length)
-    return Object.fromEntries(
-      Object.keys(rows[0]).map((k) => [k, rows.map((r) => r[k])]),
-    );
-  const h = await weather(...grid);
-  if (!h) return null;
-  await q(
-    `insert into weather_cache(grid_lat,grid_lng,forecast_at,temperature_c,solar_radiation,wind_speed_ms,humidity_pct,precipitation_mm)
- select $1,$2,to_timestamp(t),temp,sun,wind/3.6,humidity,rain
- from unnest($3::int[],$4::real[],$5::real[],$6::real[],$7::real[],$8::real[]) as f(t,temp,sun,wind,humidity,rain)
- where temp is not null
- on conflict(grid_lat,grid_lng,forecast_at) do update set temperature_c=excluded.temperature_c,
- solar_radiation=excluded.solar_radiation,wind_speed_ms=excluded.wind_speed_ms,
- humidity_pct=excluded.humidity_pct,precipitation_mm=excluded.precipitation_mm,fetched_at=now()`,
-    ...grid,
-    h.time,
-    h.temperature_2m,
-    h.shortwave_radiation,
-    h.wind_speed_10m,
-    h.relative_humidity_2m,
-    h.precipitation,
-  );
-  return h;
 }
 async function analyze(b) {
   if (day !== new Date().toDateString()) {

@@ -1,3 +1,4 @@
+import { Preview } from "./Melt";
 import { FeedLocation } from "./Location";
 import { locate } from "./locate";
 import SnowPhoto from "./Photo";
@@ -425,6 +426,8 @@ function Editor({ me, p, open }) {
     intro: "",
     area: "",
     taken: Date.now(),
+    diameter: "",
+    site: {},
     size: 60,
     sun: 1,
     density: 1,
@@ -436,7 +439,7 @@ function Editor({ me, p, open }) {
   const [busy, wait] = useState(false);
   const patch = (o) => set((v) => ({ ...v, ...o }));
   const field = (k) => ({
-    value: b[k],
+    value: b[k] ?? "",
     onChange: (e) => patch({ [k]: e.target.value }),
   });
   const request = useRef(0);
@@ -477,12 +480,16 @@ function Editor({ me, p, open }) {
     const file = e.target.files[0];
     if (!file) return;
     try {
+      const meta = await import("exifr")
+        .then((m) => m.parse(file, ["DateTimeOriginal", "CreateDate"]))
+        .catch(() => null);
+      const shot = +(meta?.DateTimeOriginal ?? meta?.CreateDate);
       patch({
         analysis: null,
         source: camera ? "camera" : "upload",
         photo: await read(file),
         instagram: "",
-        taken: camera ? stamp() : b.taken,
+        taken: shot > 0 && shot <= stamp() ? shot : camera ? stamp() : b.taken,
       });
       if (camera && confirm("현재 위치를 등록 위치로 사용할까요?")) gps();
     } catch {
@@ -638,12 +645,23 @@ function Editor({ me, p, open }) {
           높이 (cm)
           <input type="number" required min="1" max="500" {...field("size")} />
         </label>
+        <label>
+          몸통 지름 (cm)
+          <input
+            type="number"
+            min="1"
+            max="500"
+            placeholder="높이와 형태로 추정"
+            {...field("diameter")}
+          />
+        </label>
         {Object.entries({
           shape: ["형태", ["둥근형", "길쭉함"]],
           sun: [
             "햇빛",
             [
               [1, "양지"],
+              [0.6, "반그늘"],
               [0.3, "그늘"],
             ],
           ],
@@ -673,6 +691,53 @@ function Editor({ me, p, open }) {
           </label>
         ))}
       </div>
+      <details className="site-options">
+        <summary>바닥과 주변 환경 보정</summary>
+        {Object.entries({
+          ground: [
+            "바닥",
+            {
+              snow: "눈밭",
+              grass: "잔디",
+              pavement: "보도블록",
+              asphalt: "아스팔트",
+            },
+          ],
+          exposure: [
+            "주변",
+            { open: "트인 곳", wall: "벽 옆", roof: "지붕 아래" },
+          ],
+          surface: [
+            "눈 표면",
+            { normal: "보통", fresh: "깨끗한 새 눈", dirty: "흙이 섞인 눈" },
+          ],
+          base: [
+            "눈 상태",
+            { normal: "보통", ice: "얼어붙음", slush: "질척임" },
+          ],
+        }).map(([k, [label, opts]]) => (
+          <label key={k}>
+            {label}
+            <select
+              value={b.site?.[k] ?? Object.keys(opts)[0]}
+              onChange={(e) =>
+                patch({ site: { ...b.site, [k]: e.target.value } })
+              }
+            >
+              {Object.entries(opts).map(([v, t]) => (
+                <option key={v} value={v}>
+                  {t}
+                </option>
+              ))}
+            </select>
+          </label>
+        ))}
+      </details>
+      <small>
+        사진에 촬영 시각이 있으면 자동으로 입력해요. 실제 시각과 햇빛 조건을
+        확인해 주세요.
+      </small>
+      {b.lat && +b.size > 0 && b.status !== "사라짐" && <Preview b={b} />}
       <button disabled={busy || lookup.endsWith("…")} className="primary">
         저장하기
       </button>
