@@ -19,13 +19,25 @@ async function share(p, estimate) {
   write("❄  눈사람 지도", 125, 44);
   if (p.image || p.sample != null) {
     const img = new Image();
+    const svg = p.image
+      ? null
+      : document.querySelector("article .cover svg").cloneNode(true);
+    // 그림으로 바꾼 SVG는 바깥 파일을 읽지 못하므로 캐릭터를 안에 넣습니다.
+    const figure = svg?.querySelector("image");
+    if (figure)
+      figure.setAttribute(
+        "href",
+        "data:image/svg+xml;charset=utf-8," +
+          encodeURIComponent(
+            await (await fetch(figure.getAttribute("href"))).text(),
+          ),
+      );
     img.src = p.image
       ? "/api/photo/posts/" + p.id
       : "data:image/svg+xml;charset=utf-8," +
         encodeURIComponent(
-          document
-            .querySelector("article .cover svg")
-            .outerHTML.replace(
+          svg.outerHTML
+            .replace(
               "<svg",
               '<svg xmlns="http://www.w3.org/2000/svg" height="320"',
             )

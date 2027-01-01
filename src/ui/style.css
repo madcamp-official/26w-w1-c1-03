@@ -289,8 +289,9 @@ h1 {
   text-align: center;
   padding: 64px 16px;
 }
-.empty svg:not(.lucide) {
-  width: 150px;
+.empty img {
+  width: 210px;
+  aspect-ratio: 1;
   margin: 0 auto;
 }
 .empty p {
@@ -948,6 +949,9 @@ form.line button {
   box-shadow: 0 0 3px #7892a0b0;
 }
 @media (prefers-reduced-motion: no-preference) {
+  .hop {
+    animation: hop 2.8s ease-in-out infinite;
+  }
   .snowfall i {
     top: -20px !important;
     animation-name: fall-softly;
@@ -958,6 +962,20 @@ form.line button {
 @media (prefers-reduced-motion: reduce) {
   .card .cover > :first-child {
     transition: none;
+  }
+}
+@keyframes hop {
+  0%,
+  55%,
+  100% {
+    transform: none;
+  }
+  64%,
+  82% {
+    transform: translateY(-20px);
+  }
+  73% {
+    transform: none;
   }
 }
 @keyframes fall-softly {
@@ -1098,13 +1116,12 @@ form.line button {
   .meta svg.lucide:first-child {
     display: none;
   }
-  .card .badge {
-    z-index: 1;
-    top: auto;
-    bottom: 12px;
+  .card .cover::after {
+    height: 10px;
   }
   .badge {
     left: 8px;
+    top: 8px;
     font-size: 12px;
     padding: 5px 9px 5px 7px;
   }

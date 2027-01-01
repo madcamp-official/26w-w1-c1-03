@@ -2,6 +2,7 @@ import Snowfall from "./Snowfall";
 import { locate } from "./locate";
 import { decorate } from "./storybook.mjs";
 import SnowPhoto from "./Photo";
+import { mood } from "./Art";
 import { groups } from "./groups.mjs";
 import React, { useEffect, useRef, useState } from "react";
 import L from "leaflet";
@@ -9,7 +10,7 @@ import "leaflet/dist/leaflet.css";
 
 function iconUrl(p) {
   if (p.image) return "/api/photo/pin/" + p.id;
-  if (!p.instagram) return "/pins/" + p.sample + ".png";
+  if (!p.instagram) return "/pins/" + mood(p.sample, p.status) + ".png";
   return null;
 }
 import {
@@ -56,7 +57,7 @@ export default function SnowMap({
     );
     if (near) {
       const img = document.createElement("img");
-      img.src = iconUrl(p) || "/pins/0.png";
+      img.src = iconUrl(p) || "/pins/hello.png";
       img.alt = p.name;
       el.append(img);
       if (rows.length > 1) {
@@ -156,7 +157,7 @@ export default function SnowMap({
       active.current = (xy) => {
         marker?.remove();
         if (!xy) return;
-        marker = pin(xy, "위치", "/pins/0.png").addTo(m);
+        marker = pin(xy, "위치", "/pins/hello.png").addTo(m);
         if (pick && m.getZoom() < 14) m.setView(xy, 15);
         else m.panTo(xy);
       };
@@ -299,7 +300,7 @@ export default function SnowMap({
         const [lat, lng] = xy;
         pin?.remove();
         const img = document.createElement("img");
-        img.src = "/pins/0.png";
+        img.src = "/pins/hello.png";
         img.className = "focus-snow";
         img.alt = "선택 위치";
         pin = new Marker({ element: img }).setLngLat([lng, lat]).addTo(m);
@@ -408,7 +409,7 @@ export default function SnowMap({
                 open(p.id);
               }}
             >
-              <SnowPhoto src={iconUrl(p) || "/pins/0.png"} alt="" />
+              <SnowPhoto src={iconUrl(p) || "/pins/hello.png"} alt="" />
               {p.name}
             </button>
           ))}

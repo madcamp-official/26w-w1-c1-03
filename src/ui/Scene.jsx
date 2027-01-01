@@ -1,5 +1,5 @@
 import React from "react";
-import { Fir, Snowman } from "./Art";
+import { Character, Fir } from "./Art";
 
 function House({ x, y, s = 1, wall, roof }) {
   return (
@@ -81,18 +81,10 @@ export default function Scene() {
         d="M0 500Q220 440 520 478T1060 470T1440 462V560H0Z"
         className="ground"
       />
-      {[
-        [4, 892, 506, 0.7],
-        [0, 1066, 530, 1.06],
-        [3, 1262, 512, 0.84],
-      ].map(([i, x, y, s]) => (
-        <g key={i}>
-          <ellipse cx={x} cy={y} rx={104 * s} ry={12 * s} fill="#c3dbe1" />
-          <g transform={`translate(${x - 240 * s} ${y - 290 * s}) scale(${s})`}>
-            <Snowman i={i} id={"hero" + i} />
-          </g>
-        </g>
-      ))}
+      <ellipse cx="1076" cy="527" rx="92" ry="11" fill="#c3dbe1" />
+      <Character name="hello" x={856} y={514} size={264} />
+      <Character name="love" x={1290} y={516} size={270} />
+      <Character className="hop" name="joy" x={1076} y={526} size={372} />
     </svg>
   );
 }

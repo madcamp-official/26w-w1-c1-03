@@ -20,7 +20,7 @@ import {
   Search,
 } from "lucide-react";
 import SnowMap from "./Map";
-import Art, { Snowman } from "./Art";
+import Art, { characterUrl } from "./Art";
 import Scene from "./Scene";
 import Snowfall from "./Snowfall";
 import "./style.css";
@@ -75,7 +75,7 @@ function Picture({ p, detail = false }) {
     ) : (
       <div className="insta">Instagram ↗</div>
     );
-  return <Art i={p.sample} />;
+  return <Art i={p.sample} status={p.status} text={detail} />;
 }
 // 상태에 따라 눈사람이 점점 녹아내리는 작은 그림
 function State({ n }) {
@@ -353,9 +353,10 @@ export default function App() {
             </div>
             {!rows.length && (
               <div className="empty">
-                <svg viewBox="100 0 280 300" aria-hidden="true">
-                  <Snowman i={2} id="empty" />
-                </svg>
+                <SnowPhoto
+                  src={characterUrl(error ? "shock" : "blank", true)}
+                  alt=""
+                />
                 <p>{error || "해당하는 눈사람이 없어요."}</p>
                 {!error && page === 3 && filter === "mine" && (
                   <button className="primary" onClick={add}>
@@ -396,7 +397,7 @@ export default function App() {
             />
           ) : modal.login ? (
             <div className="login">
-              <Art i={2} />
+              <Art i={0} text />
               <h2>눈사람 지도 로그인</h2>
               {me.kakao && (
                 <form action="/api/auth/kakao">
