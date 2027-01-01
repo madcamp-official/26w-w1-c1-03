@@ -1,11 +1,11 @@
 import Snowfall from "./Snowfall";
-import { locate } from "./locate";
+import { locate, cachedLocation } from "./locate";
 import { decorate } from "./storybook.mjs";
 import SnowPhoto from "./Photo";
 import { mood, traitsPin } from "./Art";
 import { skyOf } from "./sky";
 import { groups } from "./groups.mjs";
-import { visibleSpots, spotMapUrl } from "./warmSpots.mjs";
+import { WARM_SPOTS, visibleSpots, spotMapUrl } from "./warmSpots.mjs";
 import React, { useEffect, useRef, useState } from "react";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
@@ -42,13 +42,49 @@ export default function SnowMap({
   area = "",
 }) {
   const reload = useRef(),
-    controls = useRef(),
-    query = useRef(area);
-  const [notice, say] = useState(open ? "내 위치를 찾는 중…" : "");
+    controls = useRef();
+  const [notice, say] = useState(
+    open && !cachedLocation() ? "내 위치를 찾는 중…" : "",
+  );
   useEffect(() => {
-    query.current = area;
     reload.current?.();
-  }, [version, area]);
+  }, [version]);
+  useEffect(() => {
+    if (!open) return;
+    const q = area.trim();
+    if (!q) return;
+    let live = true;
+    const t = setTimeout(async () => {
+      try {
+        const r = await fetch("/api/posts?" + new URLSearchParams({ area: q }));
+        if (!r.ok || !live) return;
+        const rows = await r.json();
+        if (!live) return;
+        if (rows.length > 0) {
+          say("");
+          controls.current?.focusArea?.(rows.map((p) => [p.lat, p.lng]));
+          return;
+        }
+        const matchedSpots = WARM_SPOTS.filter(
+          (s) => s.area.includes(q) || s.address.includes(q) || s.name.includes(q),
+        );
+        if (matchedSpots.length > 0) {
+          say("");
+          controls.current?.focusArea?.(
+            matchedSpots.map((s) => [s.lat, s.lng]),
+          );
+        } else {
+          say(`‘${q}’ 지역의 눈사람이 아직 없어요.`);
+        }
+      } catch {
+        // ignore transient search errors
+      }
+    }, 320);
+    return () => {
+      live = false;
+      clearTimeout(t);
+    };
+  }, [area, open]);
   const ref = useRef(),
     active = useRef(),
     current = useRef();
@@ -113,10 +149,10 @@ export default function SnowMap({
       serial = 0;
     const { pos, pick, open } = current.current,
       container = ref.current;
-    const center = pos || [36.35, 127.8];
+    const center = pos || cachedLocation() || [36.35, 127.8];
     let version = 0,
-      last;
-    function attach(focus, overview) {
+      last = cachedLocation();
+    function attach(focus, overview, focusArea) {
       const globe = document.createElement("div");
       globe.className = "my-globe";
       globe.setAttribute("aria-label", "내 위치");
@@ -125,9 +161,12 @@ export default function SnowMap({
       async function here(auto = false) {
         const id = ++version;
         clearTimeout(timer);
-        say("내 위치를 찾는 중…");
+        if (!auto || !last) say("내 위치를 찾는 중…");
         try {
-          const xy = await locate();
+          const xy = await locate({
+            force: !auto,
+            timeout: auto ? 2500 : 4500,
+          });
           if (dead || id !== version) return;
           last = xy;
           focus(xy, globe);
@@ -156,19 +195,25 @@ export default function SnowMap({
           say("");
           overview();
         },
+        focusArea: (points) => {
+          version++;
+          clearTimeout(timer);
+          focusArea?.(points);
+        },
       };
-      if (last) focus(last, globe);
-      else
+      if (last) {
+        focus(last, globe);
+        say("");
+      } else {
         queueMicrotask(() => {
           if (!dead) here(true);
         });
+      }
     }
     async function load(bounds, show) {
       const n = ++serial;
       try {
-        const r = await fetch(
-          "/api/posts?" + new URLSearchParams({ bounds, area: query.current }),
-        );
+        const r = await fetch("/api/posts?" + new URLSearchParams({ bounds }));
         if (!r.ok) throw Error();
         const rows = await r.json();
         if (!dead && n === serial) show(rows);
@@ -211,10 +256,30 @@ export default function SnowMap({
         m.on("click", (e) =>
           current.current.pick([e.latlng.lat, e.latlng.lng]),
         );
-        if (!pos)
-          locate()
+        let pickMine;
+        const showPickMine = (xy) => {
+          const globe = document.createElement("div");
+          globe.className = "my-globe";
+          globe.setAttribute("aria-label", "내 위치");
+          globe.innerHTML = "<span>내 위치</span>";
+          pickMine?.remove();
+          pickMine = L.marker(xy, {
+            interactive: false,
+            keyboard: false,
+            icon: L.divIcon({
+              className: "my-host",
+              html: globe,
+              iconSize: [64, 80],
+              iconAnchor: [32, 80],
+            }),
+          }).addTo(m);
+          if (!current.current.pos) m.setView(xy, 14);
+        };
+        if (last) showPickMine(last);
+        else
+          locate({ timeout: 2500 })
             .then((xy) => {
-              if (!dead && !current.current.pos) m.setView(xy, 14);
+              if (!dead) showPickMine(xy);
             })
             .catch(() => {});
       }
@@ -255,6 +320,15 @@ export default function SnowMap({
               ],
               { paddingTopLeft: [30, 60], paddingBottomRight: [30, 105] },
             ),
+          (points) => {
+            if (!points.length) return;
+            if (points.length === 1) m.setView(points[0], 13);
+            else
+              m.fitBounds(points, {
+                padding: [50, 50],
+                maxZoom: 13,
+              });
+          },
         );
         const update = () => {
           const b = m.getBounds();
@@ -262,7 +336,7 @@ export default function SnowMap({
           load(box, (rows) => {
             group.clearLayers();
             const near = m.getZoom() >= 12;
-            for (const s of visibleSpots(box, near, query.current)) {
+            for (const s of visibleSpots(box, near)) {
               const el = spotButton(s);
               L.DomEvent.disableClickPropagation(el);
               group.addLayer(
@@ -319,7 +393,7 @@ export default function SnowMap({
           container,
           style: winter(),
           center: [center[1], center[0]],
-          zoom: pos ? 15 : 6.1,
+          zoom: pos || (open && last) ? 15 : 6.1,
           minZoom: 4,
           maxZoom: 18,
           dragRotate: false,
@@ -345,7 +419,7 @@ export default function SnowMap({
             duration: 0,
           },
         );
-      if (!pos) overview();
+      if (!pos && !(open && last)) overview();
       m.addControl(
         new NavigationControl({ showCompass: false }),
         "bottom-right",
@@ -393,11 +467,24 @@ export default function SnowMap({
       if (pos) active.current(pos);
       if (pick) {
         m.on("click", ({ lngLat: v }) => current.current.pick([v.lat, v.lng]));
-        if (!pos)
-          locate()
-            .then(([lat, lng]) => {
-              if (!dead && !current.current.pos)
-                m.jumpTo({ center: [lng, lat], zoom: 14 });
+        let pickMine;
+        const showPickMine = ([lat, lng]) => {
+          const globe = document.createElement("div");
+          globe.className = "my-globe";
+          globe.setAttribute("aria-label", "내 위치");
+          globe.innerHTML = "<span>내 위치</span>";
+          pickMine?.remove();
+          pickMine = new Marker({ element: globe, anchor: "bottom" })
+            .setLngLat([lng, lat])
+            .addTo(m);
+          if (!current.current.pos)
+            m.jumpTo({ center: [lng, lat], zoom: 14 });
+        };
+        if (last) showPickMine(last);
+        else
+          locate({ timeout: 2500 })
+            .then((xy) => {
+              if (!dead) showPickMine(xy);
             })
             .catch(() => {});
       }
@@ -406,11 +493,34 @@ export default function SnowMap({
         m.on("zoom", () =>
           container.classList.toggle("far-view", m.getZoom() < 11),
         );
-        attach(([lat, lng], globe) => {
-          if (!mine) mine = new Marker({ element: globe, anchor: "bottom" });
-          mine.setLngLat([lng, lat]).addTo(m);
-          m.jumpTo({ center: [lng, lat], zoom: 15 });
-        }, overview);
+        attach(
+          ([lat, lng], globe) => {
+            if (!mine) mine = new Marker({ element: globe, anchor: "bottom" });
+            mine.setLngLat([lng, lat]).addTo(m);
+            m.jumpTo({ center: [lng, lat], zoom: 15 });
+          },
+          overview,
+          (points) => {
+            if (!points.length) return;
+            if (points.length === 1) {
+              m.flyTo({
+                center: [points[0][1], points[0][0]],
+                zoom: 13,
+                duration: 650,
+              });
+              return;
+            }
+            const lats = points.map((p) => p[0]),
+              lngs = points.map((p) => p[1]);
+            m.fitBounds(
+              [
+                [Math.min(...lngs), Math.min(...lats)],
+                [Math.max(...lngs), Math.max(...lats)],
+              ],
+              { padding: 70, maxZoom: 13, duration: 650 },
+            );
+          },
+        );
         const update = () => {
           const b = m.getBounds();
           const box = [b.getSouth(), b.getNorth(), b.getWest(), b.getEast()];
@@ -419,7 +529,7 @@ export default function SnowMap({
             marks.forEach((pin) => pin.remove());
             spotMarks.forEach((pin) => pin.remove());
             const near = m.getZoom() >= 11;
-            spotMarks = visibleSpots(box, near, query.current).map((s) =>
+            spotMarks = visibleSpots(box, near).map((s) =>
               new Marker({ element: spotButton(s) })
                 .setLngLat([s.lng, s.lat])
                 .addTo(m),

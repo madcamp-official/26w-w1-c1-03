@@ -31,7 +31,22 @@ const clean = (x, n) =>
     .slice(0, n);
 const status = (x) =>
   ({ "생존 중": "alive", "녹는 중": "melting", 사라짐: "gone" })[x];
-const select = `select f.*,(select traits from photos where snowman_id=f.id and status_log_id is null order by id desc limit 1) traits,(select diameter_cm from snowmen where id=f.id) diameter,(select site from snowmen where id=f.id) site,user_id=$1 mine,exists(select from likes where snowman_id=f.id and user_id=$1) liked from feed f`;
+const select = `select f.*,(select traits from photos where snowman_id=f.id and status_log_id is null order by id desc limit 1) traits,(select diameter_cm from snowmen where id=f.id) diameter,(select site from snowmen where id=f.id) site,(select (extract(epoch from predicted_gone_at)*1000)::bigint from survival_predictions where snowman_id=f.id order by id desc limit 1) predicted_gone,(select count(*)::int from visits where snowman_id=f.id) visits,exists(select from visits where snowman_id=f.id and user_id=$1) visited,(select (extract(epoch from created_at)*1000)::bigint from visits where snowman_id=f.id and user_id=$1) visited_at,user_id=$1 mine,exists(select from likes where snowman_id=f.id and user_id=$1) liked from feed f`;
+// 녹은 지 3일 이내이거나 아직 사라지지 않은 눈사람 조건
+const freshSql = `(f.status<>'사라짐' or coalesce((select gone_at from snowmen where id=f.id), to_timestamp(f.observed/1000.0)) >= now() - interval '3 days')`;
+async function isOffSeason() {
+  const month = Number(
+    new Intl.DateTimeFormat("en-US", {
+      timeZone: "Asia/Seoul",
+      month: "numeric",
+    }).format(new Date()),
+  );
+  const winterMonth = month >= 11 || month <= 3;
+  const active = await one(
+    "select exists(select 1 from feed f where " + freshSql + ") ok",
+  );
+  return !winterMonth || !active?.ok;
+}
 function publicRow(row) {
   delete row.user_id;
   return row;
@@ -156,7 +171,13 @@ async function verifySnowman(uid, bytes, countLimit = true) {
 async function mutate(id, uid, b, action) {
   const photoBytes =
     action !== "delete" && b.photo ? await photo(b.photo) : null;
-  if (photoBytes && action !== "history" && ai() && !isVerified(uid, photoBytes)) {
+  const stForCheck = action === "history" ? status(b.status) : null;
+  if (
+    photoBytes &&
+    (action !== "history" || stForCheck !== "gone") &&
+    ai() &&
+    !isVerified(uid, photoBytes)
+  ) {
     await verifySnowman(uid, photoBytes, true);
   }
   const c = await db.connect();
@@ -169,12 +190,26 @@ async function mutate(id, uid, b, action) {
       id &&
       (
         await run(
-          "select * from snowmen where user_id=$1 and id=$2 for update",
-          uid,
-          id,
+          action === "history"
+            ? "select * from snowmen where id=$1 for update"
+            : "select * from snowmen where user_id=$1 and id=$2 for update",
+          ...(action === "history" ? [id] : [uid, id]),
         )
       )[0];
-    check(!id || old, "작성자만 변경할 수 있습니다", 403);
+    check(
+      !id || old,
+      action === "history"
+        ? "존재하지 않는 눈사람입니다"
+        : "작성자만 변경할 수 있습니다",
+      action === "history" ? 404 : 403,
+    );
+    if (action === "history" && old && old.user_id !== uid) {
+      check(
+        photoBytes,
+        "다른 사람의 눈사람 상태를 제보하려면 현장 사진이 필요해요.",
+        400,
+      );
+    }
     let log = null;
     if (action === "delete") {
       removed = await run(
@@ -200,6 +235,11 @@ async function mutate(id, uid, b, action) {
             clean(b.estimate, 50),
           )
         )[0].id;
+        await run(
+          "insert into visits(user_id,snowman_id) values($1,$2) on conflict do nothing",
+          uid,
+          id,
+        );
       } else {
         const insta = clean(b.instagram, 160) || null;
         check(
@@ -352,7 +392,17 @@ async function mutate(id, uid, b, action) {
 let day,
   count = 0;
 async function list(params, uid) {
-  const { bounds, sort, area = "", offset = 0, filter } = params;
+  const { bounds, sort, area = "", offset = 0, filter, period = "now" } = params;
+  const isHallOfFame =
+    sort === "popular" && (period === "all" || /^\d{4}$/.test(period));
+  const personal =
+    filter === "mine" ||
+    filter === "liked" ||
+    filter === "visited" ||
+    filter === "archive";
+  const offSeason =
+    personal || bounds || isHallOfFame ? true : await isOffSeason();
+  const hideExpired = !personal && !bounds && !isHallOfFame && !offSeason;
   const args = [uid, sort === "popular" ? "%" : "%" + area.slice(0, 50) + "%"];
   let sql = select + " where area ilike $2";
   if (bounds) {
@@ -365,7 +415,23 @@ async function list(params, uid) {
   if (filter === "liked")
     sql +=
       " and exists(select from likes where snowman_id=f.id and user_id=$1)";
+  if (filter === "visited") {
+    if (/^\d{4}$/.test(period)) {
+      args.push(+period);
+      sql += ` and exists(select from visits v where v.snowman_id=f.id and v.user_id=$1 and extract(year from (v.created_at at time zone 'Asia/Seoul'))=$${args.length})`;
+    } else {
+      sql +=
+        " and exists(select from visits where snowman_id=f.id and user_id=$1)";
+    }
+  }
   if (filter === "archive") sql += " and status='사라짐'";
+  if (/^\d{4}$/.test(period) && sort === "popular") {
+    args.push(+period);
+    sql += ` and extract(year from (to_timestamp(f.taken/1000.0) at time zone 'Asia/Seoul'))=$${args.length}`;
+  }
+  if (hideExpired) sql += " and " + freshSql;
+  if (sort === "urgent" && !bounds && filter !== "archive")
+    sql += " and status<>'사라짐'";
   check(Number.isSafeInteger(+offset) && +offset >= 0);
   if (sort === "mix" && !bounds) {
     const located = params.lat != null && params.lng != null;
@@ -379,9 +445,10 @@ async function list(params, uid) {
     )))`
       : "null::float8";
     if (located) args.push(lat, lng);
+    const mixFilter = hideExpired ? " where " + freshSql : "";
     const ranked = await q(
       `with distances as (
-      select candidates.*,area ilike $2 as eligible, ${km} km from (${select} where status<>'사라짐') candidates
+      select candidates.*,area ilike $2 as eligible, ${km} km from (${select}${mixFilter}) candidates
     ), ranked as (
       select distances.*,row_number() over(order by eligible desc,km,id desc) local_rank,
       row_number() over(order by hearts desc,id desc) pop_rank from distances
@@ -397,11 +464,19 @@ async function list(params, uid) {
       }),
     );
   }
+  const orderSql =
+    filter === "visited"
+      ? "(select created_at from visits where snowman_id=f.id and user_id=$1) desc, f.id desc"
+      : sort === "popular"
+        ? "hearts desc, (select count(*) from visits where snowman_id=f.id) desc, f.id desc"
+        : sort === "urgent"
+          ? "(select predicted_gone_at from survival_predictions where snowman_id=f.id order by id desc limit 1) asc nulls last, case when status='녹는 중' then 0 else 1 end, f.id desc"
+          : "f.id desc";
   const rows = await q(
     sql +
       " order by " +
-      (sort === "popular" ? "hearts desc," : "") +
-      "f.id desc limit " +
+      orderSql +
+      " limit " +
       (bounds ? 3000 : 24) +
       " offset " +
       Number(offset),
@@ -416,8 +491,12 @@ async function getPost(id, uid) {
     "select c.id,content body,nickname from comments c join users u on u.id=c.user_id where snowman_id=$1 order by c.id",
     id,
   );
+  p.visitors = await q(
+    "select u.nickname,(extract(epoch from v.created_at)*1000)::bigint visited_at from visits v join users u on u.id=v.user_id where v.snowman_id=$1 order by v.created_at desc limit 20",
+    id,
+  );
   p.history = await q(
-    `select id,case status when 'alive' then '생존 중' when 'melting' then '녹는 중' else '사라짐' end status,(extract(epoch from observed_at)*1000)::bigint created,note estimate,exists(select from photos where status_log_id=l.id) image from status_logs l where snowman_id=$1 order by id desc`,
+    `select l.id,case l.status when 'alive' then '생존 중' when 'melting' then '녹는 중' else '사라짐' end status,(extract(epoch from l.observed_at)*1000)::bigint created,l.note estimate,coalesce(u.nickname,'방문자') nickname,exists(select from photos where status_log_id=l.id) image from status_logs l left join users u on u.id=l.user_id where l.snowman_id=$1 order by l.id desc`,
     id,
   );
   return json(publicRow(p));
@@ -437,14 +516,52 @@ export async function handle(req) {
       ));
     const uid = user?.user_id || null;
     if (method === "GET") {
-      if (path === "me")
+      if (path === "me") {
+        const currentYear = Number(
+          new Intl.DateTimeFormat("en-US", {
+            timeZone: "Asia/Seoul",
+            year: "numeric",
+          }).format(new Date()),
+        );
+        const yearRows = await q(
+          "select distinct extract(year from (made_at at time zone 'Asia/Seoul'))::int y from snowmen order by y desc",
+        );
+        const years = Array.from(
+          new Set([currentYear, ...yearRows.map((r) => r.y).filter(Boolean)]),
+        ).sort((a, b) => b - a);
+        let myStats = null;
+        if (uid) {
+          const statsRow = await one(
+            `select
+              (select count(*)::int from snowmen where user_id=$1) mine,
+              (select count(*)::int from visits where user_id=$1) visited,
+              (select count(*)::int from likes where user_id=$1) liked`,
+            uid,
+          );
+          const vYears = await q(
+            "select distinct extract(year from (created_at at time zone 'Asia/Seoul'))::int y from visits where user_id=$1 order by y desc",
+            uid,
+          );
+          myStats = {
+            mine: statsRow?.mine ?? 0,
+            visited: statsRow?.visited ?? 0,
+            liked: statsRow?.liked ?? 0,
+            visitYears: Array.from(
+              new Set([currentYear, ...vYears.map((r) => r.y).filter(Boolean)]),
+            ).sort((a, b) => b - a),
+          };
+        }
         return json({
           name: user?.nickname,
           demo: !prod,
           kakao: !!key,
           map: env.NEXT_PUBLIC_KAKAO_JS_KEY,
           ai: ai(),
+          offSeason: await isOffSeason(),
+          years,
+          myStats,
         });
+      }
       if (kind === "auth") return auth(req, path, params).catch(failure);
       if (path === "area") {
         check(key && uid);
@@ -494,6 +611,51 @@ export async function handle(req) {
         );
         const now = await skies(found);
         return json(Object.fromEntries(found.map((p, i) => [p.id, now[i]])));
+      }
+      if (path === "countdown") {
+        const ids = String(params.ids ?? "")
+          .split(",")
+          .filter(Boolean);
+        check(ids.length <= 48 && ids.every((v) => /^\d{1,15}$/.test(v)));
+        if (!ids.length) return json({});
+        const found = await q(
+          select + " where f.id=any($2::bigint[]) and f.status<>'사라짐'",
+          uid,
+          ids,
+        );
+        const entries = await Promise.all(
+          found.map(async (p) => {
+            try {
+              const w = await forecastWeather(
+                q,
+                p.lat,
+                p.lng,
+                Math.min(+p.taken, +p.observed),
+              );
+              const value = predict(p, w);
+              if (w && !w.stale && value.next) {
+                await q(
+                  `insert into survival_predictions(snowman_id,predicted_gone_at,model_version,weather_at)
+        select $1,$2,'v2',$3 where not exists(select from survival_predictions where snowman_id=$1 and weather_at=$3 and predicted_gone_at is not distinct from $2::timestamptz)`,
+                  p.id,
+                  value.gone ? new Date(value.gone) : null,
+                  new Date(w.stamp),
+                ).catch(() => {});
+              }
+              return [
+                p.id,
+                {
+                  state: value.state,
+                  gone: value.gone ?? null,
+                  until: value.until ?? null,
+                },
+              ];
+            } catch {
+              return [p.id, { state: "offline", gone: null }];
+            }
+          }),
+        );
+        return json(Object.fromEntries(entries));
       }
       if (kind === "forecast") {
         const p = await one(select + " where f.id=$2", uid, id);
@@ -566,6 +728,16 @@ export async function handle(req) {
             b.liked
               ? "insert into likes(user_id,snowman_id) values($1,$2) on conflict do nothing"
               : "delete from likes where user_id=$1 and snowman_id=$2",
+            uid,
+            id,
+          );
+          return json(true);
+        }
+        if (action === "visit") {
+          await q(
+            b.visited
+              ? "insert into visits(user_id,snowman_id) values($1,$2) on conflict do nothing"
+              : "delete from visits where user_id=$1 and snowman_id=$2",
             uid,
             id,
           );

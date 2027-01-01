@@ -1,3 +1,5 @@
+@import url("https://fonts.googleapis.com/css2?family=Gaegu:wght@400;700&display=swap");
+
 /* 아기자기한 동네 눈사람 스티커 도감: 눈사람 손그림 선(#1b1a1c)과 귤·당근·하늘 색감을 UI 전체에 통일 */
 :root {
   --ink: #1b1a1c;
@@ -18,6 +20,7 @@
   --line: #d9d2c3;
   --display: "Pretendard Variable", "Pretendard", "Malgun Gothic", sans-serif;
   --sans: "Pretendard Variable", "Pretendard", "Malgun Gothic", sans-serif;
+  --hand: "Gaegu", "Pretendard Variable", cursive, sans-serif;
 }
 
 * {
@@ -95,6 +98,15 @@ svg.lucide {
 svg.liked {
   fill: var(--blush);
   color: var(--blush);
+}
+
+svg.visited {
+  color: var(--carrot);
+}
+
+.actions .visit-btn.active {
+  background: var(--mint);
+  color: var(--mint-ink);
 }
 
 h1,
@@ -523,6 +535,107 @@ h1 {
   font-size: 13.5px;
 }
 
+.season-note {
+  margin: 0 0 18px;
+  padding: 10px 14px;
+  background: var(--sky-soft);
+  border: 2px solid var(--ink);
+  border-radius: 14px;
+  font-size: 13.5px;
+  font-weight: 650;
+}
+
+/* 마이페이지 기록 요약 카드 & 방문 연도 필터 */
+.mypage-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0 0 18px;
+}
+
+.stat-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 4px;
+  padding: 14px 16px;
+  background: var(--surface);
+  border: 2px solid var(--ink);
+  box-shadow: 0 3px 0 var(--ink);
+  border-radius: 16px;
+  text-align: left;
+}
+
+.stat-card:hover {
+  background: var(--sky-soft);
+  transform: translateY(-1px);
+  box-shadow: 0 4px 0 var(--ink);
+}
+
+.stat-card.active,
+.stat-card.active:hover {
+  background: var(--butter);
+}
+
+.stat-card span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.stat-card.active span {
+  color: var(--ink);
+}
+
+.stat-card span svg.lucide {
+  width: 15px;
+  height: 15px;
+}
+
+.stat-card strong {
+  font-size: 24px;
+  font-weight: 850;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+}
+
+.year-filters {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: -4px 0 20px;
+}
+
+.year-label {
+  font-size: 13px;
+  font-weight: 750;
+  color: var(--muted);
+  margin-right: 4px;
+}
+
+.year-filters button {
+  padding: 5px 12px;
+  font-size: 13px;
+  background: var(--surface);
+  border: 2px solid var(--ink);
+  border-radius: 999px;
+}
+
+.year-filters button:hover {
+  background: var(--butter);
+}
+
+.year-filters button.selected,
+.year-filters button.selected:hover {
+  background: var(--ink);
+  color: var(--ground);
+}
+
 .more {
   display: flex;
   margin: 38px auto 0;
@@ -676,7 +789,7 @@ iframe,
   font-weight: 600;
 }
 
-/* 아기자기한 상태 스티커 배지 */
+/* 아기자기한 상태·시계 스티커 배지 */
 .badge {
   position: absolute;
   left: 10px;
@@ -687,12 +800,19 @@ iframe,
   font-size: 12px;
   line-height: 1;
   font-weight: 750;
+  font-variant-numeric: tabular-nums;
   border-radius: 999px;
   padding: 5px 10px;
   background: var(--mint);
   color: var(--mint-ink);
   border: 2px solid var(--ink);
   box-shadow: 0 2px 0 var(--ink);
+}
+
+.badge svg.lucide {
+  width: 13px;
+  height: 13px;
+  stroke-width: 2.4;
 }
 
 .state {
@@ -771,6 +891,152 @@ dialog {
   border-radius: 24px;
   max-height: 92dvh;
   box-shadow: 0 8px 0 var(--ink);
+}
+
+dialog:has(.detail-note) {
+  background-color: #fffcf5;
+  background-image:
+    linear-gradient(to right, transparent 30px, rgba(238, 108, 108, 0.22) 30px, rgba(238, 108, 108, 0.22) 32px, transparent 32px),
+    radial-gradient(#e6decb 1.1px, transparent 1.1px);
+  background-size: 100% 100%, 18px 18px;
+}
+
+dialog:has(.detail-note) article {
+  padding: 28px 28px 28px 46px;
+}
+
+/* 상세 화면: 겨울 손그림 노트 / 다꾸 페이지 */
+.note-header {
+  margin: 0 44px 16px 0;
+}
+
+.note-date-line {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-family: var(--hand);
+  font-size: 17px;
+  font-weight: 700;
+  color: #6b655c;
+  margin-bottom: 2px;
+}
+
+.note-title-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.detail-note h2 {
+  margin: 0;
+  font-family: var(--hand);
+  font-size: 32px;
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+}
+
+.note-maker {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--butter);
+  border: 2px solid var(--ink);
+  box-shadow: 2px 2px 0 var(--ink);
+  font-size: 12px;
+  font-weight: 800;
+  transform: rotate(-2deg);
+}
+
+.note-photo {
+  position: relative;
+  background: #ffffff;
+  border: 2px solid var(--ink);
+  border-radius: 18px;
+  padding: 12px 12px 16px;
+  box-shadow: 0 4px 0 var(--ink);
+  margin: 18px 0 14px;
+}
+
+.note-photo::before {
+  content: "";
+  position: absolute;
+  top: -11px;
+  left: 50%;
+  width: 86px;
+  height: 22px;
+  transform: translateX(-50%) rotate(-2deg);
+  background: rgba(255, 229, 138, 0.85);
+  border: 1.5px solid rgba(27, 26, 28, 0.4);
+  border-radius: 3px;
+  z-index: 2;
+}
+
+.note-photo .cover {
+  border-radius: 12px;
+}
+
+.note-intro-wrap {
+  padding: 14px 8px 2px;
+}
+
+/* 사진 아래 손으로 그은 밑줄 + 아기자기한 손글씨 소개 */
+.note-intro {
+  margin: 0;
+  font-family: var(--hand);
+  font-size: 23px;
+  font-weight: 700;
+  line-height: 40px;
+  color: var(--ink);
+  white-space: pre-wrap;
+  padding: 0 4px 4px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='40' viewBox='0 0 180 40'%3E%3Cpath d='M0 36.5 Q 22 34.2, 45 36.4 T 90 36.2 T 135 36.7 T 180 36.1' fill='none' stroke='%235a534a' stroke-width='1.8' stroke-linecap='round' opacity='0.58'/%3E%3C/svg%3E");
+  background-repeat: repeat;
+  background-size: 180px 40px;
+  background-position: left top;
+}
+
+.note-intro.placeholder {
+  color: #8b8378;
+  font-weight: 400;
+}
+
+.note-sign {
+  display: block;
+  text-align: right;
+  margin-top: 6px;
+  font-family: var(--hand);
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--carrot);
+}
+
+.note-meta-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0 0 14px;
+}
+
+.note-meta-tags span {
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--surface);
+  border: 1.5px solid #c9c1b2;
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--muted);
+}
+
+.detail-note h3 {
+  font-family: var(--hand);
+  font-size: 24px;
+  font-weight: 700;
+  padding-top: 14px;
+  border-top: 2px dashed rgba(27, 26, 28, 0.18);
 }
 
 dialog::backdrop {
@@ -874,6 +1140,146 @@ article small {
   background: var(--butter);
 }
 
+.confirm-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 12px 14px;
+  margin: 0 0 16px;
+  background: #fff0ed;
+  border: 2px solid var(--ink);
+  border-radius: 16px;
+  font-size: 13.5px;
+  font-weight: 700;
+}
+
+.confirm-btns {
+  display: flex;
+  gap: 6px;
+}
+
+.confirm-btns button {
+  padding: 6px 12px;
+  font-size: 13px;
+  border: 2px solid var(--ink);
+  border-radius: 999px;
+  background: var(--surface);
+}
+
+.confirm-btns .danger {
+  background: var(--blush);
+  color: #ffffff;
+}
+
+.history-item {
+  background: var(--surface);
+  border: 2px solid var(--ink);
+  border-radius: 16px;
+  padding: 11px 14px;
+  margin: 8px 0;
+  font-size: 14px;
+}
+
+.history-item p {
+  margin: 0;
+}
+
+.history-item img {
+  margin-top: 8px;
+  border-radius: 10px;
+}
+
+.visitors {
+  margin: 16px 0 6px;
+  padding: 12px 14px;
+  background: var(--surface);
+  border: 2px solid var(--ink);
+  border-radius: 16px;
+}
+
+.visitors h4 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 8px;
+  font-size: 13.5px;
+  font-weight: 800;
+}
+
+.visitor-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.visitor-chips span {
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--sky-soft);
+  border: 1.5px solid var(--ink);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.report-form {
+  margin: 14px 0 4px;
+  padding: 14px;
+  background: var(--surface);
+  border: 2px solid var(--ink);
+  border-radius: 18px;
+  box-shadow: 0 3px 0 var(--ink);
+}
+
+.report-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 6px;
+  font-size: 14px;
+  font-weight: 800;
+}
+
+/* 아기자기한 토스트 알림 */
+.toast-host {
+  position: fixed;
+  left: 50%;
+  bottom: max(24px, env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  z-index: 2000;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  width: min(92vw, 420px);
+  pointer-events: none;
+}
+
+.toast {
+  pointer-events: auto;
+  white-space: normal;
+  text-align: center;
+  padding: 10px 18px;
+  border-radius: 999px;
+  background: var(--butter);
+  color: var(--ink);
+  border: 2px solid var(--ink);
+  box-shadow: 0 4px 0 var(--ink);
+  font-size: 13.5px;
+  font-weight: 750;
+}
+
+.toast.ok {
+  background: var(--mint);
+  color: var(--mint-ink);
+}
+
+.toast.error {
+  background: #ffe3de;
+  color: #8f221b;
+}
+
 .comment {
   background: var(--surface);
   border: 2px solid var(--ink);
@@ -952,6 +1358,17 @@ select {
   min-width: 0;
 }
 
+select {
+  appearance: none;
+  -webkit-appearance: none;
+  padding-right: 36px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%231b1a1c' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 12px center;
+  background-size: 16px 16px;
+  cursor: pointer;
+}
+
 input:focus,
 textarea:focus,
 select:focus {
@@ -985,6 +1402,101 @@ form.line button {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 10px;
+}
+
+.pair.triple {
+  grid-template-columns: repeat(3, 1fr);
+}
+
+.size-field {
+  margin: 12px 0 14px;
+}
+
+.field-label {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  font-weight: 700;
+  font-size: 14px;
+  color: var(--ink);
+  margin-bottom: 7px;
+}
+
+.field-label small {
+  display: inline;
+  margin: 0;
+  font-weight: 600;
+}
+
+.size-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.size-presets button {
+  flex: 1 1 auto;
+  padding: 8px 11px;
+  font-size: 13px;
+  background: var(--surface);
+  border: 2px solid var(--ink);
+  box-shadow: 0 2px 0 var(--ink);
+  border-radius: 12px;
+}
+
+.size-presets button:hover {
+  background: var(--butter);
+}
+
+.size-presets button.selected,
+.size-presets button.selected:hover {
+  background: var(--ink);
+  color: var(--ground);
+  box-shadow: 0 2px 0 rgba(27, 26, 28, 0.25);
+}
+
+.choice-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 4px 0 16px;
+}
+
+.choice-row .field-label {
+  margin-bottom: 6px;
+}
+
+.choice-group {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  padding: 4px;
+  background: var(--surface);
+  border: 2px solid var(--ink);
+  border-radius: 14px;
+}
+
+.choice-group.two {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.choice-group button {
+  padding: 8px 6px;
+  font-size: 13.5px;
+  border: 0;
+  border-radius: 10px;
+  color: var(--muted);
+}
+
+.choice-group button:hover {
+  color: var(--ink);
+  background: rgba(255, 229, 138, 0.45);
+}
+
+.choice-group button.selected,
+.choice-group button.selected:hover {
+  background: var(--ink);
+  color: var(--ground);
 }
 
 .pair > * {
@@ -1791,6 +2303,9 @@ form.line button {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 18px;
   }
+  .toast-host {
+    bottom: calc(74px + env(safe-area-inset-bottom));
+  }
 }
 
 @media (max-width: 700px) {
@@ -1851,6 +2366,18 @@ form.line button {
   .mypage h2 {
     flex: 1;
   }
+  .mypage-stats {
+    gap: 8px;
+  }
+  .stat-card {
+    padding: 10px 11px;
+  }
+  .stat-card span {
+    font-size: 11.5px;
+  }
+  .stat-card strong {
+    font-size: 20px;
+  }
   .filters button {
     padding: 6px 12px;
     font-size: 13px;
@@ -1896,10 +2423,13 @@ form.line button {
   .map-choices button {
     min-height: 40px;
   }
-  .pair select,
   .pair input {
     padding-left: 10px;
-    padding-right: 4px;
+    padding-right: 8px;
+  }
+  .pair select {
+    padding-left: 10px;
+    padding-right: 32px;
   }
   .ranking .card:first-child {
     grid-column: span 2;
@@ -1915,6 +2445,19 @@ form.line button {
   }
   article {
     padding: 20px;
+  }
+  dialog:has(.detail-note) {
+    background-image:
+      linear-gradient(to right, transparent 18px, rgba(238, 108, 108, 0.22) 18px, rgba(238, 108, 108, 0.22) 20px, transparent 20px),
+      radial-gradient(#e6decb 1.1px, transparent 1.1px);
+  }
+  dialog:has(.detail-note) article {
+    padding: 22px 18px 22px 30px;
+  }
+  .note-intro {
+    font-size: 20px;
+    line-height: 36px;
+    background-size: 180px 36px;
   }
   .login > svg {
     width: calc(100% + 40px);
