@@ -3,11 +3,12 @@ import { mix } from "./mix.mjs";
 import { predict, forecastWeather, siteOptions } from "./melt.mjs";
 import { NextResponse } from "next/server";
 import sharp from "sharp";
-import { randomUUID } from "node:crypto";
+import { randomUUID, createHash } from "node:crypto";
 import { mkdir, writeFile, readFile } from "node:fs/promises";
 import { thumbnail, clearFiles } from "./illustrate.mjs";
 import { normalize } from "./snowmoji.mjs";
 import { readSnowman } from "./gemini.mjs";
+import { randomSnowmanName } from "./names.mjs";
 const env = process.env,
   prod = env.NODE_ENV === "production",
   base = env.BASE_URL || "http://localhost:3000";
@@ -109,7 +110,54 @@ const filename = (url) => {
   check(/^\/api\/photo\/[a-f0-9-]{36}$/.test(url));
   return ".uploads/" + url.slice(-36) + ".jpg";
 };
+const verifiedSnowmen = (globalThis.snowlogVerified ??= new Map());
+const photoKey = (uid, bytes) =>
+  uid + ":" + createHash("sha256").update(bytes).digest("hex");
+function markVerified(uid, bytes) {
+  if (verifiedSnowmen.size >= 256)
+    verifiedSnowmen.delete(verifiedSnowmen.keys().next().value);
+  verifiedSnowmen.set(photoKey(uid, bytes), Date.now());
+}
+function isVerified(uid, bytes) {
+  const ts = verifiedSnowmen.get(photoKey(uid, bytes));
+  return Boolean(ts && Date.now() - ts < 3600000);
+}
+async function verifySnowman(uid, bytes, countLimit = true) {
+  if (day !== new Date().toDateString()) {
+    day = new Date().toDateString();
+    count = 0;
+  }
+  if (countLimit)
+    check(
+      ai() && count < Number(env.AI_DAILY_LIMIT || 10),
+      "분석 한도 또는 설정을 확인하세요",
+    );
+  count++;
+  const found = await readSnowman(bytes.toString("base64"), {
+    key: env.GEMINI_API_KEY,
+    model: env.GEMINI_MODEL || "gemini-3.8-flash",
+  }).catch((e) => {
+    console.error("사진 분석 실패:", e.message);
+    check(
+      false,
+      "AI가 눈사람 사진인지 확인하지 못했어요. 잠시 후 다시 시도해 주세요.",
+      502,
+    );
+  });
+  check(
+    found,
+    "눈사람 사진이 아니에요. 눈사람이 잘 보이는 사진만 올릴 수 있어요.",
+    422,
+  );
+  markVerified(uid, bytes);
+  return found;
+}
 async function mutate(id, uid, b, action) {
+  const photoBytes =
+    action !== "delete" && b.photo ? await photo(b.photo) : null;
+  if (photoBytes && action !== "history" && ai() && !isVerified(uid, photoBytes)) {
+    await verifySnowman(uid, photoBytes, true);
+  }
   const c = await db.connect();
   let fresh,
     removed = [];
@@ -164,9 +212,9 @@ async function mutate(id, uid, b, action) {
           (old && old.source !== "instagram") || b.photo || insta,
           "사진 또는 링크가 필요합니다",
         );
+        const name = clean(b.name, 35) || randomSnowmanName();
         check(
-          clean(b.name, 35) &&
-            clean(b.area, 60) &&
+          clean(b.area, 60) &&
             b.lat >= 32 &&
             b.lat <= 40 &&
             b.lng >= 124 &&
@@ -190,7 +238,7 @@ async function mutate(id, uid, b, action) {
           "user_id,name,description,is_maker,source,instagram_url,latitude,longitude,location_source,location_visibility,address,sido,sigungu,height_cm,snow_hardness,status,made_at,sun,shape,gone_at,diameter_cm,site";
         const args = [
           uid,
-          clean(b.name, 35),
+          name,
           clean(b.intro, 500),
           b.maker !== "found",
           insta ? "instagram" : b.source === "camera" ? "camera" : "upload",
@@ -253,8 +301,8 @@ async function mutate(id, uid, b, action) {
           traits,
           id,
         );
-      if (b.photo) {
-        const bytes = await photo(b.photo);
+      if (photoBytes) {
+        const bytes = photoBytes;
         fresh = "/api/photo/" + randomUUID();
         await mkdir(".uploads", { recursive: true });
         await writeFile(filename(fresh), bytes);
@@ -495,7 +543,7 @@ export async function handle(req) {
           predict({ ...b, created: Date.now(), observed: b.taken }, w),
         );
       }
-      if (path === "analyze") return await analyze(b);
+      if (path === "analyze") return await analyze(b, uid);
       if (kind === "posts") {
         if (method === "POST" && !id) return await mutate(null, uid, b, "new");
         check(/^\d+$/.test(id));
@@ -540,32 +588,8 @@ function failure(e) {
     { status: e.status || 500 },
   );
 }
-async function analyze(b) {
-  if (day !== new Date().toDateString()) {
-    day = new Date().toDateString();
-    count = 0;
-  }
-  check(
-    ai() && count < Number(env.AI_DAILY_LIMIT || 10),
-    "분석 한도 또는 설정을 확인하세요",
-  );
-  const data = (await photo(b.photo)).toString("base64");
-  count++;
-  const found = await readSnowman(data, {
-    key: env.GEMINI_API_KEY,
-    model: env.GEMINI_MODEL || "gemini-3.8-flash",
-  }).catch((e) => {
-    console.error("사진 분석 실패:", e.message);
-    check(
-      false,
-      "AI가 사진을 읽지 못했어요. 캐릭터는 직접 고를 수 있어요.",
-      502,
-    );
-  });
-  check(
-    found,
-    "사진에서 눈사람을 찾지 못했어요. 캐릭터는 직접 고를 수 있어요.",
-    422,
-  );
+async function analyze(b, uid) {
+  const bytes = await photo(b.photo);
+  const found = await verifySnowman(uid, bytes, true);
   return json(found);
 }

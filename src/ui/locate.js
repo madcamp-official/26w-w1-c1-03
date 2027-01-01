@@ -8,7 +8,7 @@ export function locate() {
     navigator.geolocation.getCurrentPosition(
       ({ coords }) => resolve([coords.latitude, coords.longitude]),
       unavailable,
-      { timeout: 10000, enableHighAccuracy: true, maximumAge: 30000 },
+      { timeout: 6000, enableHighAccuracy: false, maximumAge: 60000 },
     );
   });
 }
