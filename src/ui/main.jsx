@@ -612,6 +612,12 @@ function Editor({ me, p, open }) {
           </label>
         ))}
       </div>
+      {me.ai && (
+        <small className="terms">
+          사진을 고르면 눈사람 확인과 캐릭터 제작을 위해 Google Gemini로
+          전송돼요. 전송된 사진은 Google 서비스 개선에 쓰일 수 있어요.
+        </small>
+      )}
       {b.photo ? (
         <>
           <SnowPhoto alt="등록 미리보기" src={b.photo} />
