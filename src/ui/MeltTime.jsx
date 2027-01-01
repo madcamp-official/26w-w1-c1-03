@@ -1,3 +1,5 @@
+import { summer } from "./season";
+
 const korea = new Intl.DateTimeFormat("ko-KR", {
   timeZone: "Asia/Seoul",
   year: "numeric",
@@ -16,11 +18,12 @@ export default function MeltTime({ p, now }) {
     predicted >= Number(p.taken || 0) &&
     predicted <= (confirmed || now);
   const at = estimate ? predicted : confirmed;
-  if (!at) return <div className="melt-time">녹은 시각 미상</div>;
+  const what = summer() ? "무너진" : "녹은";
+  if (!at) return <div className="melt-time">{what} 시각 미상</div>;
   const date = new Date(at);
   return (
     <div className="melt-time">
-      <span>{estimate ? "녹은 시각 추정" : "녹은 걸 확인한 시각"}</span>
+      <span>{what + (estimate ? " 시각 추정" : " 걸 확인한 시각")}</span>
       <time dateTime={date.toISOString()}>{korea.format(date)}</time>
     </div>
   );

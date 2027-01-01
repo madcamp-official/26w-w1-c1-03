@@ -3,6 +3,7 @@ import { LocateFixed, MapPin } from "lucide-react";
 import SnowMap from "./Map";
 
 import { locate } from "./locate";
+import { say } from "./season";
 export function FeedLocation({ center, apply }) {
   const [point, select] = useState(center?.point),
     [message, note] = useState(""),
@@ -24,10 +25,11 @@ export function FeedLocation({ center, apply }) {
   }
   return (
     <>
-      <h2>주변 눈사람 찾기</h2>
+      <h2>{say("주변 눈사람 찾기")}</h2>
       <p>
-        현재 위치를 사용하거나 지도에서 기준점을 눌러 주세요. 반경 10km 안의
-        눈사람을 가까운 순으로 추천해요.
+        {say(
+          "현재 위치를 사용하거나 지도에서 기준점을 눌러 주세요. 반경 10km 안의 눈사람을 가까운 순으로 추천해요.",
+        )}
       </p>
       <button className="pick-action" onClick={current}>
         <LocateFixed />

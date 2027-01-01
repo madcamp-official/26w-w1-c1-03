@@ -1,8 +1,11 @@
 import React from "react";
 import { Character } from "./Art";
+import { Trio } from "./Sand";
+import { summer } from "./season";
 
 // 손그림 눈사람 3인방이 빼꼼 모여 있는 스티커 일러스트 무대
 export default function Scene() {
+  if (summer()) return <Trio />;
   return (
     <svg className="hero-stage" viewBox="0 0 540 280" aria-hidden="true">
       <circle cx="72" cy="46" r="5" fill="#ffffff" opacity="0.9" />

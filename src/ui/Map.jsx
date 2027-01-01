@@ -5,12 +5,18 @@ import SnowPhoto from "./Photo";
 import { mood, traitsPin } from "./Art";
 import { skyOf } from "./sky";
 import { groups } from "./groups.mjs";
+import { COOL_SPOTS } from "./coolSpots.mjs";
 import { WARM_SPOTS, visibleSpots, spotMapUrl } from "./warmSpots.mjs";
 import React, { useEffect, useRef, useState } from "react";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 
 function iconUrl(p, weather) {
+  if (summer())
+    return (
+      "/sand/pins/" +
+      `${mood(p.sample, p.status, p.shore?.face)}-${noseOf(p.shore?.nose)}.png`
+    );
   if (p.image && p.traits) return traitsPin(p, weather);
   if (p.image) return "/api/photo/pin/" + p.id;
   if (!p.instagram) return "/pins/" + mood(p.sample, p.status) + ".png";
@@ -18,12 +24,12 @@ function iconUrl(p, weather) {
 }
 // 먼저 기본 배경으로 보여 주고, 날씨를 알게 되면 배경을 바꿉니다.
 function weatherize(img, p) {
-  if (p?.image && p.traits)
+  if (!summer() && p?.image && p.traits)
     skyOf(p).then((weather) => {
       if (weather) img.src = iconUrl(p, weather);
     });
 }
-const markUrl = (p) => (p && iconUrl(p)) || "/pins/hello.png";
+const markUrl = (p) => (p && iconUrl(p)) || plainPin();
 import {
   Map as Atlas,
   setWorkerUrl,
@@ -32,6 +38,25 @@ import {
 } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { winter } from "./winter.mjs";
+import { noseOf } from "../lib/noses.mjs";
+import { ripple, seaside } from "./seaside.mjs";
+import { say, seasonal, summer } from "./season";
+
+// 겨울에는 몸 녹일 곳, 여름에는 더위 식힐 곳을 둡니다.
+const spots = () => (summer() ? COOL_SPOTS : WARM_SPOTS);
+const spotsIn = (box, near) => visibleSpots(box, near, "", spots());
+const SPOT_ICONS = {
+  // 붕어빵과 따뜻한 잔
+  snack:
+    '<path d="M4 13c2.5-4.5 7.5-6 12-3.5c2 1.1 3.3 2.5 4 3.5c-.7 1-2 2.4-4 3.5C11.5 19 6.5 17.5 4 13Z"/><path d="M4 13l-2-2.2M4 13l-2 2.2M15.5 12.2h.01"/>',
+  cafe: '<path d="M5 10h10v5a5 5 0 0 1-10 0v-5Zm10 1h2a2.5 2.5 0 0 1 0 5h-2M8 6.5c0-1 .8-1.5.8-2.5M12 6.5c0-1 .8-1.5.8-2.5"/>',
+  // 빙수와 빨대 꽂은 컵
+  bingsu:
+    '<path d="M4 13h16a8 6.5 0 0 1-16 0ZM9 20.5h6M6 13a6 6 0 0 1 12 0M12 4.6h.01"/>',
+  iced: '<path d="M6.5 9h11l-1.4 11.5H7.9ZM5 9h14M12 9l1.6-6H17M10 13h.01M13.5 16h.01"/>',
+};
+const plainPin = () =>
+  summer() ? "/sand/pins/hello-pebble.png" : "/pins/hello.png";
 export default function SnowMap({
   version,
 
@@ -43,7 +68,7 @@ export default function SnowMap({
 }) {
   const reload = useRef(),
     controls = useRef();
-  const [notice, say] = useState(
+  const [notice, note] = useState(
     open && !cachedLocation() ? "내 위치를 찾는 중…" : "",
   );
   useEffect(() => {
@@ -56,25 +81,28 @@ export default function SnowMap({
     let live = true;
     const t = setTimeout(async () => {
       try {
-        const r = await fetch("/api/posts?" + new URLSearchParams({ area: q }));
+        const r = await fetch(
+          seasonal("/api/posts?" + new URLSearchParams({ area: q })),
+        );
         if (!r.ok || !live) return;
         const rows = await r.json();
         if (!live) return;
         if (rows.length > 0) {
-          say("");
+          note("");
           controls.current?.focusArea?.(rows.map((p) => [p.lat, p.lng]));
           return;
         }
-        const matchedSpots = WARM_SPOTS.filter(
-          (s) => s.area.includes(q) || s.address.includes(q) || s.name.includes(q),
+        const matchedSpots = spots().filter(
+          (s) =>
+            s.area.includes(q) || s.address.includes(q) || s.name.includes(q),
         );
         if (matchedSpots.length > 0) {
-          say("");
+          note("");
           controls.current?.focusArea?.(
             matchedSpots.map((s) => [s.lat, s.lng]),
           );
         } else {
-          say(`‘${q}’ 지역의 눈사람이 아직 없어요.`);
+          note(`‘${q}’ 지역의 ${say("눈사람")}이 아직 없어요.`);
         }
       } catch {
         // ignore transient search errors
@@ -100,9 +128,17 @@ export default function SnowMap({
     el.title = s.name + " · 근처 쉴 곳";
     el.setAttribute("aria-label", s.name + " 근처 쉴 곳 보기");
     el.innerHTML =
-      s.kind === "snack"
-        ? '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 13c2.5-4.5 7.5-6 12-3.5c2 1.1 3.3 2.5 4 3.5c-.7 1-2 2.4-4 3.5C11.5 19 6.5 17.5 4 13Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><path d="M4 13l-2-2.2M4 13l-2 2.2M15.5 12.2h.01" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>'
-        : '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 10h10v5a5 5 0 0 1-10 0v-5Zm10 1h2a2.5 2.5 0 0 1 0 5h-2M8 6.5c0-1 .8-1.5.8-2.5M12 6.5c0-1 .8-1.5.8-2.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+      '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">' +
+      SPOT_ICONS[
+        s.kind === "snack"
+          ? summer()
+            ? "bingsu"
+            : "snack"
+          : summer()
+            ? "iced"
+            : "cafe"
+      ] +
+      "</svg>";
     el.onclick = (e) => {
       e.stopPropagation();
       setStack([]);
@@ -119,11 +155,11 @@ export default function SnowMap({
       "aria-label",
       near
         ? p.name + (rows.length > 1 ? " 외 " + (rows.length - 1) + "개" : "")
-        : rows.length + "개 눈사람 확대",
+        : rows.length + say("개 눈사람 확대"),
     );
     if (near) {
       const img = document.createElement("img");
-      img.src = iconUrl(p) || "/pins/hello.png";
+      img.src = iconUrl(p) || plainPin();
       img.alt = p.name;
       weatherize(img, p);
       el.append(img);
@@ -161,7 +197,7 @@ export default function SnowMap({
       async function here(auto = false) {
         const id = ++version;
         clearTimeout(timer);
-        if (!auto || !last) say("내 위치를 찾는 중…");
+        if (!auto || !last) note("내 위치를 찾는 중…");
         try {
           const xy = await locate({
             force: !auto,
@@ -170,18 +206,18 @@ export default function SnowMap({
           if (dead || id !== version) return;
           last = xy;
           focus(xy, globe);
-          say("");
+          note("");
         } catch {
           if (!dead && id === version) {
             overview();
-            say(
+            note(
               auto
                 ? "위치 권한이 없어 전국 지도로 표시해요."
                 : "위치 권한을 허용한 뒤 ‘내 위치’를 눌러 주세요.",
             );
             if (auto) {
               timer = setTimeout(() => {
-                if (!dead && id === version) say("");
+                if (!dead && id === version) note("");
               }, 3500);
             }
           }
@@ -192,7 +228,7 @@ export default function SnowMap({
         all: () => {
           version++;
           clearTimeout(timer);
-          say("");
+          note("");
           overview();
         },
         focusArea: (points) => {
@@ -203,7 +239,7 @@ export default function SnowMap({
       };
       if (last) {
         focus(last, globe);
-        say("");
+        note("");
       } else {
         queueMicrotask(() => {
           if (!dead) here(true);
@@ -213,7 +249,9 @@ export default function SnowMap({
     async function load(bounds, show) {
       const n = ++serial;
       try {
-        const r = await fetch("/api/posts?" + new URLSearchParams({ bounds }));
+        const r = await fetch(
+          seasonal("/api/posts?" + new URLSearchParams({ bounds })),
+        );
         if (!r.ok) throw Error();
         const rows = await r.json();
         if (!dead && n === serial) show(rows);
@@ -242,7 +280,11 @@ export default function SnowMap({
                 iconAnchor: [27, 27],
                 className: "art-pin",
               })
-            : L.divIcon({ className: "pin", html: "☃", iconSize: [38, 38] }),
+            : L.divIcon({
+                className: "pin",
+                html: summer() ? "" : "☃",
+                iconSize: [38, 38],
+              }),
         });
       let marker;
       active.current = (xy) => {
@@ -336,7 +378,7 @@ export default function SnowMap({
           load(box, (rows) => {
             group.clearLayers();
             const near = m.getZoom() >= 12;
-            for (const s of visibleSpots(box, near)) {
+            for (const s of spotsIn(box, near)) {
               const el = spotButton(s);
               L.DomEvent.disableClickPropagation(el);
               group.addLayer(
@@ -391,7 +433,7 @@ export default function SnowMap({
         setWorkerUrl("/map-worker");
         m = new Atlas({
           container,
-          style: winter(),
+          style: summer() ? seaside() : winter(),
           center: [center[1], center[0]],
           zoom: pos || (open && last) ? 15 : 6.1,
           minZoom: 4,
@@ -429,8 +471,8 @@ export default function SnowMap({
         spotMarks = [],
         failed = false;
       m.once("load", () =>
-        decorate(m, () => dead || failed).catch(() =>
-          warn("겨울 장식을 불러오지 못했어요."),
+        (summer() ? ripple : decorate)(m, () => dead || failed).catch(() =>
+          warn("지도 장식을 불러오지 못했어요."),
         ),
       );
       function fallback() {
@@ -477,8 +519,7 @@ export default function SnowMap({
           pickMine = new Marker({ element: globe, anchor: "bottom" })
             .setLngLat([lng, lat])
             .addTo(m);
-          if (!current.current.pos)
-            m.jumpTo({ center: [lng, lat], zoom: 14 });
+          if (!current.current.pos) m.jumpTo({ center: [lng, lat], zoom: 14 });
         };
         if (last) showPickMine(last);
         else
@@ -529,7 +570,7 @@ export default function SnowMap({
             marks.forEach((pin) => pin.remove());
             spotMarks.forEach((pin) => pin.remove());
             const near = m.getZoom() >= 11;
-            spotMarks = visibleSpots(box, near).map((s) =>
+            spotMarks = spotsIn(box, near).map((s) =>
               new Marker({ element: spotButton(s) })
                 .setLngLat([s.lng, s.lat])
                 .addTo(m),
@@ -573,7 +614,7 @@ export default function SnowMap({
   return (
     <div className="mapbox atlas">
       <div ref={ref} className="map" />
-      <Snowfall />
+      {!summer() && <Snowfall />}
       {open && (
         <>
           <div aria-hidden="true" className="garland" />
@@ -610,8 +651,13 @@ export default function SnowMap({
         <aside className="spot-card" aria-label={spot.name}>
           <div className="spot-top">
             <span className="spot-label">
-              근처 몸 녹일 곳 · {spot.kind === "snack" ? "겨울 간식" : "카페"}
-              <em className="spot-partner">제휴</em>
+              {summer() ? "근처 더위 식힐 곳" : "근처 몸 녹일 곳"} ·{" "}
+              {spot.kind !== "snack"
+                ? "카페"
+                : summer()
+                  ? "시원한 간식"
+                  : "겨울 간식"}
+              {spot.perk && <em className="spot-partner">제휴</em>}
             </span>
             <button
               type="button"
@@ -624,7 +670,7 @@ export default function SnowMap({
           </div>
           <strong>{spot.name}</strong>
           <p className="spot-menu">{spot.menu}</p>
-          <p className="spot-perk">{spot.perk}</p>
+          {spot.perk && <p className="spot-perk">{spot.perk}</p>}
           <div className="spot-foot">
             <span>{spot.address}</span>
             <a href={spotMapUrl(spot)} target="_blank" rel="noreferrer">
@@ -644,7 +690,7 @@ export default function SnowMap({
                 open(p.id);
               }}
             >
-              <SnowPhoto src={iconUrl(p) || "/pins/hello.png"} alt="" />
+              <SnowPhoto src={iconUrl(p) || plainPin()} alt="" />
               {p.name}
             </button>
           ))}

@@ -64,6 +64,20 @@ nslookup snowlog.madcamp-kaist.org 1.1.1.1
 - Open-Meteo 시간별 자료를 0.01도 격자별로 15분간 재사용합니다. 실패 시 최대 3시간 전 자료임을 표시합니다. 과거 최대 92일, 오늘 포함 16일 예보를 사용합니다. 상세창을 보는 동안 매분, 화면 복귀 시 다시 계산합니다. 관측 상태는 자동 변경하지 않습니다. 기존 설치는 npm ci 및 npm run db:migrate 후 다시 실행하세요.
 - npm test는 융해 계산, npm run test:api는 localhost:3000 개발 앱에서 임시 체험 계정 두 개로 쓰기 권한과 게시물 수명 주기를 검사합니다. 테스트 게시물은 삭제하고 체험 계정은 남습니다. npm run lint와 npm run build로 정적 검사를 진행합니다.
 
+## Sandlog(여름)
+
+왼쪽 위 로고를 누르면 겨울 Snowlog와 여름 Sandlog가 바뀝니다. 마지막으로 본 계절은 브라우저에 저장합니다. 두 계절은 한 앱이며 로그인, 댓글, 공감, 방문 인증, 지도를 함께 사용합니다.
+
+- 008 마이그레이션이 snowmen에 season(기본값 winter)과 shore를 추가합니다. 기존 글은 모두 겨울 글로 남습니다. 목록 API는 season=summer가 없으면 겨울 글만 돌려줍니다.
+- 계절별 문구와 상태는 src/ui/season.js, 여름 색은 src/ui/summer.css, 여름 그림은 src/ui/Sand.jsx와 public/sand, 물때 화면은 src/ui/Tide.jsx에 있습니다.
+- 모래성 지도의 빙수집과 카페는 src/ui/coolSpots.mjs에 있습니다. OpenStreetMap에서 가져온 실제 가게 위치이고 제휴 가게는 아닙니다.
+- 모래성의 코 9종은 src/lib/noses.mjs에 있고 고른 코는 shore에 저장합니다. 코나 캐릭터 그림을 바꾸면 node scripts/sand-pins.mjs로 지도 핀을 다시 만드세요.
+- src/lib/tide.mjs가 사진 시각과 주변 모래의 물기로 모래성 높이의 범위를 잡고, 물이 다시 그 높이에 닿는 시간을 범위로 계산합니다. 젖은 모래는 물이 빠진 지 0~30분, 축축한 모래는 30~90분으로 봅니다. 이 기준은 추정치라 실제 사진으로 맞춰 봐야 합니다.
+- 물높이는 키 없이 Open-Meteo 바다 모델을 사용합니다. 해안에서는 실제 물때와 다를 수 있습니다. 바다에서 먼 위치는 계산하지 않습니다.
+- KHOA_API_KEY는 선택입니다. [공공데이터포털의 조석예보 API](https://www.data.go.kr/data/15156018/openapi.do)를 신청하고 Decoding 키를 넣으면 국립해양조사원 예보를 먼저 사용합니다. 응답이 없거나 관측소 위치가 맞지 않으면 Open-Meteo로 돌아갑니다.
+- GEMINI_API_KEY가 있으면 사진에서 모래의 물기를 읽어 미리 골라 줍니다. 없으면 직접 고릅니다.
+- 재미로 보는 추정치입니다. 바닷가 안전 판단에는 공식 물때와 현장 안내를 사용하세요.
+
 ## 몰입캠프 제출 전
 
 [참가자 Wiki](https://github.com/madcamp-official/participant-guide/wiki)를 기준으로 팀원 역할과 GitHub 계정을 확정하고, 서비스 또는 시연 링크와 외부 접근 권한을 확인한 뒤 팀 저장소 main 브랜치에 병합합니다. 외부 GitHub App 권한이 필요하면 운영진에게 요청합니다. 비밀 키, 사용자 업로드, DB, 대용량 영상은 커밋하지 않습니다.

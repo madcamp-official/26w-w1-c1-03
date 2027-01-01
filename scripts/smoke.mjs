@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import sharp from "sharp";
-const base = "http://localhost:3000";
+const base = process.env.BASE_URL || "http://localhost:3000";
 async function login() {
   const res = await fetch(base + "/api/demo", {
     method: "POST",
@@ -136,4 +136,61 @@ try {
   await call(a, path, {}, "DELETE");
 }
 await call(a, path, undefined, "GET", 404);
+// 모래성은 여름 목록에만 나오고, 눈사람은 겨울 목록에만 나와야 합니다.
+const beach = {
+  ...draft,
+  season: "summer",
+  lat: 36.79,
+  lng: 126.14,
+  area: "충남 태안군",
+  traits: undefined,
+};
+await call(a, "", beach, "POST", 400);
+await call(a, "", { ...beach, shore: { wet: 5 } }, "POST", 400);
+const sand = await call(a, "", {
+  ...beach,
+  shore: { wet: 1, face: "joy", nose: "cherry" },
+});
+const snow = await call(a, "", draft);
+try {
+  const ids = async (query) => (await call(a, "?" + query)).map((p) => p.id);
+  for (const query of [
+    "sort=recent",
+    "sort=mix",
+    "filter=mine",
+    "bounds=36,37,126,128",
+  ]) {
+    const winter = await ids(query),
+      summer = await ids(query + "&season=summer");
+    assert(winter.includes(snow.id) && !winter.includes(sand.id), query);
+    assert(summer.includes(sand.id) && !summer.includes(snow.id), query);
+  }
+  const post = await call(a, "/" + sand.id);
+  assert.equal(post.season, "summer");
+  assert.deepEqual(post.shore, { wet: 1, face: "joy", nose: "cherry" });
+  const edited = {
+    ...beach,
+    season: "winter",
+    shore: { wet: 2, face: "<b>", nose: "<b>" },
+  };
+  await call(a, "/" + sand.id, edited, "PUT");
+  const after = await call(a, "/" + sand.id);
+  assert.equal(after.season, "summer");
+  assert.deepEqual(after.shore, { wet: 2, face: "hello", nose: "pebble" });
+  const stats = async (season) =>
+    (
+      await fetch(base + "/api/me?season=" + season, { headers: { cookie: a } })
+    ).json();
+  assert.equal((await stats("summer")).myStats.mine, 1);
+  assert.equal((await stats("winter")).myStats.mine, 1);
+  const forecast = await fetch(base + "/api/forecast/" + sand.id).then((r) =>
+    r.json(),
+  );
+  assert(
+    ["expected", "now", "past", "beyond", "offline"].includes(forecast.state),
+  );
+} finally {
+  await call(a, "/" + sand.id, {}, "DELETE");
+  await call(a, "/" + snow.id, {}, "DELETE");
+}
 console.log("API smoke test passed");
