@@ -10,9 +10,16 @@ import {
   Pencil,
   Sparkles,
   MessageCircle,
+  Sticker,
+  RotateCcw,
+  RotateCw,
+  FlipHorizontal2,
+  ZoomIn,
+  ZoomOut,
 } from "lucide-react";
 import { toast } from "./toast";
 import { brand, say, summer } from "./season";
+import { noseOf, noseSvg } from "../lib/noses.mjs";
 
 let kakaoSdkPromise = null;
 function loadKakaoSdk(key) {
@@ -86,6 +93,37 @@ const TAPE_PLACES = [
   { id: "both", label: "양쪽 모서리" },
 ];
 
+const STICKER_PACKS = {
+  winter: [
+    { name: "hello", label: "안녕" },
+    { name: "joy", label: "신남" },
+    { name: "love", label: "하트" },
+    { name: "blank", label: "멍" },
+    { name: "sulk", label: "심통" },
+    { name: "shock", label: "헉" },
+    { name: "melting", label: "녹는 중" },
+    { name: "gone", label: "녹았음" },
+  ],
+  summer: [
+    { name: "hello", label: "안녕" },
+    { name: "joy", label: "신남" },
+    { name: "love", label: "시원해" },
+    { name: "blank", label: "멍" },
+    { name: "sulk", label: "심통" },
+    { name: "shock", label: "헉" },
+    { name: "melting", label: "무너짐" },
+    { name: "gone", label: "파도 끝" },
+  ],
+};
+
+const STICKER_SPOTS = [
+  { x: 542, y: 544, rot: 7 },
+  { x: 214, y: 546, rot: -8 },
+  { x: 552, y: 216, rot: -6 },
+  { x: 208, y: 218, rot: 8 },
+  { x: 380, y: 374, rot: -3 },
+];
+
 const PEN_COLORS = [
   { id: "ink", color: "#1b1a1c", label: "검정" },
   { id: "white", color: "#ffffff", label: "하양" },
@@ -101,6 +139,32 @@ const PEN_SIZES = [
   { id: "m", size: 9, label: "보통" },
   { id: "l", size: 15, label: "굵게" },
 ];
+
+const stickerImageCache = new Map();
+async function loadStickerImage(kind, name, nose = "pebble") {
+  const key = `${kind}:${name}:${kind === "summer" ? nose : ""}`;
+  if (stickerImageCache.has(key)) return stickerImageCache.get(key);
+  const promise = (async () => {
+    const src =
+      kind === "summer" ? `/sand/${name}.svg` : `/character/${name}.svg`;
+    const raw = await (await fetch(src)).text();
+    const img = new Image();
+    if (kind === "summer") {
+      const inner =
+        "data:image/svg+xml;charset=utf-8," + encodeURIComponent(raw);
+      const wrapped = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 470 470" width="470" height="470"><image href="${inner}" x="0" y="0" width="470" height="470"/><g transform="translate(20 60)">${noseSvg(name, nose)}</g></svg>`;
+      img.src =
+        "data:image/svg+xml;charset=utf-8," + encodeURIComponent(wrapped);
+    } else {
+      img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(raw);
+    }
+    await img.decode();
+    return img;
+  })();
+  stickerImageCache.set(key, promise);
+  promise.catch(() => stickerImageCache.delete(key));
+  return promise;
+}
 
 function drawTapeStrip(ctx, style, cx, cy, w, h, angleDeg) {
   if (style === "none") return;
@@ -172,7 +236,7 @@ function drawTapeStrip(ctx, style, cx, cy, w, h, angleDeg) {
     for (let x = -hw + 12; x < hw; x += 22) {
       for (let y = -hh + 11; y < hh; y += 20) {
         ctx.beginPath();
-        ctx.arc(x + ((y > 0 ? 11 : 0)), y, 4.2, 0, Math.PI * 2);
+        ctx.arc(x + (y > 0 ? 11 : 0), y, 4.2, 0, Math.PI * 2);
         ctx.fill();
       }
     }
@@ -204,6 +268,40 @@ function drawTapeStrip(ctx, style, cx, cy, w, h, angleDeg) {
   ctx.strokeStyle = "rgba(27, 26, 28, 0.16)";
   ctx.lineWidth = 1.5;
   ctx.stroke();
+  ctx.restore();
+}
+
+function drawStickerItem(ctx, st, selected, exporting) {
+  if (!st.img) return;
+  ctx.save();
+  ctx.translate(st.x, st.y);
+  ctx.rotate((st.rot * Math.PI) / 180);
+  if (st.flip) ctx.scale(-1, 1);
+
+  // 사진 위에서도 선명히 떠 보이도록 은은한 스티커 그림자
+  ctx.save();
+  ctx.shadowColor = "rgba(27, 26, 28, 0.28)";
+  ctx.shadowBlur = 12;
+  ctx.shadowOffsetX = 0;
+  ctx.shadowOffsetY = 5;
+  ctx.drawImage(st.img, -st.size / 2, -st.size / 2, st.size, st.size);
+  ctx.restore();
+
+  if (selected && !exporting) {
+    ctx.save();
+    if (st.flip) ctx.scale(-1, 1);
+    const pad = 6;
+    ctx.strokeStyle = "#f2703d";
+    ctx.lineWidth = 3;
+    ctx.setLineDash([8, 6]);
+    ctx.strokeRect(
+      -st.size / 2 - pad,
+      -st.size / 2 - pad,
+      st.size + pad * 2,
+      st.size + pad * 2,
+    );
+    ctx.restore();
+  }
   ctx.restore();
 }
 
@@ -239,19 +337,34 @@ function postUrl(id) {
   return location.origin + "/post/" + id;
 }
 
-export default function ShareStudio({ p, estimate, kakaoKey, fallbackSvg, onBack }) {
+export default function ShareStudio({
+  p,
+  estimate,
+  kakaoKey,
+  fallbackSvg,
+  onBack,
+}) {
   const isSummer = summer();
   const appName = brand();
   const filePrefix = appName.toLowerCase();
   const backgrounds = isSummer ? SUMMER_BACKGROUNDS : WINTER_BACKGROUNDS;
   const tapes = isSummer ? SUMMER_TAPES : WINTER_TAPES;
+  const sandNose = noseOf(p.shore?.nose);
 
   const canvasRef = useRef(null);
   const drawingRef = useRef(false);
+  const dragRef = useRef(null);
+  const stickerSeqRef = useRef(0);
+
   const [photoImg, setPhotoImg] = useState(null);
   const [bg, setBg] = useState(() => (isSummer ? "sky" : "cream"));
   const [tape, setTape] = useState("mint-stripe");
   const [tapePlace, setTapePlace] = useState("center");
+  const [stickerPack, setStickerPack] = useState(() =>
+    isSummer ? "summer" : "winter",
+  );
+  const [stickers, setStickers] = useState([]);
+  const [selectedStickerId, setSelectedStickerId] = useState(null);
   const [penColor, setPenColor] = useState("#1b1a1c");
   const [penSize, setPenSize] = useState(9);
   const [memo, setMemo] = useState(() => (p.intro ? p.intro.trim() : ""));
@@ -322,141 +435,222 @@ export default function ShareStudio({ p, estimate, kakaoKey, fallbackSvg, onBack
     };
   }, [p.id, p.image, p.observed, fallbackSvg]);
 
-  // 캔버스 전체 렌더
-  const render = useCallback(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext("2d");
-    const theme = backgrounds.find((b) => b.id === bg) || backgrounds[0];
+  // 캔버스 전체 렌더 (exporting=true일 때는 스티커 선택 테두리를 숨김)
+  const render = useCallback(
+    (exporting = false) => {
+      const canvas = canvasRef.current;
+      if (!canvas) return;
+      const ctx = canvas.getContext("2d");
+      const theme = backgrounds.find((b) => b.id === bg) || backgrounds[0];
 
-    // 1. 배경색 + 은은한 도트
-    ctx.fillStyle = theme.color;
-    ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
-    ctx.fillStyle = theme.dot;
-    for (let y = 24; y < CANVAS_H; y += 30) {
-      for (let x = 24; x < CANVAS_W; x += 30) {
-        ctx.beginPath();
-        ctx.arc(x, y, 1.8, 0, Math.PI * 2);
-        ctx.fill();
+      // 1. 배경색 + 은은한 도트
+      ctx.fillStyle = theme.color;
+      ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
+      ctx.fillStyle = theme.dot;
+      for (let y = 24; y < CANVAS_H; y += 30) {
+        for (let x = 24; x < CANVAS_W; x += 30) {
+          ctx.beginPath();
+          ctx.arc(x, y, 1.8, 0, Math.PI * 2);
+          ctx.fill();
+        }
       }
-    }
 
-    // 2. 살짝 기울어진 폴라로이드 전체(그림자·사진·캡션·테이프)
-    ctx.save();
-    ctx.translate(CANVAS_W / 2, CANVAS_H / 2);
-    ctx.rotate((-1.6 * Math.PI) / 180);
-    ctx.translate(-CANVAS_W / 2, -CANVAS_H / 2);
-
-    ctx.save();
-    ctx.shadowColor = "rgba(27, 26, 28, 0.22)";
-    ctx.shadowBlur = 26;
-    ctx.shadowOffsetX = 6;
-    ctx.shadowOffsetY = 14;
-    ctx.fillStyle = "#ffffff";
-    ctx.fillRect(CARD.x, CARD.y, CARD.w, CARD.h);
-    ctx.restore();
-
-    ctx.strokeStyle = "rgba(27, 26, 28, 0.14)";
-    ctx.lineWidth = 2;
-    ctx.strokeRect(CARD.x, CARD.y, CARD.w, CARD.h);
-
-    // 3. 사진 영역
-    ctx.fillStyle = "#eef8fa";
-    ctx.fillRect(PHOTO.x, PHOTO.y, PHOTO.w, PHOTO.h);
-    if (photoImg) {
+      // 2. 살짝 기울어진 폴라로이드 전체(그림자·사진·캡션·테이프)
       ctx.save();
-      ctx.beginPath();
-      ctx.rect(PHOTO.x, PHOTO.y, PHOTO.w, PHOTO.h);
-      ctx.clip();
-      const scale = Math.max(
-        PHOTO.w / photoImg.width,
-        PHOTO.h / photoImg.height,
-      );
-      const dw = photoImg.width * scale;
-      const dh = photoImg.height * scale;
-      ctx.drawImage(
-        photoImg,
-        PHOTO.x + (PHOTO.w - dw) / 2,
-        PHOTO.y + (PHOTO.h - dh) / 2,
-        dw,
-        dh,
-      );
+      ctx.translate(CANVAS_W / 2, CANVAS_H / 2);
+      ctx.rotate((-1.6 * Math.PI) / 180);
+      ctx.translate(-CANVAS_W / 2, -CANVAS_H / 2);
+
+      ctx.save();
+      ctx.shadowColor = "rgba(27, 26, 28, 0.22)";
+      ctx.shadowBlur = 26;
+      ctx.shadowOffsetX = 6;
+      ctx.shadowOffsetY = 14;
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(CARD.x, CARD.y, CARD.w, CARD.h);
       ctx.restore();
-    } else {
-      ctx.fillStyle = "#5d5c62";
-      ctx.font = '700 26px "Gaegu", sans-serif';
-      ctx.textAlign = "center";
-      ctx.fillText(p.name, PHOTO.x + PHOTO.w / 2, PHOTO.y + PHOTO.h / 2);
-      ctx.textAlign = "left";
-    }
-    ctx.strokeStyle = "rgba(27, 26, 28, 0.15)";
-    ctx.lineWidth = 2;
-    ctx.strokeRect(PHOTO.x, PHOTO.y, PHOTO.w, PHOTO.h);
 
-    // 4. 하단 폴라로이드 손글씨 캡션 (이름 → 중간 크기 소개 → 지역 · 시간)
-    const cx = CARD.x + CARD.w / 2;
-    const chinTop = PHOTO.y + PHOTO.h;
-    const introText = memo.trim();
+      ctx.strokeStyle = "rgba(27, 26, 28, 0.14)";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(CARD.x, CARD.y, CARD.w, CARD.h);
 
-    ctx.fillStyle = "#1b1a1c";
-    ctx.font = '700 44px "Gaegu", "Pretendard Variable", cursive, sans-serif';
-    ctx.textAlign = "center";
-    ctx.fillText(p.name, cx, chinTop + (introText ? 58 : 74), CARD.w - 64);
-
-    if (introText) {
-      ctx.fillStyle = "#4b443d";
-      ctx.font = '700 29px "Gaegu", "Pretendard Variable", cursive, sans-serif';
-      ctx.fillText(introText, cx, chinTop + 108, CARD.w - 68);
-    }
-
-    ctx.fillStyle = "#837b71";
-    ctx.font = '700 21px "Gaegu", "Pretendard Variable", cursive, sans-serif';
-    ctx.fillText(
-      `${p.area ? `${p.area} · ` : ""}${p.status === "사라짐" ? "추억관" : estimate}`,
-      cx,
-      chinTop + (introText ? 156 : 126),
-      CARD.w - 64,
-    );
-
-    ctx.fillStyle = "#a59d93";
-    ctx.font = '700 18px "Pretendard Variable", sans-serif';
-    ctx.textAlign = "right";
-    ctx.fillText(appName, CARD.x + CARD.w - 28, CARD.y + CARD.h - 22);
-    ctx.textAlign = "left";
-
-    // 5. 마스킹 테이프
-    if (tape !== "none") {
-      if (tapePlace === "center") {
-        drawTapeStrip(ctx, tape, CARD.x + CARD.w / 2, CARD.y + 4, 210, 48, -3);
-      } else if (tapePlace === "left") {
-        drawTapeStrip(ctx, tape, CARD.x + 56, CARD.y + 24, 196, 44, -34);
-      } else {
-        drawTapeStrip(ctx, tape, CARD.x + 54, CARD.y + 24, 178, 42, -34);
-        drawTapeStrip(
-          ctx,
-          tape,
-          CARD.x + CARD.w - 54,
-          CARD.y + 24,
-          178,
-          42,
-          34,
+      // 3. 사진 영역
+      ctx.fillStyle = "#eef8fa";
+      ctx.fillRect(PHOTO.x, PHOTO.y, PHOTO.w, PHOTO.h);
+      if (photoImg) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(PHOTO.x, PHOTO.y, PHOTO.w, PHOTO.h);
+        ctx.clip();
+        const scale = Math.max(
+          PHOTO.w / photoImg.width,
+          PHOTO.h / photoImg.height,
         );
+        const dw = photoImg.width * scale;
+        const dh = photoImg.height * scale;
+        ctx.drawImage(
+          photoImg,
+          PHOTO.x + (PHOTO.w - dw) / 2,
+          PHOTO.y + (PHOTO.h - dh) / 2,
+          dw,
+          dh,
+        );
+        ctx.restore();
+      } else {
+        ctx.fillStyle = "#5d5c62";
+        ctx.font = '700 26px "Gaegu", sans-serif';
+        ctx.textAlign = "center";
+        ctx.fillText(p.name, PHOTO.x + PHOTO.w / 2, PHOTO.y + PHOTO.h / 2);
+        ctx.textAlign = "left";
       }
-    }
-    ctx.restore();
+      ctx.strokeStyle = "rgba(27, 26, 28, 0.15)";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(PHOTO.x, PHOTO.y, PHOTO.w, PHOTO.h);
 
-    // 6. 사용자가 펜으로 그린 손그림 레이어
-    for (const s of strokes) drawStroke(ctx, s);
-  }, [bg, tape, tapePlace, memo, strokes, photoImg, p.name, p.area, p.status, estimate, appName, backgrounds]);
+      // 4. 하단 폴라로이드 손글씨 캡션 (이름 → 중간 크기 소개 → 지역 · 시간)
+      const cx = CARD.x + CARD.w / 2;
+      const chinTop = PHOTO.y + PHOTO.h;
+      const introText = memo.trim();
+
+      ctx.fillStyle = "#1b1a1c";
+      ctx.font = '700 44px "Gaegu", "Pretendard Variable", cursive, sans-serif';
+      ctx.textAlign = "center";
+      ctx.fillText(p.name, cx, chinTop + (introText ? 58 : 74), CARD.w - 64);
+
+      if (introText) {
+        ctx.fillStyle = "#4b443d";
+        ctx.font =
+          '700 29px "Gaegu", "Pretendard Variable", cursive, sans-serif';
+        ctx.fillText(introText, cx, chinTop + 108, CARD.w - 68);
+      }
+
+      ctx.fillStyle = "#837b71";
+      ctx.font = '700 21px "Gaegu", "Pretendard Variable", cursive, sans-serif';
+      ctx.fillText(
+        `${p.area ? `${p.area} · ` : ""}${p.status === "사라짐" ? "추억관" : estimate}`,
+        cx,
+        chinTop + (introText ? 156 : 126),
+        CARD.w - 64,
+      );
+
+      ctx.fillStyle = "#a59d93";
+      ctx.font = '700 18px "Pretendard Variable", sans-serif';
+      ctx.textAlign = "right";
+      ctx.fillText(appName, CARD.x + CARD.w - 28, CARD.y + CARD.h - 22);
+      ctx.textAlign = "left";
+
+      // 5. 마스킹 테이프
+      if (tape !== "none") {
+        if (tapePlace === "center") {
+          drawTapeStrip(
+            ctx,
+            tape,
+            CARD.x + CARD.w / 2,
+            CARD.y + 4,
+            210,
+            48,
+            -3,
+          );
+        } else if (tapePlace === "left") {
+          drawTapeStrip(ctx, tape, CARD.x + 56, CARD.y + 24, 196, 44, -34);
+        } else {
+          drawTapeStrip(ctx, tape, CARD.x + 54, CARD.y + 24, 178, 42, -34);
+          drawTapeStrip(
+            ctx,
+            tape,
+            CARD.x + CARD.w - 54,
+            CARD.y + 24,
+            178,
+            42,
+            34,
+          );
+        }
+      }
+      ctx.restore();
+
+      // 6. 사용자가 붙인 캐릭터 스티커 레이어
+      for (const st of stickers) {
+        drawStickerItem(ctx, st, st.id === selectedStickerId, exporting);
+      }
+
+      // 7. 사용자가 펜으로 그린 손그림 레이어
+      for (const s of strokes) drawStroke(ctx, s);
+    },
+    [
+      bg,
+      tape,
+      tapePlace,
+      memo,
+      stickers,
+      selectedStickerId,
+      strokes,
+      photoImg,
+      p.name,
+      p.area,
+      p.status,
+      estimate,
+      appName,
+      backgrounds,
+    ],
+  );
 
   useEffect(() => {
-    render();
+    render(false);
   }, [render]);
 
   // 폰트 로드 완료 시 한 번 더 선명하게 렌더
   useEffect(() => {
-    document.fonts?.ready.then(render).catch(() => {});
+    document.fonts?.ready.then(() => render(false)).catch(() => {});
   }, [render]);
+
+  async function addSticker(kind, name) {
+    try {
+      const img = await loadStickerImage(kind, name, sandNose);
+      const id = ++stickerSeqRef.current;
+      const spot = STICKER_SPOTS[(id - 1) % STICKER_SPOTS.length];
+      const jitterX = ((id * 19) % 25) - 12;
+      const jitterY = ((id * 13) % 21) - 10;
+      const next = {
+        id,
+        kind,
+        name,
+        img,
+        x: spot.x + jitterX,
+        y: spot.y + jitterY,
+        size: 168,
+        rot: spot.rot,
+        flip: false,
+      };
+      setStickers((prev) => [...prev, next]);
+      setSelectedStickerId(id);
+    } catch {
+      toast("스티커를 불러오지 못했어요.", "error");
+    }
+  }
+
+  function updateSelectedSticker(fn) {
+    if (!selectedStickerId) return;
+    setStickers((prev) =>
+      prev.map((st) => (st.id === selectedStickerId ? fn(st) : st)),
+    );
+  }
+
+  function removeSelectedSticker() {
+    if (!selectedStickerId) return;
+    setStickers((prev) => prev.filter((st) => st.id !== selectedStickerId));
+    setSelectedStickerId(null);
+  }
+
+  function hitSticker(pt) {
+    for (let i = stickers.length - 1; i >= 0; i--) {
+      const st = stickers[i];
+      const half = st.size * 0.44;
+      if (Math.abs(pt.x - st.x) <= half && Math.abs(pt.y - st.y) <= half) {
+        return st;
+      }
+    }
+    return null;
+  }
 
   function getPoint(e) {
     const canvas = canvasRef.current;
@@ -470,8 +664,20 @@ export default function ShareStudio({ p, estimate, kakaoKey, fallbackSvg, onBack
   function onPointerDown(e) {
     e.preventDefault();
     e.currentTarget.setPointerCapture(e.pointerId);
-    drawingRef.current = true;
     const pt = getPoint(e);
+    const hit = hitSticker(pt);
+    if (hit) {
+      setSelectedStickerId(hit.id);
+      // 잡은 스티커를 맨 위로 올리고 이동 시작
+      setStickers((prev) => [
+        ...prev.filter((s) => s.id !== hit.id),
+        hit,
+      ]);
+      dragRef.current = { id: hit.id, ox: pt.x - hit.x, oy: pt.y - hit.y };
+      return;
+    }
+    setSelectedStickerId(null);
+    drawingRef.current = true;
     setStrokes((prev) => [
       ...prev,
       { color: penColor, size: penSize, points: [pt] },
@@ -479,6 +685,16 @@ export default function ShareStudio({ p, estimate, kakaoKey, fallbackSvg, onBack
   }
 
   function onPointerMove(e) {
+    if (dragRef.current) {
+      const pt = getPoint(e);
+      const { id, ox, oy } = dragRef.current;
+      const nx = Math.min(CANVAS_W - 24, Math.max(24, pt.x - ox));
+      const ny = Math.min(CANVAS_H - 24, Math.max(24, pt.y - oy));
+      setStickers((prev) =>
+        prev.map((st) => (st.id === id ? { ...st, x: nx, y: ny } : st)),
+      );
+      return;
+    }
     if (!drawingRef.current) return;
     const pt = getPoint(e);
     setStrokes((prev) => {
@@ -491,6 +707,15 @@ export default function ShareStudio({ p, estimate, kakaoKey, fallbackSvg, onBack
   }
 
   function onPointerUp(e) {
+    if (dragRef.current) {
+      dragRef.current = null;
+      try {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      } catch {
+        // ignore
+      }
+      return;
+    }
     if (!drawingRef.current) return;
     drawingRef.current = false;
     try {
@@ -501,10 +726,11 @@ export default function ShareStudio({ p, estimate, kakaoKey, fallbackSvg, onBack
   }
 
   async function toBlob() {
-    render();
+    render(true);
     const blob = await new Promise((resolve) =>
       canvasRef.current.toBlob((b) => resolve(b), "image/png"),
     );
+    render(false);
     if (!blob) throw new Error("폴라로이드 이미지를 만들지 못했어요.");
     return blob;
   }
@@ -643,6 +869,7 @@ export default function ShareStudio({ p, estimate, kakaoKey, fallbackSvg, onBack
     `${p.area ? `${p.area}에서 만난 ` : ""}${say("눈사람")} '${p.name}' · ${appName}`,
   );
   const encodedUrl = encodeURIComponent(postUrl(p.id));
+  const selectedSticker = stickers.find((st) => st.id === selectedStickerId);
 
   return (
     <div className="share-studio">
@@ -655,7 +882,7 @@ export default function ShareStudio({ p, estimate, kakaoKey, fallbackSvg, onBack
       </div>
 
       <p className="studio-tip">
-        <Pencil /> 사진 위나 아래 흰 여백에 손가락·마우스로 자유롭게 그려 보세요!
+        <Pencil /> 스티커를 붙여 드래그로 옮기거나, 빈 곳에 손가락·마우스로 자유롭게 그려 보세요!
       </p>
 
       <div className="studio-stage">
@@ -681,6 +908,149 @@ export default function ShareStudio({ p, estimate, kakaoKey, fallbackSvg, onBack
             value={memo}
             onChange={(e) => setMemo(e.target.value)}
           />
+        </div>
+
+        <div className="studio-row">
+          <div className="studio-label-bar">
+            <span className="studio-label">
+              <Sticker /> 캐릭터 스티커
+            </span>
+            <div className="studio-pack-tabs" role="group" aria-label="스티커 종류">
+              <button
+                type="button"
+                className={stickerPack === "winter" ? "selected" : ""}
+                onClick={() => setStickerPack("winter")}
+              >
+                눈사람
+              </button>
+              <button
+                type="button"
+                className={stickerPack === "summer" ? "selected" : ""}
+                onClick={() => setStickerPack("summer")}
+              >
+                모래성
+              </button>
+            </div>
+          </div>
+          <div className="studio-sticker-grid">
+            {STICKER_PACKS[stickerPack].map((item) => (
+              <button
+                key={`${stickerPack}-${item.name}`}
+                type="button"
+                className="sticker-pick"
+                onClick={() => addSticker(stickerPack, item.name)}
+              >
+                {stickerPack === "summer" ? (
+                  <svg viewBox="0 0 470 470" aria-hidden="true">
+                    <image
+                      href={`/sand/${item.name}.svg`}
+                      x="0"
+                      y="0"
+                      width="470"
+                      height="470"
+                    />
+                    <g
+                      transform="translate(20 60)"
+                      dangerouslySetInnerHTML={{
+                        __html: noseSvg(item.name, sandNose),
+                      }}
+                    />
+                  </svg>
+                ) : (
+                  <svg viewBox="0 0 430 430" aria-hidden="true">
+                    <image
+                      href={`/character/${item.name}.svg`}
+                      x="0"
+                      y="0"
+                      width="430"
+                      height="430"
+                    />
+                  </svg>
+                )}
+                <span>{item.label}</span>
+              </button>
+            ))}
+          </div>
+          {selectedSticker && (
+            <div className="sticker-edit-bar">
+              <span>선택한 스티커</span>
+              <div className="sticker-edit-btns">
+                <button
+                  type="button"
+                  aria-label="스티커 작게"
+                  onClick={() =>
+                    updateSelectedSticker((s) => ({
+                      ...s,
+                      size: Math.max(84, s.size - 24),
+                    }))
+                  }
+                >
+                  <ZoomOut />
+                </button>
+                <button
+                  type="button"
+                  aria-label="스티커 크게"
+                  onClick={() =>
+                    updateSelectedSticker((s) => ({
+                      ...s,
+                      size: Math.min(280, s.size + 24),
+                    }))
+                  }
+                >
+                  <ZoomIn />
+                </button>
+                <button
+                  type="button"
+                  aria-label="왼쪽으로 기울이기"
+                  onClick={() =>
+                    updateSelectedSticker((s) => ({ ...s, rot: s.rot - 15 }))
+                  }
+                >
+                  <RotateCcw />
+                </button>
+                <button
+                  type="button"
+                  aria-label="오른쪽으로 기울이기"
+                  onClick={() =>
+                    updateSelectedSticker((s) => ({ ...s, rot: s.rot + 15 }))
+                  }
+                >
+                  <RotateCw />
+                </button>
+                <button
+                  type="button"
+                  aria-label="좌우 반전"
+                  onClick={() =>
+                    updateSelectedSticker((s) => ({ ...s, flip: !s.flip }))
+                  }
+                >
+                  <FlipHorizontal2 />
+                </button>
+                <button
+                  type="button"
+                  aria-label="선택 스티커 삭제"
+                  onClick={removeSelectedSticker}
+                >
+                  <Trash2 />
+                </button>
+              </div>
+            </div>
+          )}
+          {stickers.length > 0 && (
+            <div className="sticker-footer">
+              <small>붙인 스티커 {stickers.length}개 · 사진 위에서 드래그해 옮기세요</small>
+              <button
+                type="button"
+                className="sticker-clear-all"
+                onClick={() => {
+                  setStickers([]);
+                  setSelectedStickerId(null);
+                }}
+              >
+                스티커 비우기
+              </button>
+            </div>
+          )}
         </div>
 
         <div className="studio-row">
