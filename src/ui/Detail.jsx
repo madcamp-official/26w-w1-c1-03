@@ -1,6 +1,7 @@
+import { Melt, useForecast, summary } from "./Melt";
 import SnowPhoto from "./Photo";
 import React, { useEffect, useState, useEffectEvent } from "react";
-import { Heart, Clock3, Share2 } from "lucide-react";
+import { Heart, Share2 } from "lucide-react";
 import { api, Picture, Badge, read, date, notify } from "./main";
 import SnowMap from "./Map";
 async function share(p, estimate) {
@@ -63,7 +64,6 @@ async function share(p, estimate) {
 }
 export default function Detail({ id, me, close, login, edit }) {
   const [p, set] = useState(),
-    [estimate, predict] = useState("계산 중…"),
     [body, type] = useState(""),
     [rev, reload] = useState(0);
   const path = "/posts/" + id;
@@ -76,13 +76,12 @@ export default function Detail({ id, me, close, login, edit }) {
         notify(e);
         dismiss();
       });
-    api("/forecast/" + id)
-      .then((x) => live && predict(x))
-      .catch(() => predict("기상 정보 없음"));
     return () => {
       live = false;
     };
   }, [rev, path, id]);
+  const forecast = useForecast(id, rev),
+    estimate = summary(forecast);
   if (!p) return <p>불러오는 중…</p>;
   async function act(action, data) {
     if (!me.name) return login();
@@ -109,11 +108,7 @@ export default function Detail({ id, me, close, login, edit }) {
         <br />
         촬영 {date(p.taken)} · {p.area} · {p.gps ? "GPS" : "직접 지정"}
       </small>
-      <div className="forecast">
-        <Clock3 /> 예상 생존 시간 · {estimate}
-        <br />
-        <small>Open-Meteo 예보 기반 참고용 추정치입니다.</small>
-      </div>
+      <Melt f={forecast} />
       <div className="line">
         <button onClick={() => act("like", { liked: !p.liked })}>
           <Heart fill={p.liked ? "pink" : "none"} />
