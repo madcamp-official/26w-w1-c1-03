@@ -92,8 +92,10 @@ export default function SnowMap({
       globe.className = "my-globe";
       globe.setAttribute("aria-label", "내 위치");
       globe.innerHTML = "<span>내 위치</span>";
-      async function here() {
+      let timer;
+      async function here(auto = false) {
         const id = ++version;
+        clearTimeout(timer);
         say("내 위치를 찾는 중…");
         try {
           const xy = await locate();
@@ -102,14 +104,26 @@ export default function SnowMap({
           focus(xy, globe);
           say("");
         } catch {
-          if (!dead && id === version)
-            say("위치 권한을 허용하고 ‘내 위치’를 눌러 주세요.");
+          if (!dead && id === version) {
+            overview();
+            say(
+              auto
+                ? "위치 권한이 없어 전국 지도로 표시해요."
+                : "위치 권한을 허용한 뒤 ‘내 위치’를 눌러 주세요.",
+            );
+            if (auto) {
+              timer = setTimeout(() => {
+                if (!dead && id === version) say("");
+              }, 3500);
+            }
+          }
         }
       }
       controls.current = {
-        here,
+        here: () => here(false),
         all: () => {
           version++;
+          clearTimeout(timer);
           say("");
           overview();
         },
@@ -117,7 +131,7 @@ export default function SnowMap({
       if (last) focus(last, globe);
       else
         queueMicrotask(() => {
-          if (!dead) here();
+          if (!dead) here(true);
         });
     }
     async function load(bounds, show) {
@@ -164,11 +178,26 @@ export default function SnowMap({
         if (pick && m.getZoom() < 14) m.setView(xy, 15);
         else m.panTo(xy);
       };
-      if (pick)
+      if (pick) {
         m.on("click", (e) =>
           current.current.pick([e.latlng.lat, e.latlng.lng]),
         );
+        if (!pos)
+          locate()
+            .then((xy) => {
+              if (!dead && !current.current.pos) m.setView(xy, 14);
+            })
+            .catch(() => {});
+      }
       if (pos) active.current(pos);
+      else
+        m.fitBounds(
+          [
+            [33.15, 125.8],
+            [38.55, 129.85],
+          ],
+          { paddingTopLeft: [30, 60], paddingBottomRight: [30, 105] },
+        );
       if (open) {
         m.on("zoom", () =>
           container.classList.toggle("far-view", m.getZoom() < 12),
@@ -314,8 +343,16 @@ export default function SnowMap({
         });
       };
       if (pos) active.current(pos);
-      if (pick)
+      if (pick) {
         m.on("click", ({ lngLat: v }) => current.current.pick([v.lat, v.lng]));
+        if (!pos)
+          locate()
+            .then(([lat, lng]) => {
+              if (!dead && !current.current.pos)
+                m.jumpTo({ center: [lng, lat], zoom: 14 });
+            })
+            .catch(() => {});
+      }
       if (open) {
         let mine;
         m.on("zoom", () =>
