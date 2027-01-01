@@ -514,21 +514,24 @@ export default function ShareStudio({
       const cx = CARD.x + CARD.w / 2;
       const chinTop = PHOTO.y + PHOTO.h;
       const introText = memo.trim();
+      const handFont =
+        getComputedStyle(document.documentElement)
+          .getPropertyValue("--font-gaegu")
+          .trim() || '"Gaegu", "Pretendard Variable", cursive, sans-serif';
 
       ctx.fillStyle = "#1b1a1c";
-      ctx.font = '700 44px "Gaegu", "Pretendard Variable", cursive, sans-serif';
+      ctx.font = `700 44px ${handFont}, "Pretendard Variable", cursive, sans-serif`;
       ctx.textAlign = "center";
       ctx.fillText(p.name, cx, chinTop + (introText ? 58 : 74), CARD.w - 64);
 
       if (introText) {
         ctx.fillStyle = "#4b443d";
-        ctx.font =
-          '700 29px "Gaegu", "Pretendard Variable", cursive, sans-serif';
+        ctx.font = `700 29px ${handFont}, "Pretendard Variable", cursive, sans-serif`;
         ctx.fillText(introText, cx, chinTop + 108, CARD.w - 68);
       }
 
       ctx.fillStyle = "#837b71";
-      ctx.font = '700 21px "Gaegu", "Pretendard Variable", cursive, sans-serif';
+      ctx.font = `700 21px ${handFont}, "Pretendard Variable", cursive, sans-serif`;
       ctx.fillText(
         `${p.area ? `${p.area} · ` : ""}${p.status === "사라짐" ? "추억관" : estimate}`,
         cx,

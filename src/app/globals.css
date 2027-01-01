@@ -1,1 +1,60 @@
 @import "tailwindcss";
+
+/* 초기 JS 번들 로드 중 빈 화면 대신 보여 주는 경량 스켈레톤 */
+.app-boot {
+  min-height: 100dvh;
+  background-color: #fffbf2;
+  background-image: radial-gradient(#e6dfd0 1.25px, transparent 1.25px);
+  background-size: 20px 20px;
+}
+.boot-bar {
+  height: 70px;
+  background: rgba(255, 251, 242, 0.94);
+  border-bottom: 2px solid #1b1a1c;
+}
+.boot-shell {
+  width: min(1140px, calc(100% - 40px));
+  margin: 26px auto 0;
+}
+.boot-hero {
+  height: 310px;
+  border-radius: 26px;
+  background: #d7edf2;
+  border: 2.5px solid #1b1a1c;
+  box-shadow: 0 6px 0 #1b1a1c;
+}
+.boot-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 26px;
+  margin-top: 44px;
+}
+.boot-card {
+  height: 290px;
+  border-radius: 6px;
+  background: #ffffff;
+  border: 2px solid #1b1a1c;
+  box-shadow: 0 3px 0 #1b1a1c;
+}
+@media (max-width: 950px) {
+  .boot-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 18px;
+  }
+}
+@media (max-width: 700px) {
+  .boot-bar {
+    height: 60px;
+  }
+  .boot-shell {
+    width: calc(100% - 32px);
+    margin-top: 16px;
+  }
+  .boot-hero {
+    height: 250px;
+    border-radius: 20px;
+  }
+  .boot-card {
+    height: 210px;
+  }
+}

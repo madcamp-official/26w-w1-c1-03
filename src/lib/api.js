@@ -682,6 +682,10 @@ export async function handle(req) {
           action,
         );
         check(p, "사진 없음", 404);
+        const cacheControl =
+          params.v || id === "history" || p.image_url.startsWith("/samples/")
+            ? "public, max-age=86400, stale-while-revalidate=604800"
+            : "public, max-age=300, stale-while-revalidate=3600";
         if (id === "art" || id === "pin") {
           const file = filename(p.image_url);
           const body = p.image_url.startsWith("/samples/")
@@ -693,14 +697,14 @@ export async function handle(req) {
           return new Response(body, {
             headers: {
               "Content-Type": id === "art" ? "image/jpeg" : "image/png",
-              "Cache-Control": "no-store",
+              "Cache-Control": cacheControl,
             },
           });
         }
         return new Response(await readFile(filename(p.image_url)), {
           headers: {
             "Content-Type": "image/jpeg",
-            "Cache-Control": "no-store",
+            "Cache-Control": cacheControl,
           },
         });
       }

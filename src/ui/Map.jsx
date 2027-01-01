@@ -18,7 +18,7 @@ function iconUrl(p, weather) {
       `${mood(p.sample, p.status, p.shore?.face)}-${noseOf(p.shore?.nose)}.png`
     );
   if (p.image && p.traits) return traitsPin(p, weather);
-  if (p.image) return "/api/photo/pin/" + p.id;
+  if (p.image) return "/api/photo/pin/" + p.id + (p.observed ? "?v=" + p.observed : "");
   if (!p.instagram) return "/pins/" + mood(p.sample, p.status) + ".png";
   return null;
 }

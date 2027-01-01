@@ -1,10 +1,30 @@
 import type { Metadata, Viewport } from "next";
+import { Gaegu } from "next/font/google";
 import "pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css";
 import "./globals.css";
 
+const gaegu = Gaegu({
+  subsets: ["latin"],
+  weight: ["400", "700"],
+  display: "swap",
+  variable: "--font-gaegu",
+});
+
 export const metadata: Metadata = {
   title: "Snowlog",
-  description: "우리 동네 눈사람을 모으고 기록하는 아기자기한 겨울 지도",
+  description: "우리 동네 눈사람과 모래성을 모으고 기록하는 아기자기한 계절 지도",
+  appleWebApp: {
+    capable: true,
+    title: "Snowlog",
+    statusBarStyle: "default",
+  },
+  icons: {
+    icon: [
+      { url: "/icon-192.png", sizes: "192x192", type: "image/png" },
+      { url: "/icon-512.png", sizes: "512x512", type: "image/png" },
+    ],
+    apple: [{ url: "/icon-192.png", sizes: "192x192", type: "image/png" }],
+  },
 };
 
 // 아이폰 아래쪽 홈 막대와 메뉴가 겹치지 않게 안전 영역을 씁니다.
@@ -15,7 +35,7 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="ko">
+    <html lang="ko" className={gaegu.variable}>
       <body className="antialiased">
         <svg
           aria-hidden="true"

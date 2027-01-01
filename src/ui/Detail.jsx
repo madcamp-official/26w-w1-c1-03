@@ -1,7 +1,7 @@
 import MeltTime from "./MeltTime";
 import { Melt, useForecast, summary } from "./Melt";
 import SnowPhoto from "./Photo";
-import React, { useEffect, useState, useEffectEvent } from "react";
+import React, { Suspense, lazy, useEffect, useState, useEffectEvent } from "react";
 import {
   Heart,
   Share2,
@@ -15,8 +15,9 @@ import { locate } from "./locate";
 import { toast } from "./toast";
 import { Tide, tideSummary } from "./Tide";
 import { say, season, summer } from "./season";
-import SnowMap from "./Map";
-import ShareStudio from "./ShareStudio";
+
+const SnowMap = lazy(() => import("./Map"));
+const ShareStudio = lazy(() => import("./ShareStudio"));
 
 function postUrl(id) {
   return location.origin + "/post/" + id;
@@ -138,13 +139,15 @@ export default function Detail({ id, me, close, login, edit, change }) {
   }
   if (shareOpen) {
     return (
-      <ShareStudio
-        p={p}
-        estimate={estimate}
-        kakaoKey={me.map}
-        fallbackSvg={shareSvg}
-        onBack={() => setShareOpen(false)}
-      />
+      <Suspense fallback={<p className="lazy-note">폴라로이드 꾸미기 여는 중…</p>}>
+        <ShareStudio
+          p={p}
+          estimate={estimate}
+          kakaoKey={me.map}
+          fallbackSvg={shareSvg}
+          onBack={() => setShareOpen(false)}
+        />
+      </Suspense>
     );
   }
   return (
@@ -323,7 +326,9 @@ export default function Detail({ id, me, close, login, edit, change }) {
           </div>
         </div>
       )}
-      <SnowMap pos={[p.lat, p.lng]} mark={p} />
+      <Suspense fallback={<p className="lazy-note">지도를 불러오는 중…</p>}>
+        <SnowMap pos={[p.lat, p.lng]} mark={p} />
+      </Suspense>
       {p.visitors?.length > 0 && (
         <section className="visitors">
           <h4>

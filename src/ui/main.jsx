@@ -1,11 +1,10 @@
 import CameraCapture, { markCamera, pendingCamera } from "./CameraCapture";
 import MeltTime from "./MeltTime";
 import { Preview } from "./Melt";
-import { FeedLocation } from "./Location";
 import { locate, warmLocation } from "./locate";
 import SnowPhoto, { Logo } from "./Photo";
 import Traits from "./Traits";
-import React, { useEffect, useState, useRef } from "react";
+import React, { Suspense, lazy, useEffect, useState, useRef } from "react";
 
 import {
   Heart,
@@ -23,7 +22,6 @@ import {
   Clock3,
   Footprints,
 } from "lucide-react";
-import SnowMap from "./Map";
 import Art, { Character, characterUrl } from "./Art";
 import Scene from "./Scene";
 import Crossing, { calm, COVER, REVEAL, warm } from "./Crossing";
@@ -41,6 +39,12 @@ import {
 } from "./season";
 import "./style.css";
 import "./summer.css";
+
+const SnowMap = lazy(() => import("./Map"));
+const FeedLocation = lazy(() =>
+  import("./Location").then((m) => ({ default: m.FeedLocation })),
+);
+const Detail = lazy(() => import("./Detail"));
 async function api(path, body, method = "POST") {
   const r = await fetch(
     "/api" + path,
@@ -823,7 +827,9 @@ function Village({ initialId, change, travel }) {
             </p>
           )}
         {page === 1 ? (
-          <SnowMap version={rev} open={open} area={area} />
+          <Suspense fallback={<p className="lazy-note">지도를 불러오는 중…</p>}>
+            <SnowMap version={rev} open={open} area={area} />
+          </Suspense>
         ) : (
           <>
             <div className={page === 2 ? "grid ranking" : "grid"}>
@@ -914,14 +920,16 @@ function Village({ initialId, change, travel }) {
       {modal && (
         <Dialog close={close}>
           {modal.location ? (
-            <FeedLocation
-              center={center}
-              apply={(c) => {
-                near(c);
-                search("");
-                close();
-              }}
-            />
+            <Suspense fallback={<p className="lazy-note">불러오는 중…</p>}>
+              <FeedLocation
+                center={center}
+                apply={(c) => {
+                  near(c);
+                  search("");
+                  close();
+                }}
+              />
+            </Suspense>
           ) : modal.login ? (
             <div className="login">
               <Art i={0} text />
@@ -955,15 +963,17 @@ function Village({ initialId, change, travel }) {
               open={open}
             />
           ) : (
-            <Detail
-              key={modal.id}
-              id={modal.id}
-              me={me}
-              close={close}
-              login={login}
-              edit={(edit) => show({ edit })}
-              change={change}
-            />
+            <Suspense fallback={<p className="lazy-note">불러오는 중…</p>}>
+              <Detail
+                key={modal.id}
+                id={modal.id}
+                me={me}
+                close={close}
+                login={login}
+                edit={(edit) => show({ edit })}
+                change={change}
+              />
+            </Suspense>
           )}
         </Dialog>
       )}
@@ -1392,7 +1402,12 @@ function Editor({ me, p, open, resumed }) {
           지도에서 선택
         </button>
       </div>
-      <SnowMap pick={(x) => position(x)} pos={b.lat ? [b.lat, b.lng] : null} />
+      <Suspense fallback={<p className="lazy-note">지도를 불러오는 중…</p>}>
+        <SnowMap
+          pick={(x) => position(x)}
+          pos={b.lat ? [b.lat, b.lng] : null}
+        />
+      </Suspense>
       <div className="place" role="status">
         <MapPin />
         {lookup || b.area || "지도에서 등록할 위치를 눌러 주세요."}
@@ -1582,5 +1597,4 @@ function Editor({ me, p, open, resumed }) {
   );
 }
 
-import Detail from "./Detail";
 export { api, Picture, Badge, read, date, notify };
