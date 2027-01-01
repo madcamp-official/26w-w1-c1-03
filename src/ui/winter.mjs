@@ -19,7 +19,7 @@ export function winter() {
     });
   const scale = (...stops) => ["interpolate", ["linear"], ["zoom"], ...stops];
   const match = (...values) => ["in", "class", ...values];
-  // 바다만 칠합니다. 강, 호수, 공원, 숲의 색면은 확대해도 그리지 않습니다.
+  // 바다와 강, 호수만 칠합니다. 공원과 숲의 색면은 확대해도 그리지 않습니다.
   const sea = { filter: match("ocean") };
   add("ocean", "water", "fill", { "fill-color": "#bfd0d8" }, sea);
   add(
@@ -32,6 +32,31 @@ export function winter() {
       "line-opacity": 0.6,
     },
     sea,
+  );
+  add(
+    "rivers",
+    "water",
+    "fill",
+    { "fill-color": "#bfd0d8" },
+    { filter: match("river", "lake", "pond", "dock") },
+  );
+  add(
+    "streams",
+    "waterway",
+    "line",
+    {
+      "line-color": "#bfd0d8",
+      "line-width": scale(8, 0.8, 12, 2, 16, 6),
+    },
+    {
+      minzoom: 8,
+      filter: [
+        "all",
+        match("river", "canal", "stream"),
+        ["!=", "brunnel", "tunnel"],
+      ],
+      layout: { "line-cap": "round", "line-join": "round" },
+    },
   );
   const road = (id, classes, minzoom, color, width) =>
     add(
