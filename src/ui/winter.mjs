@@ -1,11 +1,11 @@
-// A winter atlas drawn from OpenMapTiles geometry, with separate layers for
-// water, coastlines, snow, forest, roads, buildings and Korean labels.
+// A winter atlas drawn from OpenMapTiles geometry, painted like a
+// watercolour: white snow, brown roads, a pale sea and Korean labels.
 export function winter() {
   const layers = [
     {
       id: "snow",
       type: "background",
-      paint: { "background-color": "#fcf3e7" },
+      paint: { "background-color": "#f8f7f4" },
     },
   ];
   const add = (id, source, type, paint, extra = {}) =>
@@ -19,59 +19,53 @@ export function winter() {
     });
   const scale = (...stops) => ["interpolate", ["linear"], ["zoom"], ...stops];
   const match = (...values) => ["in", "class", ...values];
+  // 바다만 칠합니다. 강, 호수, 공원, 숲의 색면은 확대해도 그리지 않습니다.
+  const sea = { filter: match("ocean") };
+  add("ocean", "water", "fill", { "fill-color": "#bfd0d8" }, sea);
   add(
-    "forests",
-    "landcover",
-    "fill",
-    { "fill-color": "#d5eae0", "fill-opacity": 1 },
-    { filter: match("wood") },
-  );
-  add(
-    "parks",
-    "park",
-    "fill",
-    { "fill-color": "#a1d5be", "fill-opacity": 0.7 },
-    { minzoom: 10 },
-  );
-  add("ocean", "water", "fill", { "fill-color": "#6faec1" });
-  add("foam", "water", "line", {
-    "line-color": "#fffefd",
-    "line-width": scale(5, 2, 9, 6, 14, 9),
-    "line-opacity": 0.55,
-  });
-  add("shore", "water", "line", {
-    "line-color": "#e4ffff",
-    "line-width": scale(5, 0.6, 9, 1.6, 14, 3),
-  });
-  add(
-    "rivers",
-    "waterway",
+    "foam",
+    "water",
     "line",
-    { "line-color": "#90ced3", "line-width": scale(9, 0.5, 16, 4) },
-    { minzoom: 9 },
+    {
+      "line-color": "#ffffff",
+      "line-width": scale(5, 2, 9, 6, 14, 9),
+      "line-opacity": 0.6,
+    },
+    sea,
   );
-  add(
+  const road = (id, classes, minzoom, color, width) =>
+    add(
+      id,
+      "transportation",
+      "line",
+      { "line-color": color, "line-width": width },
+      {
+        minzoom,
+        filter: match(...classes),
+        layout: { "line-cap": "round", "line-join": "round" },
+      },
+    );
+  const main = ["motorway", "trunk", "primary"],
+    wide = scale(7, 0.6, 10, 2, 13, 5, 16, 14, 18, 26);
+  road(
     "lanes",
-    "transportation",
-    "line",
-    {
-      "line-color": "#dab79e",
-      "line-opacity": scale(12, 0, 15, 0.52, 18, 0.73),
-      "line-width": scale(12, 0.6, 18, 4),
-    },
-    {
-      minzoom: 12,
-      filter: match(
-        "primary",
-        "secondary",
-        "tertiary",
-        "minor",
-        "motorway",
-        "trunk",
-      ),
-      layout: { "line-cap": "round", "line-join": "round" },
-    },
+    ["minor", "service"],
+    13,
+    "#ddd0c5",
+    scale(13, 1, 16, 6, 18, 14),
   );
+  road(
+    "streets",
+    ["secondary", "tertiary"],
+    10,
+    "#cfbcae",
+    scale(10, 0.8, 13, 3, 16, 10, 18, 20),
+  );
+  road("roads-edge", main, 5, "#a78d7c", [
+    ...wide.slice(0, 3),
+    ...wide.slice(3).map((v, i) => (i % 2 ? v + Math.min(2, v * 0.3) : v)),
+  ]);
+  road("roads", main, 5, "#bfa594", wide);
   const label = (id, source, minzoom, filter, size, color, layout = {}) =>
     add(
       id,
@@ -79,7 +73,7 @@ export function winter() {
       "symbol",
       {
         "text-color": color,
-        "text-halo-color": "#fffaf0",
+        "text-halo-color": "#ffffff",
         "text-halo-width": 2,
       },
       {
@@ -100,7 +94,7 @@ export function winter() {
     16,
     ["has", "name"],
     11,
-    "#93695b",
+    "#5b4a40",
     { "symbol-placement": "line" },
   );
   label(
@@ -109,16 +103,16 @@ export function winter() {
     9,
     match("village", "suburb", "neighbourhood", "quarter", "hamlet"),
     12,
-    "#4e7768",
+    "#4d5f4a",
   );
-  label("town-label", "place", 7, match("town"), 13, "#775658");
+  label("town-label", "place", 7, match("town"), 13, "#4a423d");
   label(
     "cities",
     "place",
     4,
     match("city"),
     scale(5, 12, 9, 17, 14, 20),
-    "#714d48",
+    "#2f2a27",
     { "text-offset": [0, 2.55] },
   );
   return {
