@@ -50,3 +50,10 @@ FROM (VALUES
   ('sample-6','철벽이','해운대의 예시 모래성',true,35.16,129.16,'부산광역시','해운대구',70,'alive',interval '30 minutes','{"wet":0,"face":"love"}')
 ) AS v (kakao_id, name, description, is_maker, latitude, longitude, sido, sigungu, height_cm, status, age, shore)
 JOIN users u ON u.kakao_id = v.kakao_id;
+
+-- 스르륵의 예시 예측값은 만든 지 4시간 뒤입니다.
+INSERT INTO survival_predictions (snowman_id, predicted_gone_at, model_version)
+SELECT s.id, s.made_at + interval '4 hours', 'sample'
+FROM snowmen s JOIN users u ON u.id = s.user_id
+WHERE u.kakao_id = 'sample-6' AND s.name = '스르륵' AND s.status = 'gone' AND s.season = 'summer'
+  AND NOT EXISTS (SELECT 1 FROM survival_predictions p WHERE p.snowman_id = s.id);

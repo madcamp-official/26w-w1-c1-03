@@ -1,17 +1,34 @@
 import type { Metadata } from "next";
 import { db } from "../../../lib/db";
+import { NOSE_AT, noseOf } from "../../../lib/noses.mjs";
 import AppShell from "../../AppShell";
 
 type Props = {
   params: Promise<{ id: string }>;
 };
 
+// 사진이 없는 모래성은 고른 캐릭터와 코를 미리보기 그림으로 씁니다.
+function sandPin(p: {
+  status: string;
+  shore?: { face?: string; nose?: string };
+}) {
+  const face =
+    p.status === "사라짐"
+      ? "gone"
+      : p.status === "녹는 중"
+        ? "melting"
+        : p.shore?.face && p.shore.face in NOSE_AT
+          ? p.shore.face
+          : "hello";
+  return `/sand/pins/${face}-${noseOf(p.shore?.nose)}.png`;
+}
+
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { id } = await params;
   if (!/^\d+$/.test(id)) return { title: "Snowlog" };
   try {
     const { rows } = await db.query(
-      "select id,name,intro,area,status,image,(select season from snowmen where id=feed.id) season from feed where id=$1",
+      "select id,name,intro,area,status,image,(select season from snowmen where id=feed.id) season,(select shore from snowmen where id=feed.id) shore from feed where id=$1",
       [+id],
     );
     const p = rows[0];
@@ -26,7 +43,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     const base = process.env.BASE_URL || "http://localhost:3000";
     const image = p.image
       ? `${base}/api/photo/posts/${p.id}`
-      : `${base}${summer ? "/sand" : ""}/pins/hello.png`;
+      : `${base}${summer ? sandPin(p) : "/pins/hello.png"}`;
     return {
       title,
       description,

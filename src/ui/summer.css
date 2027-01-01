@@ -460,3 +460,21 @@
     transform: perspective(500px) rotateX(-90deg);
   }
 }
+
+/* 더위 식힐 곳: 겨울의 따뜻한 갈색 대신 시원한 바다색 핀 */
+[data-season="summer"] .map .map-spot {
+  background: #f4fdff;
+  color: #1f6f8c;
+  border-color: #3d9cba;
+}
+[data-season="summer"] .map .map-spot.snack {
+  color: #c4475a;
+  border-color: #e5788a;
+}
+[data-season="summer"] .spot-card {
+  background: #f8feff;
+  border-color: #a9d8e4;
+}
+[data-season="summer"] .spot-label {
+  color: #1f6f8c;
+}

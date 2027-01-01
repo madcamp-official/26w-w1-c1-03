@@ -5,6 +5,7 @@ import SnowPhoto from "./Photo";
 import { mood, traitsPin } from "./Art";
 import { skyOf } from "./sky";
 import { groups } from "./groups.mjs";
+import { COOL_SPOTS } from "./coolSpots.mjs";
 import { WARM_SPOTS, visibleSpots, spotMapUrl } from "./warmSpots.mjs";
 import React, { useEffect, useRef, useState } from "react";
 import L from "leaflet";
@@ -41,8 +42,19 @@ import { noseOf } from "../lib/noses.mjs";
 import { ripple, seaside } from "./seaside.mjs";
 import { say, seasonal, summer } from "./season";
 
-// 겨울 간식과 따뜻한 카페는 겨울 지도에만 둡니다.
-const spotsIn = (box, near) => (summer() ? [] : visibleSpots(box, near));
+// 겨울에는 몸 녹일 곳, 여름에는 더위 식힐 곳을 둡니다.
+const spots = () => (summer() ? COOL_SPOTS : WARM_SPOTS);
+const spotsIn = (box, near) => visibleSpots(box, near, "", spots());
+const SPOT_ICONS = {
+  // 붕어빵과 따뜻한 잔
+  snack:
+    '<path d="M4 13c2.5-4.5 7.5-6 12-3.5c2 1.1 3.3 2.5 4 3.5c-.7 1-2 2.4-4 3.5C11.5 19 6.5 17.5 4 13Z"/><path d="M4 13l-2-2.2M4 13l-2 2.2M15.5 12.2h.01"/>',
+  cafe: '<path d="M5 10h10v5a5 5 0 0 1-10 0v-5Zm10 1h2a2.5 2.5 0 0 1 0 5h-2M8 6.5c0-1 .8-1.5.8-2.5M12 6.5c0-1 .8-1.5.8-2.5"/>',
+  // 빙수와 빨대 꽂은 컵
+  bingsu:
+    '<path d="M4 13h16a8 6.5 0 0 1-16 0ZM9 20.5h6M6 13a6 6 0 0 1 12 0M12 4.6h.01"/>',
+  iced: '<path d="M6.5 9h11l-1.4 11.5H7.9ZM5 9h14M12 9l1.6-6H17M10 13h.01M13.5 16h.01"/>',
+};
 const plainPin = () =>
   summer() ? "/sand/pins/hello-pebble.png" : "/pins/hello.png";
 export default function SnowMap({
@@ -80,7 +92,7 @@ export default function SnowMap({
           controls.current?.focusArea?.(rows.map((p) => [p.lat, p.lng]));
           return;
         }
-        const matchedSpots = (summer() ? [] : WARM_SPOTS).filter(
+        const matchedSpots = spots().filter(
           (s) =>
             s.area.includes(q) || s.address.includes(q) || s.name.includes(q),
         );
@@ -116,9 +128,17 @@ export default function SnowMap({
     el.title = s.name + " · 근처 쉴 곳";
     el.setAttribute("aria-label", s.name + " 근처 쉴 곳 보기");
     el.innerHTML =
-      s.kind === "snack"
-        ? '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 13c2.5-4.5 7.5-6 12-3.5c2 1.1 3.3 2.5 4 3.5c-.7 1-2 2.4-4 3.5C11.5 19 6.5 17.5 4 13Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><path d="M4 13l-2-2.2M4 13l-2 2.2M15.5 12.2h.01" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>'
-        : '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 10h10v5a5 5 0 0 1-10 0v-5Zm10 1h2a2.5 2.5 0 0 1 0 5h-2M8 6.5c0-1 .8-1.5.8-2.5M12 6.5c0-1 .8-1.5.8-2.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+      '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">' +
+      SPOT_ICONS[
+        s.kind === "snack"
+          ? summer()
+            ? "bingsu"
+            : "snack"
+          : summer()
+            ? "iced"
+            : "cafe"
+      ] +
+      "</svg>";
     el.onclick = (e) => {
       e.stopPropagation();
       setStack([]);
@@ -631,8 +651,13 @@ export default function SnowMap({
         <aside className="spot-card" aria-label={spot.name}>
           <div className="spot-top">
             <span className="spot-label">
-              근처 몸 녹일 곳 · {spot.kind === "snack" ? "겨울 간식" : "카페"}
-              <em className="spot-partner">제휴</em>
+              {summer() ? "근처 더위 식힐 곳" : "근처 몸 녹일 곳"} ·{" "}
+              {spot.kind !== "snack"
+                ? "카페"
+                : summer()
+                  ? "시원한 간식"
+                  : "겨울 간식"}
+              {spot.perk && <em className="spot-partner">제휴</em>}
             </span>
             <button
               type="button"
@@ -645,7 +670,7 @@ export default function SnowMap({
           </div>
           <strong>{spot.name}</strong>
           <p className="spot-menu">{spot.menu}</p>
-          <p className="spot-perk">{spot.perk}</p>
+          {spot.perk && <p className="spot-perk">{spot.perk}</p>}
           <div className="spot-foot">
             <span>{spot.address}</span>
             <a href={spotMapUrl(spot)} target="_blank" rel="noreferrer">

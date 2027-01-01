@@ -124,11 +124,11 @@ export const WARM_SPOTS = [
   },
 ];
 
-export function visibleSpots(bounds, near, area = "") {
+export function visibleSpots(bounds, near, area = "", spots = WARM_SPOTS) {
   if (!near || !bounds) return [];
   const [south, north, west, east] = bounds;
   const q = area.trim();
-  return WARM_SPOTS.filter(
+  return spots.filter(
     (s) =>
       s.lat >= south &&
       s.lat <= north &&
