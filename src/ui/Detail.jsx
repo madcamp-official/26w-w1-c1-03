@@ -100,7 +100,7 @@ export default function Detail({ id, me, close, login, edit }) {
         <Picture p={p} detail />
         <Badge p={p} />
       </div>
-      <p>{p.intro}</p>
+      <p className="intro">{p.intro}</p>
       <small>
         {p.nickname} · {p.maker === "made" ? "직접 만듦" : "발견함"} ·{" "}
         {p.visibility === "exact" ? "정확한 위치" : "대략적 위치"} · 등록{" "}
@@ -109,9 +109,13 @@ export default function Detail({ id, me, close, login, edit }) {
         촬영 {date(p.taken)} · {p.area} · {p.gps ? "GPS" : "직접 지정"}
       </small>
       <Melt f={forecast} />
-      <div className="line">
-        <button onClick={() => act("like", { liked: !p.liked })}>
-          <Heart fill={p.liked ? "pink" : "none"} />
+      <div className="line actions">
+        <button
+          aria-label={"좋아요 " + p.hearts + "개"}
+          aria-pressed={!!p.liked}
+          onClick={() => act("like", { liked: !p.liked })}
+        >
+          <Heart className={p.liked ? "liked" : ""} />
           {p.hearts}
         </button>
         <button
@@ -177,7 +181,7 @@ export default function Detail({ id, me, close, login, edit }) {
       )}
       <h3>댓글 {p.replies}</h3>
       {p.comments.map((c) => (
-        <p key={c.id}>
+        <p className="comment" key={c.id}>
           <b>{c.nickname}</b> {c.body}
         </p>
       ))}

@@ -17,11 +17,12 @@ import {
   X,
   Camera,
   LocateFixed,
-  ArrowUpRight,
   Search,
 } from "lucide-react";
 import SnowMap from "./Map";
-import Art from "./Art";
+import Art, { Snowman } from "./Art";
+import Scene from "./Scene";
+import Snowfall from "./Snowfall";
 import "./style.css";
 async function api(path, body, method = "POST") {
   const r = await fetch(
@@ -76,14 +77,33 @@ function Picture({ p, detail = false }) {
     );
   return <Art i={p.sample} />;
 }
-function Badge({ p }) {
+// 상태에 따라 눈사람이 점점 녹아내리는 작은 그림
+function State({ n }) {
   return (
-    <span
-      className={"badge b" + ["생존 중", "녹는 중", "사라짐"].indexOf(p.status)}
-    >
-      ● {p.status}
+    <svg className="state" viewBox="0 0 20 20" aria-hidden="true">
+      {n === 0 && (
+        <path d="M10 1a4.4 4.4 0 0 1 3.3 7.3a5.8 5.8 0 1 1-6.6 0A4.4 4.4 0 0 1 10 1" />
+      )}
+      {n === 1 && (
+        <path d="M10 6a4 4 0 0 1 3.9 4.8q1.7 1.2 1.7 3.2q3.4.6 3.4 2.3q0 2.2-9 2.2t-9-2.2q0-1.7 3.4-2.3q0-2 1.7-3.2A4 4 0 0 1 10 6" />
+      )}
+      {n === 2 && <ellipse cx="10" cy="15.5" rx="9" ry="3" />}
+    </svg>
+  );
+}
+function Badge({ p }) {
+  const n = ["생존 중", "녹는 중", "사라짐"].indexOf(p.status);
+  return (
+    <span className={"badge b" + n}>
+      <State n={n} />
+      {p.status}
     </span>
   );
+}
+function reason(p) {
+  if (p.reason === "주변")
+    return "주변 " + (p.km < 0.1 ? "100m 이내" : p.km.toFixed(1) + "km");
+  return p.reason === "인기" ? "전국 인기" : p.reason;
 }
 export default function App() {
   const [me, user] = useState({}),
@@ -192,23 +212,26 @@ export default function App() {
           </button>
         </div>
       </header>
+      {page === 0 && (
+        <section className="hero">
+          <Scene />
+          <Snowfall />
+          <div aria-hidden="true" className="garland" />
+          <div className="shell">
+            <h1>
+              오늘 만난 눈사람을
+              <br />
+              지도에 남겨보세요
+            </h1>
+            <p>녹기 전에 사진과 위치를 남기면 언제쯤 사라질지도 알려드려요.</p>
+            <button onClick={() => navigate(1)}>
+              <Map />
+              지도에서 둘러보기
+            </button>
+          </div>
+        </section>
+      )}
       <main className="shell">
-        {page === 0 && (
-          <section className="hero">
-            <div>
-              <b>❄ &nbsp; WINTER LOG</b>
-              <h1>
-                오늘 만난 눈사람을
-                <br />
-                지도에 남겨보세요
-              </h1>
-              <button onClick={() => navigate(1)}>
-                지도에서 둘러보기 <ArrowUpRight />
-              </button>
-            </div>
-            <Art />
-          </section>
-        )}
         <div className="line">
           <h2>
             {
@@ -231,7 +254,8 @@ export default function App() {
             <label className="search">
               <Search />
               <input
-                placeholder={sort === "mix" ? "지역 검색" : "지역 검색"}
+                aria-label="지역 검색"
+                placeholder="지역 검색"
                 value={area}
                 onChange={(e) => search(e.target.value)}
               />
@@ -291,30 +315,34 @@ export default function App() {
           <SnowMap version={rev} open={open} area={area} />
         ) : (
           <>
-            <div className="grid">
+            <div className={page === 2 ? "grid ranking" : "grid"}>
               {rows.map((p, i) => (
-                <button className="card" key={p.id} onClick={() => open(p.id)}>
+                <button
+                  className={p.status === "사라짐" ? "card gone" : "card"}
+                  key={p.id}
+                  onClick={() => open(p.id)}
+                >
                   <div className="cover">
                     <Picture p={p} />
                     <Badge p={p} />
-                    {page === 0 && sort === "mix" && p.reason && (
-                      <strong>
-                        {p.reason === "주변"
-                          ? "주변 " +
-                            (p.km < 0.1 ? "100m 이내" : p.km.toFixed(1) + "km")
-                          : p.reason === "인기"
-                            ? "전국 인기"
-                            : p.reason}
+                    {page === 2 && (
+                      <strong className="rank">
+                        {i + 1}
+                        <small>위</small>
                       </strong>
                     )}
-                    {page === 2 && <strong>#{i + 1}</strong>}
                   </div>
                   <div className="caption">
-                    <h3>{p.name}</h3>
+                    <h3>
+                      {p.name}
+                      {page === 0 && sort === "mix" && p.reason && (
+                        <span>{reason(p)}</span>
+                      )}
+                    </h3>
                     <div className="meta">
                       <MapPin />
                       <span>{p.area}</span>
-                      <Heart fill={p.liked ? "#ff8796" : "none"} />
+                      <Heart className={p.liked ? "liked" : ""} />
                       {p.hearts}
                       <MessageCircle />
                       {p.replies}
@@ -323,9 +351,23 @@ export default function App() {
                 </button>
               ))}
             </div>
-            {!rows.length && <p>{error || "해당하는 눈사람이 없어요."}</p>}
+            {!rows.length && (
+              <div className="empty">
+                <svg viewBox="100 0 280 300" aria-hidden="true">
+                  <Snowman i={2} id="empty" />
+                </svg>
+                <p>{error || "해당하는 눈사람이 없어요."}</p>
+                {!error && page === 3 && filter === "mine" && (
+                  <button className="primary" onClick={add}>
+                    <Plus />
+                    눈사람 등록
+                  </button>
+                )}
+              </div>
+            )}
             {more && (
               <button
+                className="more"
                 onClick={async () => {
                   const a = await api(path + "&offset=" + rows.length);
                   set([...rows, ...a]);
@@ -353,7 +395,8 @@ export default function App() {
               }}
             />
           ) : modal.login ? (
-            <>
+            <div className="login">
+              <Art i={2} />
               <h2>눈사람 지도 로그인</h2>
               {me.kakao && (
                 <form action="/api/auth/kakao">
@@ -366,7 +409,7 @@ export default function App() {
                   <button className="primary">체험 계정으로 시작</button>
                 </form>
               )}
-            </>
+            </div>
           ) : modal.edit ? (
             <Editor me={me} p={modal.edit} open={open} />
           ) : (
