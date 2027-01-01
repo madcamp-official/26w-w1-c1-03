@@ -21,6 +21,33 @@ import { toast } from "./toast";
 import { brand, say, summer } from "./season";
 import { noseOf, noseSvg } from "../lib/noses.mjs";
 
+let kakaoSdkPromise = null;
+function loadKakaoSdk(key) {
+  if (!key) return Promise.reject(new Error("카카오 공유 키가 설정되지 않았어요."));
+  if (window.Kakao) {
+    if (!window.Kakao.isInitialized()) window.Kakao.init(key);
+    return Promise.resolve(window.Kakao);
+  }
+  if (!kakaoSdkPromise) {
+    kakaoSdkPromise = new Promise((resolve, reject) => {
+      const s = document.createElement("script");
+      s.src = "https://t1.kakaocdn.net/kakao_js_sdk/2.7.4/kakao.min.js";
+      s.async = true;
+      s.onload = () => {
+        if (!window.Kakao) return reject(new Error("카카오 SDK 로드 실패"));
+        if (!window.Kakao.isInitialized()) window.Kakao.init(key);
+        resolve(window.Kakao);
+      };
+      s.onerror = () => {
+        kakaoSdkPromise = null;
+        reject(new Error("카카오 SDK를 불러오지 못했어요."));
+      };
+      document.head.appendChild(s);
+    });
+  }
+  return kakaoSdkPromise;
+}
+
 const CANVAS_W = 760;
 const CANVAS_H = 960;
 const CARD = { x: 86, y: 92, w: 588, h: 766 };
@@ -313,6 +340,7 @@ function postUrl(id) {
 export default function ShareStudio({
   p,
   estimate,
+  kakaoKey,
   fallbackSvg,
   onBack,
 }) {
@@ -757,95 +785,99 @@ export default function ShareStudio({
     }
   }
 
-  async function shareImageToApp(sheet, app) {
+  async function shareKakao(sheet) {
+    setBusy(true);
+    try {
+      const Kakao = await loadKakaoSdk(kakaoKey);
+      const shareUrl = sheet.url;
+      let imageUrl = sheet.imageUrl;
+      try {
+        const file = new File([sheet.blob], `${filePrefix}-${p.id}.png`, {
+          type: "image/png",
+        });
+        const uploaded = await Kakao.Share.uploadImage({ file: [file] });
+        if (uploaded?.infos?.original?.url) {
+          imageUrl = uploaded.infos.original.url;
+        }
+      } catch {
+        // 서버 스냅샷 이미지 URL 폴백
+      }
+      if (!imageUrl) {
+        throw new Error("카카오 공유 이미지를 준비하지 못했어요.");
+      }
+      Kakao.Share.sendDefault({
+        objectType: "feed",
+        content: {
+          title: p.name,
+          description:
+            memo.trim() ||
+            (p.area ? `${p.area}의 ${say("눈사람")}` : say("우리 동네 눈사람")),
+          imageUrl,
+          imageWidth: CANVAS_W,
+          imageHeight: CANVAS_H,
+          link: {
+            mobileWebUrl: shareUrl,
+            webUrl: shareUrl,
+          },
+        },
+        buttons: [
+          {
+            title: say("눈사람 보러가기"),
+            link: {
+              mobileWebUrl: shareUrl,
+              webUrl: shareUrl,
+            },
+          },
+        ],
+      });
+    } catch (e) {
+      toast(
+        e?.message || "카카오톡을 열지 못했어요. 링크 복사나 PNG 저장을 이용해 주세요.",
+        "error",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function sharePhotoFile(sheet, { forInstagram = false } = {}) {
     setBusy(true);
     try {
       const file = new File([sheet.blob], `${filePrefix}-${p.id}.png`, {
         type: "image/png",
       });
+      const title = `${p.name} · ${appName}`;
+      const desc =
+        memo.trim() ||
+        `${p.area ? `${p.area}에서 만난 ` : ""}${say("눈사람")} '${p.name}'`;
 
-      // 1. OS 이미지 직접 공유 지원 시 (iOS·Android 등): 순수 폴라로이드 사진 파일만 바로 전송!
+      // 1. OS 이미지 파일 직접 공유 지원 시 (Safari · Chrome 모바일 등)
       if (navigator.canShare?.({ files: [file] })) {
         await navigator.share({ files: [file] });
         return;
       }
 
-      // 2. 데스크톱 등 파일 공유 미지원 브라우저: 카드 링크가 아닌 '순수 이미지' 자체를 복사/저장
-      let copiedImg = false;
-      if (navigator.clipboard?.write && typeof ClipboardItem !== "undefined") {
-        try {
-          await navigator.clipboard.write([
-            new ClipboardItem({ "image/png": sheet.blob }),
-          ]);
-          copiedImg = true;
-        } catch {
-          // 클립보드 실패 시 PNG 다운로드로 폴백
-        }
-      }
-      if (!copiedImg) {
-        const a = document.createElement("a");
-        a.href = URL.createObjectURL(sheet.blob);
-        a.download = file.name;
-        a.click();
-        setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-      }
-
-      if (app === "kakao") {
-        const isMac = /Mac|iPhone|iPad/i.test(navigator.platform || navigator.userAgent);
-        toast(
-          copiedImg
-            ? `폴라로이드 이미지를 복사했어요! 카톡 채팅방에 바로 붙여넣기(${isMac ? "⌘V" : "Ctrl+V"}) 하세요.`
-            : "폴라로이드 이미지를 저장했어요! 카톡 채팅방에 사진으로 바로 보내세요.",
-          "ok",
-        );
+      // 2. 파일 공유를 막는 환경(카톡 인앱 브라우저 등): 인스타가 아니면 OS 링크 공유 시도
+      if (!forInstagram && navigator.share) {
+        await navigator.share({ title, text: desc, url: sheet.url });
         return;
       }
 
-      const appMeta = {
-        instagram: ["인스타그램", "https://www.instagram.com/"],
-        facebook: [
-          "Facebook",
-          "https://www.facebook.com/",
-        ],
-        whatsapp: [
-          "WhatsApp",
-          "https://web.whatsapp.com/",
-        ],
-        x: [
-          "X",
-          "https://x.com/compose/post",
-        ],
-        band: [
-          "밴드",
-          "https://band.us/",
-        ],
-        mail: [
-          "이메일",
-          `mailto:?subject=${encodeURIComponent(`${p.name} · ${appName}`)}`,
-        ],
-      }[app];
-
-      if (appMeta) {
-        const [label, href] = appMeta;
-        if (app === "mail") location.href = href;
-        else window.open(href, "_blank", "noopener,noreferrer");
-        toast(
-          copiedImg
-            ? `폴라로이드 이미지를 복사했어요! ${label}에 바로 붙여넣어 사진으로 올리세요.`
-            : `폴라로이드 이미지를 저장했어요! ${label}에 사진으로 첨부해 올리세요.`,
-          "ok",
-        );
+      // 3. 그 외 환경: PNG 바로 저장 (인스타는 저장 후 인스타그램 열기)
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(sheet.blob);
+      a.download = file.name;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+      if (forInstagram) {
+        window.open("https://www.instagram.com/", "_blank", "noopener,noreferrer");
+        toast("폴라로이드 사진을 저장했어요! 인스타그램에서 바로 올려보세요.", "ok");
       } else {
-        toast(
-          copiedImg
-            ? "폴라로이드 이미지를 복사했어요! 원하는 앱에 바로 붙여넣으세요."
-            : "폴라로이드 이미지를 저장했어요! 원하는 앱에 사진으로 올려보세요.",
-          "ok",
-        );
+        toast("폴라로이드 사진을 저장했어요!", "ok");
       }
     } catch (e) {
       if (e?.name !== "AbortError") {
-        toast("이미지 공유를 완료하지 못했어요. PNG 저장을 이용해 주세요.", "error");
+        toast("공유를 완료하지 못했어요. PNG 저장이나 링크 복사를 이용해 주세요.", "error");
       }
     } finally {
       setBusy(false);
@@ -887,6 +919,11 @@ export default function ShareStudio({
     const shareDesc =
       memo.trim() ||
       `${p.area ? `${p.area}에서 만난 ` : ""}${say("눈사람")} '${p.name}'`;
+    const encUrl = encodeURIComponent(shareSheet.url);
+    const encText = encodeURIComponent(`${shareDesc} · ${appName}`);
+    const encMailBody = encodeURIComponent(
+      `${shareDesc}\n\n${shareSheet.url}`,
+    );
     const hostLabel =
       typeof location !== "undefined" ? location.host : "snowlog.madcamp-kaist.org";
 
@@ -946,25 +983,27 @@ export default function ShareStudio({
           </button>
         </div>
 
-        <div className="sheet-apps" role="group" aria-label="이미지로 공유할 앱 선택">
+        <div className="sheet-apps" role="group" aria-label="공유할 앱 선택">
+          {kakaoKey && (
+            <button
+              type="button"
+              className="sheet-app-btn"
+              disabled={busy}
+              onClick={() => shareKakao(shareSheet)}
+            >
+              <span className="sheet-app-circle kakao" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="currentColor">
+                  <path d="M12 4C7.03 4 3 7.13 3 11c0 2.48 1.66 4.66 4.16 5.9l-.95 3.55c-.08.3.26.54.52.36l4.23-2.84c.34.02.69.03 1.04.03 4.97 0 9-3.13 9-7s-4.03-7-9-7Z" />
+                </svg>
+              </span>
+              <span>카카오톡</span>
+            </button>
+          )}
           <button
             type="button"
             className="sheet-app-btn"
             disabled={busy}
-            onClick={() => shareImageToApp(shareSheet, "kakao")}
-          >
-            <span className="sheet-app-circle kakao" aria-hidden="true">
-              <svg viewBox="0 0 24 24" fill="currentColor">
-                <path d="M12 4C7.03 4 3 7.13 3 11c0 2.48 1.66 4.66 4.16 5.9l-.95 3.55c-.08.3.26.54.52.36l4.23-2.84c.34.02.69.03 1.04.03 4.97 0 9-3.13 9-7s-4.03-7-9-7Z" />
-              </svg>
-            </span>
-            <span>카카오톡</span>
-          </button>
-          <button
-            type="button"
-            className="sheet-app-btn"
-            disabled={busy}
-            onClick={() => shareImageToApp(shareSheet, "instagram")}
+            onClick={() => sharePhotoFile(shareSheet, { forInstagram: true })}
           >
             <span className="sheet-app-circle insta-app" aria-hidden="true">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
@@ -975,11 +1014,11 @@ export default function ShareStudio({
             </span>
             <span>인스타그램</span>
           </button>
-          <button
-            type="button"
+          <a
             className="sheet-app-btn"
-            disabled={busy}
-            onClick={() => shareImageToApp(shareSheet, "facebook")}
+            href={`https://www.facebook.com/sharer/sharer.php?u=${encUrl}`}
+            target="_blank"
+            rel="noreferrer"
           >
             <span className="sheet-app-circle fb" aria-hidden="true">
               <svg viewBox="0 0 24 24" fill="currentColor">
@@ -987,12 +1026,12 @@ export default function ShareStudio({
               </svg>
             </span>
             <span>Facebook</span>
-          </button>
-          <button
-            type="button"
+          </a>
+          <a
             className="sheet-app-btn"
-            disabled={busy}
-            onClick={() => shareImageToApp(shareSheet, "whatsapp")}
+            href={`https://wa.me/?text=${encodeURIComponent(`${shareDesc}\n${shareSheet.url}`)}`}
+            target="_blank"
+            rel="noreferrer"
           >
             <span className="sheet-app-circle wa" aria-hidden="true">
               <svg viewBox="0 0 24 24" fill="currentColor">
@@ -1000,12 +1039,12 @@ export default function ShareStudio({
               </svg>
             </span>
             <span>WhatsApp</span>
-          </button>
-          <button
-            type="button"
+          </a>
+          <a
             className="sheet-app-btn"
-            disabled={busy}
-            onClick={() => shareImageToApp(shareSheet, "x")}
+            href={`https://twitter.com/intent/tweet?text=${encText}&url=${encUrl}`}
+            target="_blank"
+            rel="noreferrer"
           >
             <span className="sheet-app-circle x" aria-hidden="true">
               <svg viewBox="0 0 24 24" fill="currentColor">
@@ -1013,12 +1052,12 @@ export default function ShareStudio({
               </svg>
             </span>
             <span>X</span>
-          </button>
-          <button
-            type="button"
+          </a>
+          <a
             className="sheet-app-btn"
-            disabled={busy}
-            onClick={() => shareImageToApp(shareSheet, "band")}
+            href={`https://band.us/plugin/share?body=${encText}%0A${encUrl}&route=${encUrl}`}
+            target="_blank"
+            rel="noreferrer"
           >
             <span className="sheet-app-circle band" aria-hidden="true">
               <svg viewBox="0 0 24 24" fill="currentColor">
@@ -1026,24 +1065,22 @@ export default function ShareStudio({
               </svg>
             </span>
             <span>밴드</span>
-          </button>
-          <button
-            type="button"
+          </a>
+          <a
             className="sheet-app-btn"
-            disabled={busy}
-            onClick={() => shareImageToApp(shareSheet, "mail")}
+            href={`mailto:?subject=${encodeURIComponent(shareTitle)}&body=${encMailBody}`}
           >
             <span className="sheet-app-circle mail" aria-hidden="true">
               <Mail />
             </span>
             <span>이메일</span>
-          </button>
+          </a>
           {canNativeShare && (
             <button
               type="button"
               className="sheet-app-btn"
               disabled={busy}
-              onClick={() => shareImageToApp(shareSheet, "native")}
+              onClick={() => sharePhotoFile(shareSheet)}
             >
               <span className="sheet-app-circle more" aria-hidden="true">
                 <Share2 />
@@ -1058,7 +1095,7 @@ export default function ShareStudio({
             type="button"
             className="primary"
             disabled={busy}
-            onClick={() => shareImageToApp(shareSheet, "native")}
+            onClick={() => sharePhotoFile(shareSheet)}
           >
             <Share2 />
             이미지로 바로 공유
