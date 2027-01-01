@@ -1359,6 +1359,8 @@ select {
 }
 
 select {
+  display: inline-flex;
+  align-items: center;
   appearance: none;
   -webkit-appearance: none;
   padding-right: 36px;
@@ -1367,6 +1369,10 @@ select {
   background-position: right 12px center;
   background-size: 16px 16px;
   cursor: pointer;
+}
+
+select::picker-icon {
+  display: none;
 }
 
 input:focus,
