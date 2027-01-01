@@ -1,3 +1,4 @@
+import CameraCapture, { markCamera, pendingCamera } from "./CameraCapture";
 import MeltTime from "./MeltTime";
 import { Preview } from "./Melt";
 import { FeedLocation } from "./Location";
@@ -198,11 +199,17 @@ function useCountdowns(rows, rev) {
   useEffect(() => {
     if (!ids) return;
     let live = true;
-    api("/countdown?ids=" + ids)
-      .then((data) => {
-        if (live) setMap((prev) => ({ ...prev, ...data }));
-      })
-      .catch(() => {});
+    const list = ids.split(",");
+    // The countdown endpoint accepts at most 48 IDs per request.
+    async function load() {
+      for (let i = 0; live && i < list.length; i += 48) {
+        const data = await api(
+          "/countdown?ids=" + list.slice(i, i + 48).join(","),
+        ).catch(() => null);
+        if (live && data) setMap((prev) => ({ ...prev, ...data }));
+      }
+    }
+    load();
     return () => {
       live = false;
     };
@@ -313,8 +320,33 @@ function Village({ initialId, change, travel }) {
     const t = setInterval(() => setNow(Date.now()), 60000);
     return () => clearInterval(t);
   }, []);
+  const [accountError, setAccountError] = useState(false);
+  const restored = useRef(false);
   useEffect(() => {
-    api(seasonal("/me")).then(user).catch(notify);
+    let live = true;
+    async function checkAccount() {
+      try {
+        const current = await api(seasonal("/me"));
+        if (!live) return;
+        user(current);
+        setAccountError(false);
+        if (!restored.current && pendingCamera() && location.pathname === "/") {
+          restored.current = true;
+          if (current.name) {
+            markCamera(false);
+            show({ edit: {}, resumed: true });
+          } else show({ login: true, resumed: true });
+        }
+      } catch {
+        if (live) setAccountError(true);
+      }
+    }
+    checkAccount();
+    window.addEventListener("online", checkAccount);
+    return () => {
+      live = false;
+      window.removeEventListener("online", checkAccount);
+    };
   }, [rev]);
   useEffect(() => {
     warmLocation();
@@ -358,12 +390,38 @@ function Village({ initialId, change, travel }) {
               : "",
       }),
   );
+  const feedRequest = useRef(null);
+  const [loadingMore, setLoadingMore] = useState(false);
+  async function loadMore() {
+    const request = feedRequest.current;
+    if (!request?.ready || request.loading || request.path !== path) return;
+    request.loading = true;
+    setLoadingMore(true);
+    try {
+      const data = await api(path + "&offset=" + request.offset);
+      if (feedRequest.current !== request) return;
+      request.offset += data.length;
+      const seen = new Set(rows.map((row) => row.id));
+      set([...rows, ...data.filter((row) => !seen.has(row.id))]);
+      next(data.length === 24);
+    } catch (e) {
+      if (feedRequest.current === request) notify(e);
+    } finally {
+      request.loading = false;
+      if (feedRequest.current === request) setLoadingMore(false);
+    }
+  }
   useEffect(() => {
     let live = true;
+    const request = { path, ready: false, loading: false, offset: 0 };
+    feedRequest.current = request;
     if (page !== 1)
       api(path)
         .then((a) => {
           if (live) {
+            request.ready = true;
+            request.offset = a.length;
+            setLoadingMore(false);
             fail("");
             set(a);
             next(a.length === 24);
@@ -371,20 +429,25 @@ function Village({ initialId, change, travel }) {
         })
         .catch((e) => {
           if (live) {
+            setLoadingMore(false);
+            next(false);
             set([]);
             fail(e.message);
           }
         });
     return () => {
       live = false;
+      feedRequest.current = null;
     };
   }, [path, rev, page, me.name]);
   const open = (id) => {
+    markCamera(false);
     history.replaceState(null, "", "/post/" + id);
     show({ id });
     refresh((v) => v + 1);
   };
   const close = () => {
+    markCamera(false);
     history.replaceState(null, "", "/");
     show(null);
     refresh((v) => v + 1);
@@ -403,7 +466,16 @@ function Village({ initialId, change, travel }) {
     search("");
     window.scrollTo(0, 0);
   }
-  const add = () => (me.name ? show({ edit: {} }) : login());
+  const add = () => {
+    if (accountError) {
+      refresh((v) => v + 1);
+      return notify("연결을 다시 확인하고 있어요. 잠시 후 등록해 주세요.");
+    }
+    if (me.demo === undefined)
+      return notify("로그인을 확인 중이에요. 잠시 후 다시 눌러 주세요.");
+    if (me.name) show({ edit: {} });
+    else login();
+  };
   return (
     <>
       <header>
@@ -431,10 +503,19 @@ function Village({ initialId, change, travel }) {
           </nav>
           <button
             className="account"
-            onClick={me.name ? () => navigate(3) : login}
+            disabled={!me.name && me.demo === undefined && !accountError}
+            onClick={
+              accountError
+                ? () => refresh((v) => v + 1)
+                : me.name
+                  ? () => navigate(3)
+                  : login
+            }
           >
             <UserRound />
-            {me.name || "로그인"}
+            {accountError
+              ? "연결 재시도"
+              : me.name || (me.demo === undefined ? "확인 중…" : "로그인")}
           </button>
           <button className="primary add" onClick={add}>
             <Plus />
@@ -773,13 +854,10 @@ function Village({ initialId, change, travel }) {
             {more && (
               <button
                 className="more"
-                onClick={async () => {
-                  const a = await api(path + "&offset=" + rows.length);
-                  set([...rows, ...a]);
-                  next(a.length === 24);
-                }}
+                disabled={loadingMore}
+                onClick={loadMore}
               >
-                더 보기
+                {loadingMore ? "불러오는 중…" : "더 보기"}
               </button>
             )}
           </>
@@ -806,6 +884,12 @@ function Village({ initialId, change, travel }) {
                 <Logo />
                 로그인
               </h2>
+              {modal.resumed && (
+                <p>
+                  촬영 중 로그인 연결이 끊겼어요. 다시 로그인하면 등록창으로
+                  돌아갑니다.
+                </p>
+              )}
               {me.kakao && (
                 <form action="/api/auth/kakao">
                   <button className="yellow">카카오로 시작하기</button>
@@ -819,7 +903,12 @@ function Village({ initialId, change, travel }) {
               )}
             </div>
           ) : modal.edit ? (
-            <Editor me={me} p={modal.edit} open={open} />
+            <Editor
+              resumed={modal.resumed}
+              me={me}
+              p={modal.edit}
+              open={open}
+            />
           ) : (
             <Detail
               key={modal.id}
@@ -858,6 +947,7 @@ function Dialog({ children, close }) {
           <X />
         </button>
         {children}
+        <ToastHost />
       </article>
     </dialog>
   );
@@ -873,7 +963,44 @@ async function read(file) {
   img.close();
   return c.toDataURL("image/jpeg", 0.87);
 }
-function Editor({ me, p, open }) {
+function Editor({ me, p, open, resumed }) {
+  const [cameraOpen, setCameraOpen] = useState(false);
+  const [feedback, setFeedback] = useState(
+    resumed
+      ? "촬영 중 페이지가 다시 열렸어요. 다시 촬영하거나 앨범에서 사진을 선택해 주세요."
+      : "",
+  );
+  function beginCamera() {
+    if (!p.id) markCamera(true);
+    setFeedback("");
+    setCameraOpen(true);
+  }
+  function cancelCamera() {
+    markCamera(false);
+    setCameraOpen(false);
+  }
+  async function acceptPhoto(photo, camera, shot, spot) {
+    cancelCamera();
+    setFeedback("");
+    patch({
+      analysis: null,
+      traits: {},
+      source: camera ? "camera" : "upload",
+      photo,
+      instagram: "",
+      taken: shot > 0 && shot <= stamp() ? shot : camera ? stamp() : b.taken,
+    });
+    setAi("");
+    setVerifiedPhoto("");
+    if (camera) gps();
+    else if (Number.isFinite(spot?.latitude + spot?.longitude)) {
+      toast("사진에 남은 위치를 불러왔어요. 지도에서 확인해 주세요.");
+      position([spot.latitude, spot.longitude]);
+    }
+    if (summer() && !camera && !(shot > 0))
+      toast("사진에 찍은 시각이 없어요. 찍은 때를 직접 맞춰 주세요.");
+    if (me.ai) await analyze(photo);
+  }
   const [b, set] = useState(() => ({
     maker: "made",
     visibility: "approximate",
@@ -943,6 +1070,9 @@ function Editor({ me, p, open }) {
   async function upload(e, camera) {
     const file = e.target.files[0];
     if (!file) return;
+    e.target.value = "";
+    wait(true);
+    setFeedback("사진을 읽는 중이에요…");
     try {
       const meta = await import("exifr")
         .then((m) => m.parse(file, ["DateTimeOriginal", "CreateDate"]))
@@ -953,29 +1083,11 @@ function Editor({ me, p, open }) {
         summer() && !camera
           ? await import("exifr").then((m) => m.gps(file)).catch(() => null)
           : null;
-      const photo = await read(file);
-      patch({
-        analysis: null,
-        traits: {},
-        source: camera ? "camera" : "upload",
-        photo,
-        instagram: "",
-        taken: shot > 0 && shot <= stamp() ? shot : camera ? stamp() : b.taken,
-      });
-      setAi("");
-      setVerifiedPhoto("");
-      if (camera) {
-        toast("촬영 위치로 현재 위치를 불러오고 있어요.");
-        gps();
-      } else if (Number.isFinite(spot?.latitude + spot?.longitude)) {
-        toast("사진에 남은 위치를 불러왔어요. 지도에서 확인해 주세요.");
-        position([spot.latitude, spot.longitude]);
-      }
-      if (summer() && !camera && !(shot > 0))
-        toast("사진에 찍은 시각이 없어요. 찍은 때를 직접 맞춰 주세요.");
-      if (me.ai) await analyze(photo);
+      await acceptPhoto(await read(file), camera, shot, spot);
     } catch {
-      toast("다른 사진을 선택해 주세요.", "error");
+      setFeedback("사진을 읽을 수 없어요. 다른 사진을 선택해 주세요.");
+    } finally {
+      wait(false);
     }
   }
   async function analyze(photo) {
@@ -1035,21 +1147,43 @@ function Editor({ me, p, open }) {
   return (
     <form onSubmit={submit}>
       <h2>{say("눈사람 ") + (p.id ? "수정" : "등록")}</h2>
-      <div className="pair">
-        {[false, true].map((c) => (
-          <label key={String(c)} className="upload">
-            {c ? <Camera /> : <Images />}
-            {c ? "직접 촬영" : "사진 선택"}
-            <input
-              hidden
-              type="file"
-              accept="image/*"
-              capture={c ? "environment" : undefined}
-              onChange={(e) => upload(e, c)}
-            />
-          </label>
-        ))}
-      </div>
+      {feedback && <p role="status">{feedback}</p>}
+      {cameraOpen ? (
+        <CameraCapture
+          onPhoto={(photo) => acceptPhoto(photo, true)}
+          onCancel={cancelCamera}
+        />
+      ) : (
+        <div className="pair">
+          {[false, true].map((c) =>
+            c && /KAKAOTALK/i.test(navigator.userAgent) ? (
+              <button
+                key="camera"
+                className="upload"
+                disabled={busy}
+                type="button"
+                onClick={beginCamera}
+              >
+                <Camera />
+                직접 촬영
+              </button>
+            ) : (
+              <label key={String(c)} className="upload">
+                {c ? <Camera /> : <Images />}
+                {c ? "직접 촬영" : "사진 선택"}
+                <input
+                  hidden
+                  type="file"
+                  accept="image/*"
+                  disabled={busy}
+                  capture={c ? "environment" : undefined}
+                  onChange={(e) => upload(e, c)}
+                />
+              </label>
+            ),
+          )}
+        </div>
+      )}
       {me.ai && (
         <small className="terms">
           {summer()
@@ -1384,7 +1518,7 @@ function Editor({ me, p, open }) {
           b.shore?.wet != null && <TidePreview b={b} />
         ))}
       <button
-        disabled={busy || blocked || lookup.endsWith("…")}
+        disabled={cameraOpen || busy || blocked || lookup.endsWith("…")}
         className="primary"
       >
         {ai === "reading"
