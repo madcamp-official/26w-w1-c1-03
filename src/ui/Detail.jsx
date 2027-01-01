@@ -1,3 +1,4 @@
+import MeltTime from "./MeltTime";
 import { Melt, useForecast, summary } from "./Melt";
 import SnowPhoto from "./Photo";
 import React, { useEffect, useState, useEffectEvent } from "react";
@@ -235,6 +236,7 @@ export default function Detail({ id, me, close, login, edit }) {
       toast(postUrl(p.id));
     }
   }
+  const visitClosed = p.status === "사라짐" && !p.visited;
   async function verifyGps() {
     if (!me.name) return login();
     setVerifying("gps");
@@ -300,7 +302,11 @@ export default function Detail({ id, me, close, login, edit }) {
         <span>{p.gps ? "GPS 기록" : "지도 지정"}</span>
         <span>등록 {date(p.created)}</span>
       </div>
-      <Melt f={forecast} />
+      {p.status === "사라짐" ? (
+        <MeltTime p={p} now={now} />
+      ) : (
+        <Melt f={forecast} />
+      )}
       <div className="line actions">
         <button
           aria-label={"좋아요 " + p.hearts + "개"}
@@ -312,10 +318,19 @@ export default function Detail({ id, me, close, login, edit }) {
         </button>
         <button
           className={p.visited ? "visit-btn active" : "visit-btn"}
-          disabled={!!verifying}
-          aria-expanded={p.visited ? undefined : visitOpen}
+          disabled={visitClosed || !!verifying}
+          title={
+            visitClosed ? "녹은 눈사람은 방문 인증이 끝났어요." : undefined
+          }
+          aria-expanded={p.visited || visitClosed ? undefined : visitOpen}
           aria-label={
-            (p.visited ? "방문 취소 " : "방문 인증 ") + (p.visits ?? 0) + "명"
+            (visitClosed
+              ? "방문 종료 "
+              : p.visited
+                ? "방문 취소 "
+                : "방문 인증 ") +
+            (p.visits ?? 0) +
+            "명"
           }
           aria-pressed={!!p.visited}
           onClick={() => {
@@ -350,7 +365,7 @@ export default function Detail({ id, me, close, login, edit }) {
           </>
         )}
       </div>
-      {visitOpen && !p.visited && (
+      {visitOpen && !p.visited && !visitClosed && (
         <section className="visit-verify" aria-label="방문 인증 방법 선택">
           <div className="visit-verify-head">
             <span>방문 도장 받기</span>

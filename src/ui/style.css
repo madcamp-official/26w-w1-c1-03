@@ -723,6 +723,27 @@ iframe,
   transform: scale(1.03);
 }
 
+.melt-time {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--sky-soft);
+  font: 600 13px/1.5 var(--sans);
+  color: #435673;
+}
+.melt-time time {
+  color: var(--ink);
+  font-weight: 700;
+}
+.caption .melt-time {
+  margin: 8px 0;
+  padding: 7px 10px;
+  font-size: 12px;
+}
 .gone .cover > :first-child {
   filter: saturate(0.28) brightness(1.04);
 }

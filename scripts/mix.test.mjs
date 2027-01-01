@@ -39,3 +39,18 @@ test("전체가 주변인 경우 중복 없이, 위치 미지정 시 최신순�
     [3, 1, 4, 2],
   );
 });
+
+test("추천 재진입 시 순서를 바꾸고 더보기에서는 중복 없이 유지", () => {
+  const posts = Array.from({ length: 60 }, (_, i) => ({
+    id: i,
+    local_rank: i + 1,
+    pop_rank: 60 - i,
+    km: 1,
+  }));
+  const feed = (seed, offset = 0) => mix(posts, true, offset, 24, seed);
+  assert.notEqual(feed(1)[0].id, feed(2)[0].id);
+  const combined = [...feed(1), ...feed(1, 24)];
+  assert.deepEqual(combined, mix(posts, true, 0, 48, 1));
+  assert.equal(new Set(combined.map((p) => p.id)).size, 48);
+  assert.ok(combined.every((p, i) => p.reason === (i % 2 ? "인기" : "주변")));
+});
