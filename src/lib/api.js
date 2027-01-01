@@ -13,7 +13,8 @@ const env = process.env,
   base = env.BASE_URL || "http://localhost:3000";
 const key = env.KAKAO_REST_API_KEY,
   redirect = base + "/api/auth/kakao/callback",
-  ai = !!(env.GEMINI_API_KEY && env.GEMINI_MODEL);
+  // .env에 키를 넣으면 개발 서버를 다시 켜지 않아도 반영됩니다.
+  ai = () => !!env.GEMINI_API_KEY;
 const json = (data) =>
   NextResponse.json(data, { headers: { "Cache-Control": "no-store" } });
 const opts = { httpOnly: true, sameSite: "lax", secure: prod, path: "/" };
@@ -393,7 +394,7 @@ export async function handle(req) {
           demo: !prod,
           kakao: !!key,
           map: env.NEXT_PUBLIC_KAKAO_JS_KEY,
-          ai,
+          ai: ai(),
         });
       if (kind === "auth") return auth(req, path, params).catch(failure);
       if (path === "area") {
@@ -545,14 +546,14 @@ async function analyze(b) {
     count = 0;
   }
   check(
-    ai && count < Number(env.AI_DAILY_LIMIT || 10),
+    ai() && count < Number(env.AI_DAILY_LIMIT || 10),
     "분석 한도 또는 설정을 확인하세요",
   );
   const data = (await photo(b.photo)).toString("base64");
   count++;
   const found = await readSnowman(data, {
     key: env.GEMINI_API_KEY,
-    model: env.GEMINI_MODEL,
+    model: env.GEMINI_MODEL || "gemini-3.8-flash",
   }).catch((e) => {
     console.error("사진 분석 실패:", e.message);
     check(

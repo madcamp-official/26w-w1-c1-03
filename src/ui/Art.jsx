@@ -92,7 +92,8 @@ export default function Art({ i = 0, status, text, traits, label }) {
       <Character
         src={traits && emoticonUrl(traits)}
         name={traits ? null : mood(i, status)}
-        x={240}
+        // 모자가 왼쪽 위 상태 표시에 가리지 않도록 조금 비켜 세웁니다.
+        x={traits ? 262 : 240}
         y={286}
         size={312}
         text={text}

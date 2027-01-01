@@ -235,7 +235,7 @@ export default function App() {
         </section>
       )}
       <main className="shell">
-        <div className="line">
+        <div className={"line" + (page === 3 ? " mypage" : "")}>
           <h2>
             {
               [
@@ -439,7 +439,10 @@ function Dialog({ children, close }) {
   return (
     <dialog
       ref={ref}
-      onCancel={close}
+      onCancel={(e) => {
+        // 사진 고르기를 취소한 신호도 여기까지 올라오므로 창 자체의 것만 받습니다.
+        if (e.target === ref.current) close();
+      }}
       onClick={(e) => {
         if (e.target === ref.current) close();
       }}
@@ -484,6 +487,8 @@ function Editor({ me, p, open }) {
     ...p,
   }));
   const [busy, wait] = useState(false);
+  // AI 읽기: 전(""), 읽는 중("reading"), 끝("done"), 그 밖에는 실패 이유
+  const [ai, setAi] = useState("");
   const patch = (o) => set((v) => ({ ...v, ...o }));
   const field = (k) => ({
     value: b[k] ?? "",
@@ -531,32 +536,40 @@ function Editor({ me, p, open }) {
         .then((m) => m.parse(file, ["DateTimeOriginal", "CreateDate"]))
         .catch(() => null);
       const shot = +(meta?.DateTimeOriginal ?? meta?.CreateDate);
+      const photo = await read(file);
       patch({
         analysis: null,
         traits: {},
         source: camera ? "camera" : "upload",
-        photo: await read(file),
+        photo,
         instagram: "",
         taken: shot > 0 && shot <= stamp() ? shot : camera ? stamp() : b.taken,
       });
+      setAi("");
       if (camera && confirm("현재 위치를 등록 위치로 사용할까요?")) gps();
+      if (me.ai) await analyze(photo);
     } catch {
       alert("다른 사진을 선택하세요.");
     }
   }
-  async function analyze() {
+  async function analyze(photo) {
     if (
       !confirm(
-        "사진을 Google Gemini로 보내 모자, 표정, 크기 등을 읽을까요? 무료 사용량으로 보내면 Google 서비스 개선에 쓰일 수 있어요.",
+        "AI가 사진과 닮은 캐릭터를 만들도록 Google Gemini에 사진을 보낼까요? 무료 사용량으로 보내면 Google 서비스 개선에 쓰일 수 있어요.",
       )
     )
-      return;
+      return setAi("사진을 보내지 않았어요. 캐릭터를 직접 골라 주세요.");
     wait(true);
+    setAi("reading");
     try {
-      const analysis = await api("/analyze", { photo: b.photo });
+      photo ??= await read(
+        await fetch("/api/photo/posts/" + p.id).then((r) => r.blob()),
+      );
+      const analysis = await api("/analyze", { photo });
       patch({ ...analysis, analysis });
+      setAi("done");
     } catch (e) {
-      notify(e);
+      setAi(e.message);
     } finally {
       wait(false);
     }
@@ -613,18 +626,22 @@ function Editor({ me, p, open }) {
         />
       )}
       {b.traits && (b.photo || p.image) && (
-        <Traits value={b.traits} change={(traits) => patch({ traits })}>
-          {b.photo && me.ai ? (
-            <button type="button" disabled={busy} onClick={analyze}>
-              {busy ? "사진을 읽고 있어요…" : "AI로 사진과 닮게 만들기"}
-            </button>
-          ) : (
-            <small>사진 속 눈사람과 닮게 골라 주세요.</small>
-          )}
-        </Traits>
+        <Traits
+          value={b.traits}
+          change={(traits) => patch({ traits })}
+          ai={me.ai}
+          state={ai}
+          make={() => analyze(b.photo)}
+        />
       )}
       {p.image && !b.traits && (
-        <button type="button" onClick={() => patch({ traits: {} })}>
+        <button
+          type="button"
+          onClick={() => {
+            patch({ traits: {} });
+            if (me.ai) analyze();
+          }}
+        >
           눈사람 캐릭터로 바꾸기
         </button>
       )}
@@ -712,7 +729,7 @@ function Editor({ me, p, open }) {
             type="number"
             min="1"
             max="500"
-            placeholder="높이와 형태로 추정"
+            placeholder="자동 추정"
             {...field("diameter")}
           />
         </label>

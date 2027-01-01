@@ -506,7 +506,13 @@ article small {
   display: block;
   margin: 10px 0;
 }
+.soft {
+  width: 100%;
+  background: var(--frost);
+}
 .exit {
+  min-width: 44px;
+  min-height: 44px;
   position: absolute;
   z-index: 1;
   top: 20px;
@@ -638,6 +644,19 @@ form.line button {
   aspect-ratio: 1;
   margin: 0 auto;
 }
+.traits [role="status"] {
+  text-align: center;
+  font-weight: 650;
+  margin: 4px 0 12px;
+}
+.traits summary {
+  cursor: pointer;
+  font-weight: 650;
+  padding: 10px 0;
+}
+.traits .reading img {
+  opacity: 0.35;
+}
 .position-mode {
   display: flex;
   background: var(--frost);
@@ -723,7 +742,7 @@ form.line button {
 .site-options summary {
   cursor: pointer;
   font-weight: 650;
-  margin-bottom: 6px;
+  padding: 10px 0;
 }
 
 /* 지도 */
@@ -1024,6 +1043,11 @@ form.line button {
 }
 
 @media (max-width: 950px) {
+  .shell {
+    max-width: calc(
+      100% - 32px - env(safe-area-inset-left) - env(safe-area-inset-right)
+    );
+  }
   nav {
     position: fixed;
     bottom: 0;
@@ -1083,6 +1107,19 @@ form.line button {
   .account svg {
     display: none;
   }
+  .account {
+    display: block;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .logo,
+  .add {
+    flex: none;
+  }
+  .actions button {
+    padding-inline: 12px;
+  }
   .hero {
     min-height: 500px;
   }
@@ -1108,6 +1145,12 @@ form.line button {
   }
   .search {
     width: 148px;
+  }
+  .mypage .search {
+    width: 100%;
+  }
+  .mypage h2 {
+    flex: 1;
   }
   .filters button {
     padding: 8px 12px;
@@ -1151,6 +1194,22 @@ form.line button {
     font-size: 12px;
     padding: 5px 9px 5px 7px;
   }
+  .card .badge {
+    left: 6px;
+    top: 6px;
+    gap: 3px;
+    font-size: 11px;
+    padding: 4px 7px 4px 5px;
+  }
+  .logo,
+  .map-choices button {
+    min-height: 44px;
+  }
+  .pair select,
+  .pair input {
+    padding-left: 10px;
+    padding-right: 4px;
+  }
   .rank {
     right: 10px;
     font-size: 34px;
@@ -1174,5 +1233,20 @@ form.line button {
   .exit {
     top: 14px;
     right: 14px;
+  }
+}
+/* 아주 좁은 화면에서는 이름이 들어갈 자리를 남깁니다 */
+@media (max-width: 359px) {
+  .shell {
+    width: calc(100% - 24px);
+  }
+  .logo {
+    font-size: 19px;
+  }
+  .add {
+    padding-inline: 8px;
+  }
+  .add svg {
+    display: none;
   }
 }

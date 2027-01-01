@@ -7,8 +7,12 @@ const extra = {
   status: { type: "STRING", enum: ["생존 중", "녹는 중"] },
 };
 const schema = {
-  ...RESPONSE_SCHEMA,
-  properties: { ...RESPONSE_SCHEMA.properties, ...extra },
+  type: "object",
+  properties: Object.fromEntries(
+    Object.entries({ ...RESPONSE_SCHEMA.properties, ...extra }).map(
+      ([k, v]) => [k, { ...v, type: v.type.toLowerCase() }],
+    ),
+  ),
   required: [...RESPONSE_SCHEMA.required, ...Object.keys(extra)],
 };
 const question =
@@ -38,14 +42,18 @@ export async function readSnowman(data, { key, model, request = fetch }) {
         ],
         generationConfig: {
           responseMimeType: "application/json",
-          responseSchema: schema,
+          responseJsonSchema: schema,
         },
       }),
       signal: AbortSignal.timeout(20000),
     },
   );
   if (!r.ok) throw Error("Gemini " + r.status);
-  const a = JSON.parse((await r.json()).candidates[0].content.parts[0].text);
+  const a = JSON.parse(
+    (await r.json()).candidates[0].content.parts.find(
+      (x) => x.text && !x.thought,
+    ).text,
+  );
   if (a.isSnowman !== true) return null;
   return {
     size: Math.min(500, Math.max(1, Math.round(Number(a.size)) || 50)),

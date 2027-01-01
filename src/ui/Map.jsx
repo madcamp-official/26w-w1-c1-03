@@ -14,6 +14,7 @@ function iconUrl(p) {
   if (!p.instagram) return "/pins/" + mood(p.sample, p.status) + ".png";
   return null;
 }
+const markUrl = (p) => (p && iconUrl(p)) || "/pins/hello.png";
 import {
   Map as Atlas,
   setWorkerUrl,
@@ -26,6 +27,7 @@ export default function SnowMap({
   version,
 
   pos,
+  mark,
   pick,
   open,
   area = "",
@@ -42,8 +44,8 @@ export default function SnowMap({
     active = useRef(),
     current = useRef();
   useEffect(() => {
-    current.current = { pick, open, pos };
-  }, [pick, open, pos]);
+    current.current = { pick, open, pos, mark };
+  }, [pick, open, pos, mark]);
   const [stack, setStack] = useState([]);
   function button(rows, near, zoom) {
     const p = rows[0],
@@ -158,7 +160,7 @@ export default function SnowMap({
       active.current = (xy) => {
         marker?.remove();
         if (!xy) return;
-        marker = pin(xy, "위치", "/pins/hello.png").addTo(m);
+        marker = pin(xy, "위치", markUrl(current.current.mark)).addTo(m);
         if (pick && m.getZoom() < 14) m.setView(xy, 15);
         else m.panTo(xy);
       };
@@ -301,7 +303,7 @@ export default function SnowMap({
         const [lat, lng] = xy;
         pin?.remove();
         const img = document.createElement("img");
-        img.src = "/pins/hello.png";
+        img.src = markUrl(current.current.mark);
         img.className = "focus-snow";
         img.alt = "선택 위치";
         pin = new Marker({ element: img }).setLngLat([lng, lat]).addTo(m);

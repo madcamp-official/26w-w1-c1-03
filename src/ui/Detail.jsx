@@ -156,7 +156,7 @@ export default function Detail({ id, me, close, login, edit }) {
           </>
         )}
       </div>
-      <SnowMap pos={[p.lat, p.lng]} />
+      <SnowMap pos={[p.lat, p.lng]} mark={p} />
       <h3>변화 기록</h3>
       <p>
         {date(p.taken)} · {p.size}cm · {p.shape}
@@ -188,7 +188,7 @@ export default function Detail({ id, me, close, login, edit }) {
             <option>사라짐</option>
           </select>
           <input name="photo" type="file" accept="image/*" />
-          <button>상태 기록하기</button>
+          <button className="soft">상태 기록하기</button>
         </form>
       )}
       <h3>댓글 {p.replies}</h3>

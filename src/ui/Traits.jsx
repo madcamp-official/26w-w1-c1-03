@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState } from "react";
 import { normalize } from "../lib/snowmoji.mjs";
 import SnowPhoto from "./Photo";
 import { emoticonUrl } from "./emoticon.mjs";
@@ -79,42 +79,73 @@ const hatColors = {
   earmuffs: "pink",
 };
 
-// 사진의 눈사람을 캐릭터로 만드는 칸. AI가 채운 값도 여기서 고칩니다.
-export default function Traits({ value, change, children }) {
+// 사진의 눈사람을 캐릭터로 보여 줍니다. AI가 만들고, 고치고 싶거나 AI를 쓸 수 없을 때만 직접 고릅니다.
+export default function Traits({ value, change, ai, state, make }) {
   const f = normalize(value);
+  const reading = state === "reading",
+    done = state === "done";
+  // 저장해 둔 캐릭터나 AI가 만든 결과가 있으면 접어 둡니다.
+  const [open, toggle] = useState(!ai);
+  const failed = ai && state && !reading && !done;
   return (
     <fieldset className="traits">
       <legend>눈사람 캐릭터</legend>
-      <SnowPhoto src={emoticonUrl(f)} alt="캐릭터 미리보기" />
-      {children}
-      <div className="pair">
-        {rows.map(
-          ([k, title, opts, hidden]) =>
-            !hidden?.(f) && (
-              <label key={k}>
-                {title}
-                <select
-                  value={f[k]}
-                  onChange={(e) =>
-                    change({
-                      ...f,
-                      [k]: k === "buttons" ? +e.target.value : e.target.value,
-                      ...(k === "hat" && {
-                        hatColor: hatColors[e.target.value] || f.hatColor,
-                      }),
-                    })
-                  }
-                >
-                  {Object.entries(opts).map(([v, t]) => (
-                    <option key={v} value={v}>
-                      {t}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            ),
-        )}
+      <div className={reading ? "reading" : ""}>
+        <SnowPhoto src={emoticonUrl(f)} alt="캐릭터 미리보기" />
       </div>
+      <p role="status">
+        {reading
+          ? "AI가 사진과 닮게 그리고 있어요…"
+          : done
+            ? "사진을 보고 만들었어요."
+            : failed
+              ? state
+              : ai
+                ? ""
+                : "사진 속 눈사람과 닮게 골라 주세요."}
+      </p>
+      {ai && !reading && (
+        <button type="button" onClick={make}>
+          {done ? "AI로 다시 만들기" : "AI로 사진과 닮게 만들기"}
+        </button>
+      )}
+      {!reading && (
+        <details
+          open={open || !!failed}
+          onToggle={(e) => toggle(e.currentTarget.open)}
+        >
+          <summary>직접 고치기</summary>
+          <div className="pair">
+            {rows.map(
+              ([k, title, opts, hidden]) =>
+                !hidden?.(f) && (
+                  <label key={k}>
+                    {title}
+                    <select
+                      value={f[k]}
+                      onChange={(e) =>
+                        change({
+                          ...f,
+                          [k]:
+                            k === "buttons" ? +e.target.value : e.target.value,
+                          ...(k === "hat" && {
+                            hatColor: hatColors[e.target.value] || f.hatColor,
+                          }),
+                        })
+                      }
+                    >
+                      {Object.entries(opts).map(([v, t]) => (
+                        <option key={v} value={v}>
+                          {t}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                ),
+            )}
+          </div>
+        </details>
+      )}
     </fieldset>
   );
 }
