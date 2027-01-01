@@ -51,19 +51,20 @@ const tabs = [
   ["인기 순위", Trophy],
   ["마이페이지", UserRound],
 ];
-function Picture({ p, detail = false }) {
-  if (p.image && p.traits && !detail)
+function Picture({ p, detail = false, art = true }) {
+  const showPhoto = detail || !art;
+  if (p.image && p.traits && !showPhoto)
     return <Art i={p.id} traits={p.traits} label={p.name + " 캐릭터"} />;
   if (p.image)
     return (
       <SnowPhoto
         src={
-          (detail ? "/api/photo/posts/" : "/api/photo/art/") +
+          (showPhoto ? "/api/photo/posts/" : "/api/photo/art/") +
           p.id +
           "?v=" +
           p.observed
         }
-        alt={detail ? p.name : p.name + " 일러스트"}
+        alt={showPhoto ? p.name : p.name + " 일러스트"}
       />
     );
   if (p.instagram)
@@ -117,7 +118,8 @@ export default function App() {
     [more, next] = useState(false),
     [rev, refresh] = useState(0),
     [modal, show] = useState(null),
-    [error, fail] = useState("");
+    [error, fail] = useState(""),
+    [artMode, setArtMode] = useState(true);
   useEffect(() => {
     api("/me").then(user).catch(notify);
     const follow = () =>
@@ -311,21 +313,40 @@ export default function App() {
             ))}
           </div>
         )}
-        {page === 0 && sort === "mix" && (
+        {page === 0 && (
           <section className="nearby">
-            <button onClick={() => show({ location: true })}>
-              <LocateFixed />
-              {center
-                ? (center.gps ? "현재 위치" : "선택 위치") + " · 변경"
-                : "주변 위치 설정"}
-            </button>
-            <small>
-              {!center
-                ? "위치를 정하면 주변 글과 전국 인기 글이 번갈아 나와요."
-                : rows.some((p) => p.reason === "주변")
-                  ? "10km 내 가까운 순과 전국 인기순을 번갈아 보여드려요."
-                  : "10km 내 게시물이 없어 전국 인기순으로 보여드려요."}
-            </small>
+            <div className="nearby-controls">
+              {sort === "mix" && (
+                <button type="button" onClick={() => show({ location: true })}>
+                  <LocateFixed />
+                  {center
+                    ? (center.gps ? "현재 위치" : "선택 위치") + " · 변경"
+                    : "주변 위치 설정"}
+                </button>
+              )}
+              <button
+                type="button"
+                role="switch"
+                aria-checked={artMode}
+                className={"art-toggle" + (artMode ? " on" : "")}
+                onClick={() => setArtMode((v) => !v)}
+              >
+                <span>그림</span>
+                <span className="switch-track" aria-hidden="true">
+                  <span className="switch-thumb" />
+                </span>
+                <span className="switch-state">{artMode ? "ON" : "OFF"}</span>
+              </button>
+            </div>
+            {sort === "mix" && (
+              <small>
+                {!center
+                  ? "위치를 정하면 주변 글과 전국 인기 글이 번갈아 나와요."
+                  : rows.some((p) => p.reason === "주변")
+                    ? "10km 내 가까운 순과 전국 인기순을 번갈아 보여드려요."
+                    : "10km 내 게시물이 없어 전국 인기순으로 보여드려요."}
+              </small>
+            )}
           </section>
         )}
         {page === 1 ? (
@@ -340,7 +361,7 @@ export default function App() {
                   onClick={() => open(p.id)}
                 >
                   <div className="cover">
-                    <Picture p={p} />
+                    <Picture p={p} art={artMode} />
                     <Badge p={p} />
                     {page === 2 && (
                       <strong className="rank">
