@@ -143,6 +143,15 @@
 /* 상세 화면의 공책을 물빛 종이로 */
 [data-season="summer"] dialog:has(.detail-note) {
   background-color: #fafeff;
+  background-image:
+    linear-gradient(
+      to right,
+      transparent 30px,
+      rgba(255, 127, 110, 0.24) 30px,
+      rgba(255, 127, 110, 0.24) 32px,
+      transparent 32px
+    ),
+    radial-gradient(#cdeaf0 1.1px, transparent 1.1px);
 }
 
 /* 모래 물기와 캐릭터 고르기 */
@@ -361,6 +370,17 @@
   }
   .face-picker > div {
     grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  [data-season="summer"] dialog:has(.detail-note) {
+    background-image:
+      linear-gradient(
+        to right,
+        transparent 18px,
+        rgba(255, 127, 110, 0.24) 18px,
+        rgba(255, 127, 110, 0.24) 20px,
+        transparent 20px
+      ),
+      radial-gradient(#cdeaf0 1.1px, transparent 1.1px);
   }
 }
 @media (max-width: 359px) {

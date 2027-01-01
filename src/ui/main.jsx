@@ -307,7 +307,17 @@ function Village({ initialId, change, travel }) {
     [modal, show] = useState(() => (initialId ? { id: +initialId } : null)),
     [error, fail] = useState(""),
     [artMode, setArtMode] = useState(true),
+    [heroTalk, setHeroTalk] = useState(null),
     [now, setNow] = useState(() => Date.now());
+  const heroTalkTimer = useRef(null);
+  useEffect(() => () => clearTimeout(heroTalkTimer.current), []);
+  function sayHero(msg) {
+    setHeroTalk(msg);
+    clearTimeout(heroTalkTimer.current);
+    heroTalkTimer.current = setTimeout(() => {
+      setHeroTalk((cur) => (cur?.id === msg.id ? null : cur));
+    }, 2600);
+  }
   useEffect(() => {
     try {
       sessionStorage.setItem("snowlog:mix", String(seed));
@@ -555,8 +565,13 @@ function Village({ initialId, change, travel }) {
               </div>
               <div className="hero-art">
                 <button
+                  key={heroTalk ? `talk-${heroTalk.id}` : "talk-default"}
                   type="button"
-                  className="hero-tip"
+                  className={
+                    "hero-tip" +
+                    (heroTalk ? ` tip-pop from-${heroTalk.from}` : "") +
+                    (heroTalk?.party ? " tip-party" : "")
+                  }
                   onClick={() =>
                     travel(
                       summer() ? "winter" : "summer",
@@ -564,13 +579,27 @@ function Village({ initialId, change, travel }) {
                     )
                   }
                 >
-                  맨 위 {brand()} 로고를 눌러봐!
-                  <br />
-                  {summer()
-                    ? "눈 오는 마을로 놀러 갈 수 있어"
-                    : "여름 바다로 놀러 갈 수 있어"}
+                  {heroTalk ? (
+                    <>
+                      {heroTalk.text}
+                      {heroTalk.sub && (
+                        <>
+                          <br />
+                          {heroTalk.sub}
+                        </>
+                      )}
+                    </>
+                  ) : (
+                    <>
+                      맨 위 {brand()} 로고를 눌러봐!
+                      <br />
+                      {summer()
+                        ? "눈 오는 마을로 놀러 갈 수 있어"
+                        : "여름 바다로 놀러 갈 수 있어"}
+                    </>
+                  )}
                 </button>
-                <Scene />
+                <Scene onSay={sayHero} />
               </div>
               {summer() && <Tideline />}
             </div>
@@ -784,45 +813,46 @@ function Village({ initialId, change, travel }) {
           <>
             <div className={page === 2 ? "grid ranking" : "grid"}>
               {rows.map((p, i) => (
-                <button
-                  className={p.status === "사라짐" ? "card gone" : "card"}
-                  key={p.id}
-                  onClick={() => open(p.id)}
-                >
-                  <div className="cover">
-                    <Picture p={p} art={artMode} />
-                    <Badge p={p} countdown={countdowns[p.id]} now={now} />
-                    {page === 2 && (
-                      <strong className="rank">
-                        {i + 1}
-                        <small>위</small>
-                      </strong>
-                    )}
-                  </div>
-                  <div className="caption">
-                    <h3>
-                      {p.name}
-                      {page === 2 && <span>{p.popularity}점</span>}
-                      {page === 0 && sort === "mix" && p.reason && (
-                        <span>{reason(p)}</span>
+                <div className="pin-slot" key={p.id}>
+                  <button
+                    className={p.status === "사라짐" ? "card gone" : "card"}
+                    onClick={() => open(p.id)}
+                  >
+                    <div className="cover">
+                      <Picture p={p} art={artMode} />
+                      <Badge p={p} countdown={countdowns[p.id]} now={now} />
+                      {page === 2 && (
+                        <strong className="rank">
+                          {i + 1}
+                          <small>위</small>
+                        </strong>
                       )}
-                      {page === 3 && filter === "visited" && p.visited_at && (
-                        <span>방문 {shortDay(p.visited_at)}</span>
-                      )}
-                    </h3>
-                    <MeltTime p={p} now={now} />
-                    <div className="meta">
-                      <MapPin />
-                      <span>{p.area}</span>
-                      <Footprints className={p.visited ? "visited" : ""} />
-                      {p.visits ?? 0}
-                      <Heart className={p.liked ? "liked" : ""} />
-                      {p.hearts}
-                      <MessageCircle />
-                      {p.replies}
                     </div>
-                  </div>
-                </button>
+                    <div className="caption">
+                      <h3>
+                        {p.name}
+                        {page === 2 && <span>{p.popularity}점</span>}
+                        {page === 0 && sort === "mix" && p.reason && (
+                          <span>{reason(p)}</span>
+                        )}
+                        {page === 3 && filter === "visited" && p.visited_at && (
+                          <span>방문 {shortDay(p.visited_at)}</span>
+                        )}
+                      </h3>
+                      <MeltTime p={p} now={now} />
+                      <div className="meta">
+                        <MapPin />
+                        <span>{p.area}</span>
+                        <Footprints className={p.visited ? "visited" : ""} />
+                        {p.visits ?? 0}
+                        <Heart className={p.liked ? "liked" : ""} />
+                        {p.hearts}
+                        <MessageCircle />
+                        {p.replies}
+                      </div>
+                    </div>
+                  </button>
+                </div>
               ))}
             </div>
             {!rows.length && (
@@ -1125,7 +1155,10 @@ function Editor({ me, p, open, resumed }) {
   async function submit(e) {
     e.preventDefault();
     if (blocked)
-      return toast("눈사람 사진으로 확인된 사진만 올릴 수 있어요.", "error");
+      return toast(
+        say("눈사람 사진으로 확인된 사진만 올릴 수 있어요."),
+        "error",
+      );
     if (!b.lat) return toast("지도에서 위치를 선택해 주세요.", "error");
     if (summer() && b.shore?.wet == null)
       return toast("모래성 옆 모래가 얼마나 젖었는지 골라 주세요.", "error");
@@ -1136,7 +1169,10 @@ function Editor({ me, p, open, resumed }) {
         { ...b, instagram: b.instagram.split("?")[0] },
         p.id ? "PUT" : "POST",
       );
-      toast(p.id ? "눈사람 정보를 수정했어요!" : "눈사람을 등록했어요!", "ok");
+      toast(
+        say(p.id ? "눈사람 정보를 수정했어요!" : "눈사람을 등록했어요!"),
+        "ok",
+      );
       open(a.id);
     } catch (e) {
       notify(e);

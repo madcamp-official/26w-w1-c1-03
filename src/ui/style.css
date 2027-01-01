@@ -355,11 +355,15 @@ h1 {
   line-height: 0;
 }
 
-/* 가운데 친구가 로고로 계절을 바꿀 수 있다고 알려 주는 말풍선 */
+/* 가운데 친구가 로고로 계절을 바꿀 수 있다고 알려 주는 말풍선 (캐릭터 클릭 시 이 말풍선이 반응!) */
 .hero-tip {
   position: relative;
-  display: block;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
   width: fit-content;
+  min-height: 68px;
   margin: 18px auto 12px;
   padding: 8px 20px 9px;
   background: #fff;
@@ -367,10 +371,15 @@ h1 {
   border-radius: 22px;
   font: 700 19px/1.25 var(--hand);
   text-align: center;
+  transition: background-color 0.2s ease;
 }
 .hero-tip:hover {
   background: #fff;
   transform: rotate(-1deg);
+}
+.hero-tip.tip-party,
+.hero-tip.tip-party:hover {
+  background: var(--butter);
 }
 .hero-tip::after {
   content: "";
@@ -384,18 +393,75 @@ h1 {
   border: solid var(--ink);
   border-width: 0 2.5px 2.5px 0;
   transform: rotate(45deg);
+  transition: left 0.2s ease;
+}
+.hero-tip.from-left::after {
+  left: 24%;
+}
+.hero-tip.from-right::after {
+  left: 76%;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .hero-tip.tip-pop {
+    animation: hero-tip-pop 0.36s cubic-bezier(0.22, 1.45, 0.4, 1) both;
+  }
+  @keyframes hero-tip-pop {
+    0% {
+      transform: scale(0.86) translateY(5px);
+    }
+    55% {
+      transform: scale(1.06) translateY(-3px) rotate(-1.5deg);
+    }
+    100% {
+      transform: scale(1) translateY(0) rotate(0deg);
+    }
+  }
 }
 
 .hero-stage {
   display: block;
   width: 100%;
   height: auto;
+  overflow: visible;
+}
+
+.hero-pal {
+  cursor: pointer;
+  transform-box: fill-box;
+  transform-origin: center bottom;
+  outline: none;
+  transition: filter 0.16s ease;
+}
+
+.hero-pal:hover {
+  filter: drop-shadow(0 4px 0 rgba(27, 26, 28, 0.22));
+}
+
+.hero-pal:focus-visible {
+  filter: drop-shadow(0 0 6px var(--carrot));
 }
 
 @media (prefers-reduced-motion: no-preference) {
   .hop {
     animation: hop 2.8s ease-in-out infinite;
     transform-origin: center bottom;
+  }
+  .hero-boing {
+    animation: hero-boing 0.56s cubic-bezier(0.28, 1.35, 0.45, 1) both;
+  }
+  .hero-jump {
+    animation: hero-jump 0.62s cubic-bezier(0.25, 1.3, 0.45, 1) both;
+  }
+  .hero-sway {
+    animation: hero-sway 0.58s ease-in-out both;
+  }
+  .hero-burst {
+    animation: hero-burst 0.88s cubic-bezier(0.2, 0.85, 0.35, 1) both;
+  }
+  .hero-bubble {
+    transform-box: fill-box;
+    transform-origin: center bottom;
+    animation: hero-bubble 0.32s cubic-bezier(0.22, 1.4, 0.4, 1) both;
   }
   @keyframes hop {
     0%,
@@ -408,6 +474,83 @@ h1 {
     }
     91% {
       transform: translateY(0) scale(1.02, 0.97);
+    }
+  }
+  @keyframes hero-boing {
+    0% {
+      transform: scale(1, 1) rotate(0deg);
+    }
+    24% {
+      transform: scale(1.12, 0.86) rotate(-5deg);
+    }
+    52% {
+      transform: translateY(-16px) scale(0.94, 1.08) rotate(5deg);
+    }
+    76% {
+      transform: translateY(0) scale(1.05, 0.95) rotate(-2deg);
+    }
+    100% {
+      transform: scale(1, 1) rotate(0deg);
+    }
+  }
+  @keyframes hero-jump {
+    0% {
+      transform: translateY(0) scale(1, 1);
+    }
+    18% {
+      transform: translateY(3px) scale(1.1, 0.88);
+    }
+    46% {
+      transform: translateY(-24px) scale(0.95, 1.07) rotate(-4deg);
+    }
+    72% {
+      transform: translateY(0) scale(1.06, 0.94) rotate(3deg);
+    }
+    86% {
+      transform: translateY(-8px) scale(0.99, 1.02);
+    }
+    100% {
+      transform: translateY(0) scale(1, 1);
+    }
+  }
+  @keyframes hero-sway {
+    0% {
+      transform: rotate(0deg) scale(1);
+    }
+    22% {
+      transform: rotate(-9deg) translateY(-6px) scale(1.05, 0.96);
+    }
+    50% {
+      transform: rotate(9deg) translateY(-10px) scale(0.97, 1.05);
+    }
+    78% {
+      transform: rotate(-4deg) translateY(-2px) scale(1.02, 0.99);
+    }
+    100% {
+      transform: rotate(0deg) scale(1);
+    }
+  }
+  @keyframes hero-burst {
+    0% {
+      opacity: 0;
+      transform: translate(0, 0) scale(0.35) rotate(0deg);
+    }
+    18% {
+      opacity: 1;
+    }
+    100% {
+      opacity: 0;
+      transform: translate(var(--dx), var(--dy)) scale(1.05) rotate(24deg);
+    }
+  }
+  @keyframes hero-bubble {
+    0% {
+      opacity: 0;
+      transform: translateY(8px) scale(0.75);
+    }
+    100% {
+      opacity: 1;
+      transform: translateY(0) scale(1);
     }
   }
 }
@@ -692,47 +835,195 @@ h1 {
   font-weight: 600;
 }
 
-/* 눈사람 카드: 손그림 테두리 + 눌리는 수집 스티커 카드 */
+/* 눈사람 카드: 자연스럽게 처진 마끈 줄에 나무 집게로 걸린 폴라로이드 갤러리 */
 .grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 26px 22px;
+  gap: 48px 26px;
+  padding: 28px 6px 18px;
+  overflow-x: clip;
 }
+
+.pin-slot {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+}
+
+/* 행마다 기울기와 처짐이 제각각인 불규칙한 마끈 줄 (4행 주기 12패턴, 열 경계 높이는 부드럽게 연결) */
+.pin-slot::before {
+  content: "";
+  position: absolute;
+  top: -24px;
+  left: -14px;
+  right: -14px;
+  height: 36px;
+  pointer-events: none;
+  z-index: 0;
+  background-repeat: no-repeat;
+  background-size: 100% 100%;
+}
+
+/* 1행: 왼쪽이 높고 오른쪽으로 갈수록 아래로 흐르는 얇은 밧줄 (y: 4 -> 17 -> 26 -> 28) */
+.pin-slot:nth-child(12n + 1)::before {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 36' preserveAspectRatio='none'%3E%3Cpath d='M0 4 Q 100 13 200 17' fill='none' stroke='%236f5236' stroke-width='4.2' stroke-linecap='round'/%3E%3Cpath d='M0 4 Q 100 13 200 17' fill='none' stroke='%23d2ab7e' stroke-width='2.6' stroke-linecap='round'/%3E%3Cpath d='M0 4 Q 100 13 200 17' fill='none' stroke='%23f4e0c2' stroke-width='1.9' stroke-dasharray='3.2 4.8' stroke-linecap='round'/%3E%3Cpath d='M0 4 Q 100 13 200 17' fill='none' stroke='%238c6844' stroke-width='1.5' stroke-dasharray='2.2 5.8' stroke-dashoffset='4' stroke-linecap='round'/%3E%3C/svg%3E");
+}
+.pin-slot:nth-child(12n + 2)::before {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 36' preserveAspectRatio='none'%3E%3Cpath d='M0 17 Q 100 24 200 26' fill='none' stroke='%236f5236' stroke-width='4.2' stroke-linecap='round'/%3E%3Cpath d='M0 17 Q 100 24 200 26' fill='none' stroke='%23d2ab7e' stroke-width='2.6' stroke-linecap='round'/%3E%3Cpath d='M0 17 Q 100 24 200 26' fill='none' stroke='%23f4e0c2' stroke-width='1.9' stroke-dasharray='3.2 4.8' stroke-linecap='round'/%3E%3Cpath d='M0 17 Q 100 24 200 26' fill='none' stroke='%238c6844' stroke-width='1.5' stroke-dasharray='2.2 5.8' stroke-dashoffset='4' stroke-linecap='round'/%3E%3C/svg%3E");
+}
+.pin-slot:nth-child(12n + 3)::before {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 36' preserveAspectRatio='none'%3E%3Cpath d='M0 26 Q 100 32 200 28' fill='none' stroke='%236f5236' stroke-width='4.2' stroke-linecap='round'/%3E%3Cpath d='M0 26 Q 100 32 200 28' fill='none' stroke='%23d2ab7e' stroke-width='2.6' stroke-linecap='round'/%3E%3Cpath d='M0 26 Q 100 32 200 28' fill='none' stroke='%23f4e0c2' stroke-width='1.9' stroke-dasharray='3.2 4.8' stroke-linecap='round'/%3E%3Cpath d='M0 26 Q 100 32 200 28' fill='none' stroke='%238c6844' stroke-width='1.5' stroke-dasharray='2.2 5.8' stroke-dashoffset='4' stroke-linecap='round'/%3E%3C/svg%3E");
+}
+.pin-slot:nth-child(12n + 1) .card { margin-top: 0; }
+.pin-slot:nth-child(12n + 2) .card { margin-top: 11px; }
+.pin-slot:nth-child(12n + 3) .card { margin-top: 18px; }
+
+/* 2행: 왼쪽이 낮고 오른쪽으로 갈수록 올라가는 얇은 밧줄 (y: 28 -> 24 -> 15 -> 5) */
+.pin-slot:nth-child(12n + 4)::before {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 36' preserveAspectRatio='none'%3E%3Cpath d='M0 28 Q 100 29 200 24' fill='none' stroke='%236f5236' stroke-width='4.2' stroke-linecap='round'/%3E%3Cpath d='M0 28 Q 100 29 200 24' fill='none' stroke='%23d2ab7e' stroke-width='2.6' stroke-linecap='round'/%3E%3Cpath d='M0 28 Q 100 29 200 24' fill='none' stroke='%23f4e0c2' stroke-width='1.9' stroke-dasharray='3.2 4.8' stroke-linecap='round'/%3E%3Cpath d='M0 28 Q 100 29 200 24' fill='none' stroke='%238c6844' stroke-width='1.5' stroke-dasharray='2.2 5.8' stroke-dashoffset='4' stroke-linecap='round'/%3E%3C/svg%3E");
+}
+.pin-slot:nth-child(12n + 5)::before {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 36' preserveAspectRatio='none'%3E%3Cpath d='M0 24 Q 100 22 200 15' fill='none' stroke='%236f5236' stroke-width='4.2' stroke-linecap='round'/%3E%3Cpath d='M0 24 Q 100 22 200 15' fill='none' stroke='%23d2ab7e' stroke-width='2.6' stroke-linecap='round'/%3E%3Cpath d='M0 24 Q 100 22 200 15' fill='none' stroke='%23f4e0c2' stroke-width='1.9' stroke-dasharray='3.2 4.8' stroke-linecap='round'/%3E%3Cpath d='M0 24 Q 100 22 200 15' fill='none' stroke='%238c6844' stroke-width='1.5' stroke-dasharray='2.2 5.8' stroke-dashoffset='4' stroke-linecap='round'/%3E%3C/svg%3E");
+}
+.pin-slot:nth-child(12n + 6)::before {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 36' preserveAspectRatio='none'%3E%3Cpath d='M0 15 Q 100 12 200 5' fill='none' stroke='%236f5236' stroke-width='4.2' stroke-linecap='round'/%3E%3Cpath d='M0 15 Q 100 12 200 5' fill='none' stroke='%23d2ab7e' stroke-width='2.6' stroke-linecap='round'/%3E%3Cpath d='M0 15 Q 100 12 200 5' fill='none' stroke='%23f4e0c2' stroke-width='1.9' stroke-dasharray='3.2 4.8' stroke-linecap='round'/%3E%3Cpath d='M0 15 Q 100 12 200 5' fill='none' stroke='%238c6844' stroke-width='1.5' stroke-dasharray='2.2 5.8' stroke-dashoffset='4' stroke-linecap='round'/%3E%3C/svg%3E");
+}
+.pin-slot:nth-child(12n + 4) .card { margin-top: 17px; }
+.pin-slot:nth-child(12n + 5) .card { margin-top: 10px; }
+.pin-slot:nth-child(12n + 6) .card { margin-top: -1px; }
+
+/* 3행: 가운데 왼쪽으로 깊게 처지는 비대칭 밧줄 (y: 10 -> 27 -> 23 -> 9) */
+.pin-slot:nth-child(12n + 7)::before {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 36' preserveAspectRatio='none'%3E%3Cpath d='M0 10 Q 105 22 200 27' fill='none' stroke='%236f5236' stroke-width='4.2' stroke-linecap='round'/%3E%3Cpath d='M0 10 Q 105 22 200 27' fill='none' stroke='%23d2ab7e' stroke-width='2.6' stroke-linecap='round'/%3E%3Cpath d='M0 10 Q 105 22 200 27' fill='none' stroke='%23f4e0c2' stroke-width='1.9' stroke-dasharray='3.2 4.8' stroke-linecap='round'/%3E%3Cpath d='M0 10 Q 105 22 200 27' fill='none' stroke='%238c6844' stroke-width='1.5' stroke-dasharray='2.2 5.8' stroke-dashoffset='4' stroke-linecap='round'/%3E%3C/svg%3E");
+}
+.pin-slot:nth-child(12n + 8)::before {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 36' preserveAspectRatio='none'%3E%3Cpath d='M0 27 Q 90 32 200 23' fill='none' stroke='%236f5236' stroke-width='4.2' stroke-linecap='round'/%3E%3Cpath d='M0 27 Q 90 32 200 23' fill='none' stroke='%23d2ab7e' stroke-width='2.6' stroke-linecap='round'/%3E%3Cpath d='M0 27 Q 90 32 200 23' fill='none' stroke='%23f4e0c2' stroke-width='1.9' stroke-dasharray='3.2 4.8' stroke-linecap='round'/%3E%3Cpath d='M0 27 Q 90 32 200 23' fill='none' stroke='%238c6844' stroke-width='1.5' stroke-dasharray='2.2 5.8' stroke-dashoffset='4' stroke-linecap='round'/%3E%3C/svg%3E");
+}
+.pin-slot:nth-child(12n + 9)::before {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 36' preserveAspectRatio='none'%3E%3Cpath d='M0 23 Q 100 18 200 9' fill='none' stroke='%236f5236' stroke-width='4.2' stroke-linecap='round'/%3E%3Cpath d='M0 23 Q 100 18 200 9' fill='none' stroke='%23d2ab7e' stroke-width='2.6' stroke-linecap='round'/%3E%3Cpath d='M0 23 Q 100 18 200 9' fill='none' stroke='%23f4e0c2' stroke-width='1.9' stroke-dasharray='3.2 4.8' stroke-linecap='round'/%3E%3Cpath d='M0 23 Q 100 18 200 9' fill='none' stroke='%238c6844' stroke-width='1.5' stroke-dasharray='2.2 5.8' stroke-dashoffset='4' stroke-linecap='round'/%3E%3C/svg%3E");
+}
+.pin-slot:nth-child(12n + 7) .card { margin-top: 6px; }
+.pin-slot:nth-child(12n + 8) .card { margin-top: 19px; }
+.pin-slot:nth-child(12n + 9) .card { margin-top: 7px; }
+
+/* 4행: 왼쪽이 완만하고 오른쪽 끝으로 처지는 밧줄 (y: 12 -> 10 -> 21 -> 27) */
+.pin-slot:nth-child(12n + 10)::before {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 36' preserveAspectRatio='none'%3E%3Cpath d='M0 12 Q 100 14 200 10' fill='none' stroke='%236f5236' stroke-width='4.2' stroke-linecap='round'/%3E%3Cpath d='M0 12 Q 100 14 200 10' fill='none' stroke='%23d2ab7e' stroke-width='2.6' stroke-linecap='round'/%3E%3Cpath d='M0 12 Q 100 14 200 10' fill='none' stroke='%23f4e0c2' stroke-width='1.9' stroke-dasharray='3.2 4.8' stroke-linecap='round'/%3E%3Cpath d='M0 12 Q 100 14 200 10' fill='none' stroke='%238c6844' stroke-width='1.5' stroke-dasharray='2.2 5.8' stroke-dashoffset='4' stroke-linecap='round'/%3E%3C/svg%3E");
+}
+.pin-slot:nth-child(12n + 11)::before {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 36' preserveAspectRatio='none'%3E%3Cpath d='M0 10 Q 100 15 200 21' fill='none' stroke='%236f5236' stroke-width='4.2' stroke-linecap='round'/%3E%3Cpath d='M0 10 Q 100 15 200 21' fill='none' stroke='%23d2ab7e' stroke-width='2.6' stroke-linecap='round'/%3E%3Cpath d='M0 10 Q 100 15 200 21' fill='none' stroke='%23f4e0c2' stroke-width='1.9' stroke-dasharray='3.2 4.8' stroke-linecap='round'/%3E%3Cpath d='M0 10 Q 100 15 200 21' fill='none' stroke='%238c6844' stroke-width='1.5' stroke-dasharray='2.2 5.8' stroke-dashoffset='4' stroke-linecap='round'/%3E%3C/svg%3E");
+}
+.pin-slot:nth-child(12n + 12)::before {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 36' preserveAspectRatio='none'%3E%3Cpath d='M0 21 Q 100 29 200 27' fill='none' stroke='%236f5236' stroke-width='4.2' stroke-linecap='round'/%3E%3Cpath d='M0 21 Q 100 29 200 27' fill='none' stroke='%23d2ab7e' stroke-width='2.6' stroke-linecap='round'/%3E%3Cpath d='M0 21 Q 100 29 200 27' fill='none' stroke='%23f4e0c2' stroke-width='1.9' stroke-dasharray='3.2 4.8' stroke-linecap='round'/%3E%3Cpath d='M0 21 Q 100 29 200 27' fill='none' stroke='%238c6844' stroke-width='1.5' stroke-dasharray='2.2 5.8' stroke-dashoffset='4' stroke-linecap='round'/%3E%3C/svg%3E");
+}
+.pin-slot:nth-child(12n + 10) .card { margin-top: 3px; }
+.pin-slot:nth-child(12n + 11) .card { margin-top: 6px; }
+.pin-slot:nth-child(12n + 12) .card { margin-top: 16px; }
 
 .card,
 .card:hover {
+  position: relative;
+  width: 100%;
   display: flex;
   flex-direction: column;
   align-items: stretch;
   justify-content: flex-start;
   gap: 0;
-  background: var(--surface);
+  background: #ffffff;
   border: 2px solid var(--ink);
-  border-radius: 20px;
-  padding: 0;
+  border-radius: 6px;
+  padding: 11px 11px 0;
   text-align: left;
-  overflow: hidden;
+  overflow: visible;
   white-space: normal;
   font-weight: 400;
-  box-shadow: 0 4px 0 var(--ink);
+  box-shadow:
+    0 6px 14px rgba(27, 26, 28, 0.1),
+    0 3px 0 var(--ink);
+  transform-origin: center -12px;
+  z-index: 1;
 }
 
-.card:hover {
-  background: var(--surface);
-  transform: translateY(-3px);
-  box-shadow: 0 7px 0 var(--ink);
+/* 폴라로이드 위를 집고 있는 손그림 나무 집게 */
+.card::after {
+  content: "";
+  position: absolute;
+  top: -25px;
+  left: 50%;
+  width: 17px;
+  height: 34px;
+  transform: translateX(-50%) rotate(-3deg);
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 22 44'%3E%3Crect x='4' y='2' width='14' height='38' rx='3.5' fill='%23d8b082' stroke='%231b1a1c' stroke-width='2.2'/%3E%3Cline x1='11' y1='4' x2='11' y2='38' stroke='%23a67b4d' stroke-width='1.5'/%3E%3Crect x='3' y='17' width='16' height='5' rx='1.5' fill='%23b5bcc4' stroke='%231b1a1c' stroke-width='1.8'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+  filter: drop-shadow(0 2px 2px rgba(27, 26, 28, 0.2));
+  pointer-events: none;
+  z-index: 3;
 }
 
-.card:active {
-  transform: translateY(2px);
-  box-shadow: 0 1px 0 var(--ink);
+/* 사람 손으로 집어 건 듯한 불규칙한 기울기와 집게 위치 */
+.pin-slot:nth-child(6n + 1) .card {
+  transform: rotate(-2.1deg);
+}
+.pin-slot:nth-child(6n + 1) .card::after {
+  left: 46%;
+  transform: translateX(-50%) rotate(4deg);
+}
+.pin-slot:nth-child(6n + 2) .card {
+  transform: rotate(1.3deg);
+}
+.pin-slot:nth-child(6n + 2) .card::after {
+  left: 54%;
+  transform: translateX(-50%) rotate(-5deg);
+}
+.pin-slot:nth-child(6n + 3) .card {
+  transform: rotate(-1.4deg);
+}
+.pin-slot:nth-child(6n + 3) .card::after {
+  left: 48%;
+  transform: translateX(-50%) rotate(3deg);
+}
+.pin-slot:nth-child(6n + 4) .card {
+  transform: rotate(1.9deg);
+}
+.pin-slot:nth-child(6n + 4) .card::after {
+  left: 53%;
+  transform: translateX(-50%) rotate(-4deg);
+}
+.pin-slot:nth-child(6n + 5) .card {
+  transform: rotate(-0.9deg);
+}
+.pin-slot:nth-child(6n + 5) .card::after {
+  left: 47%;
+  transform: translateX(-50%) rotate(5deg);
+}
+.pin-slot:nth-child(6n + 6) .card {
+  transform: rotate(1.6deg);
+}
+.pin-slot:nth-child(6n + 6) .card::after {
+  left: 52%;
+  transform: translateX(-50%) rotate(-2deg);
+}
+
+.pin-slot .card:hover {
+  background: #ffffff;
+  transform: rotate(0deg) translateY(-4px);
+  box-shadow:
+    0 12px 22px rgba(27, 26, 28, 0.14),
+    0 5px 0 var(--ink);
+  z-index: 4;
+}
+
+.pin-slot .card:active {
+  transform: rotate(0deg) translateY(1px);
+  box-shadow: 0 2px 0 var(--ink);
 }
 
 .cover {
   position: relative;
   overflow: hidden;
   background: var(--sky-soft);
-  border-bottom: 2px solid var(--ink);
+  border: 1.5px solid var(--ink);
+  border-radius: 3px;
 }
 
 .cover > svg,
@@ -796,7 +1087,7 @@ iframe,
 }
 
 .caption {
-  padding: 13px 16px 15px;
+  padding: 12px 4px 15px;
   overflow-wrap: anywhere;
 }
 
@@ -805,6 +1096,10 @@ iframe,
   align-items: baseline;
   justify-content: space-between;
   gap: 8px;
+  font-family: var(--hand);
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1.2;
 }
 
 .caption h3 span {
@@ -907,21 +1202,48 @@ iframe,
 }
 
 @media (min-width: 951px) {
-  .ranking .card:first-child {
+  .ranking .pin-slot:first-child {
     grid-area: span 2 / span 2;
   }
-  .ranking .card:first-child .cover {
+  .ranking .pin-slot:first-child::before {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 36' preserveAspectRatio='none'%3E%3Cpath d='M0 8 Q 100 28 200 20' fill='none' stroke='%236f5236' stroke-width='4.2' stroke-linecap='round'/%3E%3Cpath d='M0 8 Q 100 28 200 20' fill='none' stroke='%23d2ab7e' stroke-width='2.6' stroke-linecap='round'/%3E%3Cpath d='M0 8 Q 100 28 200 20' fill='none' stroke='%23f4e0c2' stroke-width='1.9' stroke-dasharray='3.2 4.8' stroke-linecap='round'/%3E%3Cpath d='M0 8 Q 100 28 200 20' fill='none' stroke='%238c6844' stroke-width='1.5' stroke-dasharray='2.2 5.8' stroke-dashoffset='4' stroke-linecap='round'/%3E%3C/svg%3E");
+  }
+  .ranking .pin-slot:first-child .card {
+    flex: 1;
+    margin-top: 6px;
+  }
+  /* 1위 대형 폴라로이드는 양쪽 나무 집게 2개로 튼튼하게 고정 */
+  .ranking .pin-slot:first-child .card::before {
+    content: "";
+    position: absolute;
+    top: -26px;
+    left: 24%;
+    width: 17px;
+    height: 34px;
+    transform: translateX(-50%) rotate(5deg);
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 22 44'%3E%3Crect x='4' y='2' width='14' height='38' rx='3.5' fill='%23d8b082' stroke='%231b1a1c' stroke-width='2.2'/%3E%3Cline x1='11' y1='4' x2='11' y2='38' stroke='%23a67b4d' stroke-width='1.5'/%3E%3Crect x='3' y='17' width='16' height='5' rx='1.5' fill='%23b5bcc4' stroke='%231b1a1c' stroke-width='1.8'/%3E%3C/svg%3E")
+      center / contain no-repeat;
+    filter: drop-shadow(0 2px 2px rgba(27, 26, 28, 0.2));
+    pointer-events: none;
+    z-index: 3;
+  }
+  .ranking .pin-slot:first-child .card::after {
+    top: -21px;
+    left: 76%;
+    transform: translateX(-50%) rotate(-5deg);
+  }
+  .ranking .pin-slot:first-child .cover {
     flex: 1;
   }
-  .ranking .card:first-child .cover > :first-child {
+  .ranking .pin-slot:first-child .cover > :first-child {
     position: absolute;
     height: 100%;
     aspect-ratio: auto;
   }
-  .ranking .card:first-child h3 {
-    font-size: 25px;
+  .ranking .pin-slot:first-child h3 {
+    font-size: 27px;
   }
-  .ranking .card:first-child .rank {
+  .ranking .pin-slot:first-child .rank {
     font-size: 23px;
     padding: 8px 13px;
     background: var(--tangerine);
@@ -1277,6 +1599,223 @@ article small {
 .visit-photo-btn.busy {
   opacity: 0.5;
   pointer-events: none;
+}
+
+/* 폴라로이드 꾸미기 & 공유 스튜디오 */
+.share-studio {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.studio-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-right: 40px;
+}
+
+.studio-head h2 {
+  margin: 0;
+  font-family: var(--hand);
+  font-size: 27px;
+  font-weight: 700;
+}
+
+.studio-back {
+  padding: 6px 11px;
+  font-size: 13px;
+  background: var(--surface);
+  border: 2px solid var(--ink);
+  box-shadow: 0 2px 0 var(--ink);
+  border-radius: 999px;
+}
+
+.studio-tip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--muted);
+}
+
+.studio-stage {
+  border: 2px solid var(--ink);
+  border-radius: 16px;
+  overflow: hidden;
+  background: var(--ground);
+  box-shadow: 0 4px 0 var(--ink);
+}
+
+.studio-canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 760 / 960;
+  touch-action: none;
+  cursor: crosshair;
+}
+
+.studio-tools {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 13px 14px;
+  background: var(--surface);
+  border: 2px solid var(--ink);
+  border-radius: 16px;
+}
+
+.studio-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.studio-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12.5px;
+  font-weight: 800;
+  color: var(--ink);
+}
+
+.studio-memo {
+  margin: 0;
+  padding: 8px 12px;
+  font-family: var(--hand);
+  font-size: 19px;
+  font-weight: 700;
+}
+
+.studio-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.studio-pills button {
+  padding: 5px 11px;
+  font-size: 12.5px;
+  background: var(--ground);
+  border: 1.5px solid var(--ink);
+  border-radius: 999px;
+}
+
+.studio-pills button:hover {
+  background: var(--butter);
+}
+
+.studio-pills button.selected {
+  background: var(--ink);
+  color: var(--ground);
+}
+
+.studio-pills.sub button {
+  font-size: 12px;
+  padding: 4px 10px;
+}
+
+.bg-swatch {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 1.5px solid var(--ink);
+}
+
+.studio-pen-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.pen-colors {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.pen-dot {
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border-radius: 50%;
+  border: 2px solid var(--ink);
+  box-shadow: 0 2px 0 var(--ink);
+}
+
+.pen-dot.active {
+  outline: 2.5px solid var(--carrot);
+  outline-offset: 2px;
+  transform: scale(1.1);
+}
+
+.pen-actions {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.pen-actions button {
+  padding: 5px 9px;
+  font-size: 12px;
+  background: var(--ground);
+  border: 1.5px solid var(--ink);
+  border-radius: 999px;
+}
+
+.pen-actions button.selected {
+  background: var(--ink);
+  color: var(--ground);
+}
+
+.studio-share-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.studio-kakao-chip {
+  background: #fee500 !important;
+  color: #191919 !important;
+}
+
+.studio-kakao-chip:hover {
+  background: #fada0a !important;
+}
+
+.studio-share-main {
+  width: 100%;
+  padding: 12px 14px;
+  border-radius: 14px;
+  font-size: 14.5px;
+}
+
+.studio-share-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 7px;
+}
+
+.studio-share-grid button,
+.studio-share-grid a {
+  padding: 8px 8px;
+  font-size: 12.5px;
+  background: var(--surface);
+  border: 2px solid var(--ink);
+  box-shadow: 0 2px 0 var(--ink);
+  border-radius: 12px;
+}
+
+.studio-share-grid button:hover,
+.studio-share-grid a:hover {
+  background: var(--butter);
 }
 
 .confirm-bar {
@@ -2448,7 +2987,51 @@ form.line button {
   }
   .grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 18px;
+    gap: 42px 18px;
+  }
+  .pin-slot:nth-child(4n + 1)::before {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 36' preserveAspectRatio='none'%3E%3Cpath d='M0 6 Q 100 15 200 20' fill='none' stroke='%236f5236' stroke-width='4.2' stroke-linecap='round'/%3E%3Cpath d='M0 6 Q 100 15 200 20' fill='none' stroke='%23d2ab7e' stroke-width='2.6' stroke-linecap='round'/%3E%3Cpath d='M0 6 Q 100 15 200 20' fill='none' stroke='%23f4e0c2' stroke-width='1.9' stroke-dasharray='3.2 4.8' stroke-linecap='round'/%3E%3Cpath d='M0 6 Q 100 15 200 20' fill='none' stroke='%238c6844' stroke-width='1.5' stroke-dasharray='2.2 5.8' stroke-dashoffset='4' stroke-linecap='round'/%3E%3C/svg%3E");
+  }
+  .pin-slot:nth-child(4n + 2)::before {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 36' preserveAspectRatio='none'%3E%3Cpath d='M0 20 Q 100 29 200 25' fill='none' stroke='%236f5236' stroke-width='4.2' stroke-linecap='round'/%3E%3Cpath d='M0 20 Q 100 29 200 25' fill='none' stroke='%23d2ab7e' stroke-width='2.6' stroke-linecap='round'/%3E%3Cpath d='M0 20 Q 100 29 200 25' fill='none' stroke='%23f4e0c2' stroke-width='1.9' stroke-dasharray='3.2 4.8' stroke-linecap='round'/%3E%3Cpath d='M0 20 Q 100 29 200 25' fill='none' stroke='%238c6844' stroke-width='1.5' stroke-dasharray='2.2 5.8' stroke-dashoffset='4' stroke-linecap='round'/%3E%3C/svg%3E");
+  }
+  .pin-slot:nth-child(4n + 3)::before {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 36' preserveAspectRatio='none'%3E%3Cpath d='M0 26 Q 100 27 200 18' fill='none' stroke='%236f5236' stroke-width='4.2' stroke-linecap='round'/%3E%3Cpath d='M0 26 Q 100 27 200 18' fill='none' stroke='%23d2ab7e' stroke-width='2.6' stroke-linecap='round'/%3E%3Cpath d='M0 26 Q 100 27 200 18' fill='none' stroke='%23f4e0c2' stroke-width='1.9' stroke-dasharray='3.2 4.8' stroke-linecap='round'/%3E%3Cpath d='M0 26 Q 100 27 200 18' fill='none' stroke='%238c6844' stroke-width='1.5' stroke-dasharray='2.2 5.8' stroke-dashoffset='4' stroke-linecap='round'/%3E%3C/svg%3E");
+  }
+  .pin-slot:nth-child(4n + 4)::before {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 36' preserveAspectRatio='none'%3E%3Cpath d='M0 18 Q 100 13 200 6' fill='none' stroke='%236f5236' stroke-width='4.2' stroke-linecap='round'/%3E%3Cpath d='M0 18 Q 100 13 200 6' fill='none' stroke='%23d2ab7e' stroke-width='2.6' stroke-linecap='round'/%3E%3Cpath d='M0 18 Q 100 13 200 6' fill='none' stroke='%23f4e0c2' stroke-width='1.9' stroke-dasharray='3.2 4.8' stroke-linecap='round'/%3E%3Cpath d='M0 18 Q 100 13 200 6' fill='none' stroke='%238c6844' stroke-width='1.5' stroke-dasharray='2.2 5.8' stroke-dashoffset='4' stroke-linecap='round'/%3E%3C/svg%3E");
+  }
+  .pin-slot:nth-child(4n + 1) .card { margin-top: 1px; }
+  .pin-slot:nth-child(4n + 2) .card { margin-top: 12px; }
+  .pin-slot:nth-child(4n + 3) .card { margin-top: 13px; }
+  .pin-slot:nth-child(4n + 4) .card { margin-top: 2px; }
+  .ranking .pin-slot:first-child {
+    grid-column: span 2;
+  }
+  .ranking .pin-slot:first-child::before {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 36' preserveAspectRatio='none'%3E%3Cpath d='M0 8 Q 100 24 200 16' fill='none' stroke='%236f5236' stroke-width='4.2' stroke-linecap='round'/%3E%3Cpath d='M0 8 Q 100 24 200 16' fill='none' stroke='%23d2ab7e' stroke-width='2.6' stroke-linecap='round'/%3E%3Cpath d='M0 8 Q 100 24 200 16' fill='none' stroke='%23f4e0c2' stroke-width='1.9' stroke-dasharray='3.2 4.8' stroke-linecap='round'/%3E%3Cpath d='M0 8 Q 100 24 200 16' fill='none' stroke='%238c6844' stroke-width='1.5' stroke-dasharray='2.2 5.8' stroke-dashoffset='4' stroke-linecap='round'/%3E%3C/svg%3E");
+  }
+  .ranking .pin-slot:first-child .card {
+    margin-top: 6px;
+  }
+  .ranking .pin-slot:first-child .card::before {
+    content: "";
+    position: absolute;
+    top: -25px;
+    left: 24%;
+    width: 17px;
+    height: 34px;
+    transform: translateX(-50%) rotate(5deg);
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 22 44'%3E%3Crect x='4' y='2' width='14' height='38' rx='3.5' fill='%23d8b082' stroke='%231b1a1c' stroke-width='2.2'/%3E%3Cline x1='11' y1='4' x2='11' y2='38' stroke='%23a67b4d' stroke-width='1.5'/%3E%3Crect x='3' y='17' width='16' height='5' rx='1.5' fill='%23b5bcc4' stroke='%231b1a1c' stroke-width='1.8'/%3E%3C/svg%3E")
+      center / contain no-repeat;
+    filter: drop-shadow(0 2px 2px rgba(27, 26, 28, 0.2));
+    pointer-events: none;
+    z-index: 3;
+  }
+  .ranking .pin-slot:first-child .card::after {
+    top: -22px;
+    left: 76%;
+    transform: translateX(-50%) rotate(-5deg);
   }
   .toast-host {
     bottom: calc(74px + env(safe-area-inset-bottom));
@@ -2535,20 +3118,38 @@ form.line button {
     gap: 6px;
   }
   .grid {
-    gap: 14px;
+    gap: 36px 16px;
+    padding: 22px 4px 12px;
   }
   .card,
   .card:hover {
-    border-radius: 16px;
-    box-shadow: 0 3px 0 var(--ink);
+    border-radius: 5px;
+    padding: 8px 8px 0;
+    box-shadow:
+      0 4px 10px rgba(27, 26, 28, 0.1),
+      0 3px 0 var(--ink);
+  }
+  .pin-slot::before {
+    top: -19px;
+    left: -10px;
+    right: -10px;
+    height: 26px;
+  }
+  .card::after {
+    top: -21px;
+    width: 15px;
+    height: 30px;
   }
   .caption {
-    padding: 10px 11px 12px;
+    padding: 9px 2px 11px;
   }
   .caption h3 {
     flex-direction: column;
     gap: 3px;
-    font-size: 16px;
+    font-size: 18px;
+  }
+  .studio-share-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .meta {
     font-size: 12px;
@@ -2578,8 +3179,13 @@ form.line button {
     padding-left: 10px;
     padding-right: 32px;
   }
-  .ranking .card:first-child {
-    grid-column: span 2;
+  .ranking .pin-slot:first-child .card::before {
+    top: -21px;
+    width: 15px;
+    height: 30px;
+  }
+  .ranking .pin-slot:first-child .card::after {
+    top: -19px;
   }
   .map {
     height: max(400px, 100dvh - 220px);

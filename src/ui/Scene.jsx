@@ -1,33 +1,367 @@
-import React from "react";
+import React, { useEffect, useRef, useState } from "react";
+import { NOSES } from "../lib/noses.mjs";
 import { Character } from "./Art";
-import { Trio } from "./Sand";
 import { summer } from "./season";
 
-// 손그림 눈사람 3인방이 빼꼼 모여 있는 스티커 일러스트 무대
-export default function Scene() {
-  if (summer()) return <Trio />;
+const SUMMER_NOSES = NOSES.map(([id]) => id).filter((id) => id !== "none");
+
+const CAST = {
+  winter: [
+    {
+      id: "left",
+      base: "hello",
+      moods: ["joy", "shock", "sulk", "love", "hello"],
+      x: 118,
+      y: 240,
+      size: 202,
+      anim: "hero-boing",
+      label: "왼쪽 눈사람 인사하기",
+      lines: [
+        "안녕! 귤 떨어질라~",
+        "간지러워 히히!",
+        "으앗, 차가워!",
+        "눈싸움할래?",
+        "나도 사진 찍어줘!",
+      ],
+    },
+    {
+      id: "right",
+      base: "love",
+      moods: ["joy", "shock", "sulk", "blank", "love"],
+      x: 424,
+      y: 240,
+      size: 206,
+      anim: "hero-sway",
+      label: "오른쪽 눈사람 쓰다듬기",
+      lines: [
+        "하트 뿅뿅 ♥",
+        "따뜻하면 안 되는데…",
+        "내일도 놀러와!",
+        "당근 코 어때?",
+        "포근해… 아니 추워야 해!",
+      ],
+    },
+    {
+      id: "center",
+      base: "joy",
+      moods: ["love", "shock", "hello", "sulk", "joy"],
+      x: 272,
+      y: 248,
+      size: 258,
+      anim: "hero-jump",
+      label: "가운데 눈사람 점프시키기",
+      lines: [
+        "폴짝폴짝! 안 녹을래!",
+        "우리 동네 1등 눈사람!",
+        "신난다~ 눈 더 와라!",
+        "로고 누르면 바다 간대!",
+        "오늘 날씨 딱 좋아!",
+      ],
+    },
+  ],
+  summer: [
+    {
+      id: "left",
+      base: "hello",
+      moods: ["joy", "shock", "sulk", "love", "hello"],
+      x: 110,
+      y: 244,
+      size: 214,
+      anim: "hero-boing",
+      label: "왼쪽 모래성 인사하기",
+      lines: [
+        "안녕! 깃발 흔들흔들~",
+        "모래 묻는다 히히!",
+        "으앗, 파도 온다!",
+        "조개 코 어때?",
+        "나도 사진 찍어줘!",
+      ],
+    },
+    {
+      id: "right",
+      base: "love",
+      moods: ["joy", "shock", "sulk", "blank", "love"],
+      x: 430,
+      y: 244,
+      size: 218,
+      anim: "hero-sway",
+      label: "오른쪽 모래성 쓰다듬기",
+      lines: [
+        "아이스바 최고 ♥",
+        "바다 바람 시원해~",
+        "밀물 전에 또 와!",
+        "코 바꿔봤어 어때?",
+        "여름 바다 좋다~",
+      ],
+    },
+    {
+      id: "center",
+      base: "joy",
+      moods: ["love", "shock", "hello", "sulk", "joy"],
+      x: 270,
+      y: 256,
+      size: 262,
+      anim: "hero-jump",
+      label: "가운데 모래성 점프시키기",
+      lines: [
+        "첨벙첨벙! 철벽 모래성!",
+        "파도야 잠깐만 비켜!",
+        "튼튼하게 쌓았지~",
+        "로고 누르면 눈마을 간대!",
+        "코가 계속 바뀌지롱!",
+      ],
+    },
+  ],
+};
+
+function Particle({ kind, x, y, dx, dy, color, delay }) {
   return (
-    <svg className="hero-stage" viewBox="0 0 540 280" aria-hidden="true">
-      <circle cx="72" cy="46" r="5" fill="#ffffff" opacity="0.9" />
-      <circle cx="150" cy="30" r="3.5" fill="#ffffff" opacity="0.75" />
-      <circle cx="268" cy="24" r="4.5" fill="#ffffff" opacity="0.85" />
-      <circle cx="404" cy="38" r="5.5" fill="#ffffff" opacity="0.9" />
-      <circle cx="478" cy="64" r="3.5" fill="#ffffff" opacity="0.8" />
-      <circle cx="42" cy="112" r="3.5" fill="#ffffff" opacity="0.7" />
-      <circle cx="502" cy="128" r="4" fill="#ffffff" opacity="0.75" />
-      <path
-        d="M-12 224 Q130 194 270 214 T552 206 V296 H-12 Z"
-        fill="#fffbf2"
-        stroke="#1b1a1c"
-        strokeWidth="4"
-        strokeLinecap="round"
-      />
-      <ellipse cx="118" cy="238" rx="48" ry="8" fill="#1b1a1c" opacity="0.08" />
-      <ellipse cx="272" cy="246" rx="64" ry="10" fill="#1b1a1c" opacity="0.1" />
-      <ellipse cx="424" cy="238" rx="48" ry="8" fill="#1b1a1c" opacity="0.08" />
-      <Character name="hello" x={118} y={240} size={202} />
-      <Character name="love" x={424} y={240} size={206} />
-      <Character className="hop" name="joy" x={272} y={248} size={258} />
+    <g transform={`translate(${x} ${y})`} pointerEvents="none">
+      <g
+        className="hero-burst"
+        style={{
+          "--dx": `${dx}px`,
+          "--dy": `${dy}px`,
+          animationDelay: `${delay}ms`,
+        }}
+      >
+        {kind === "heart" ? (
+          <path
+            d="M0 5 C-8 -1 -10 -8 -5 -10 C-2 -11 0 -8 0 -6 C0 -8 2 -11 5 -10 C10 -8 8 -1 0 5Z"
+            fill={color}
+            stroke="#1b1a1c"
+            strokeWidth="1.8"
+            strokeLinejoin="round"
+          />
+        ) : kind === "star" ? (
+          <path
+            d="M0 -9 L2.4 -2.6 L9 -2.2 L3.8 1.8 L5.6 8.4 L0 4.6 L-5.6 8.4 L-3.8 1.8 L-9 -2.2 L-2.4 -2.6 Z"
+            fill={color}
+            stroke="#1b1a1c"
+            strokeWidth="1.6"
+            strokeLinejoin="round"
+          />
+        ) : kind === "drop" ? (
+          <path
+            d="M0 -9 C5 -2 7 3 0 8 C-7 3 -5 -2 0 -9Z"
+            fill={color}
+            stroke="#1b1a1c"
+            strokeWidth="1.7"
+            strokeLinejoin="round"
+          />
+        ) : (
+          <g stroke="#1b1a1c" strokeWidth="1.5" strokeLinecap="round">
+            <circle r="6" fill={color} />
+            <circle cx="-1.8" cy="-1.6" r="1.5" fill="#ffffff" stroke="none" />
+          </g>
+        )}
+      </g>
+    </g>
+  );
+}
+
+// 손그림 3인방(겨울 눈사람 / 여름 모래성)이 눌러보면 반응하는 스티커 일러스트 무대
+export default function Scene({ onSay }) {
+  const isSummer = summer();
+  const cast = isSummer ? CAST.summer : CAST.winter;
+  const [moods, setMoods] = useState({});
+  const [noses, setNoses] = useState({
+    left: "pebble",
+    center: "pebble",
+    right: "pebble",
+  });
+  const [pulses, setPulses] = useState({});
+  const [particles, setParticles] = useState([]);
+  const [party, setParty] = useState(false);
+
+  const countsRef = useRef({ left: 0, center: 0, right: 0 });
+  const touchedRef = useRef(new Set());
+  const timersRef = useRef({});
+  const seqRef = useRef(0);
+
+  useEffect(() => {
+    const timers = timersRef.current;
+    return () => {
+      Object.values(timers).forEach(clearTimeout);
+    };
+  }, []);
+
+  function spawnBurst(cx, cy, extra = false) {
+    const winterKinds = [
+      ["heart", "#ee6c6c"],
+      ["star", "#ffe58a"],
+      ["snow", "#ffffff"],
+      ["snow", "#f9a03f"],
+      ["star", "#d7efe4"],
+    ];
+    const summerKinds = [
+      ["drop", "#7fdbe8"],
+      ["star", "#ff7f6e"],
+      ["heart", "#ff7f6e"],
+      ["star", "#fbe6b0"],
+      ["drop", "#ffffff"],
+    ];
+    const palette = isSummer ? summerKinds : winterKinds;
+    const count = extra ? 9 : 5;
+    const created = Array.from({ length: count }, (_, idx) => {
+      const id = ++seqRef.current;
+      const spread = extra ? 170 : 96;
+      const dx = Math.round(((idx / (count - 1)) - 0.5) * spread + ((id % 3) - 1) * 10);
+      const dy = -38 - ((idx * 17) % 34);
+      const [kind, color] = palette[(id + idx) % palette.length];
+      return {
+        id,
+        kind,
+        color,
+        x: cx + (extra ? (idx - 4) * 32 : 0),
+        y: cy,
+        dx,
+        dy,
+        delay: (idx % 3) * 45,
+      };
+    });
+    setParticles((prev) => [...prev.slice(-14), ...created]);
+    const ids = new Set(created.map((p) => p.id));
+    const tKey = "p_" + seqRef.current;
+    timersRef.current[tKey] = setTimeout(() => {
+      setParticles((prev) => prev.filter((p) => !ids.has(p.id)));
+      delete timersRef.current[tKey];
+    }, 950);
+  }
+
+  function poke(member) {
+    const n = (countsRef.current[member.id] =
+      (countsRef.current[member.id] || 0) + 1);
+    touchedRef.current.add(member.id);
+
+    const nextMood = member.moods[(n - 1) % member.moods.length];
+    const pulseId = ++seqRef.current;
+
+    setMoods((prev) => ({ ...prev, [member.id]: nextMood }));
+    setPulses((prev) => ({ ...prev, [member.id]: pulseId }));
+
+    if (isSummer) {
+      const nextNose = SUMMER_NOSES[n % SUMMER_NOSES.length];
+      setNoses((prev) => ({ ...prev, [member.id]: nextNose }));
+    }
+
+    clearTimeout(timersRef.current["m_" + member.id]);
+    timersRef.current["m_" + member.id] = setTimeout(() => {
+      setMoods((prev) => {
+        const copy = { ...prev };
+        delete copy[member.id];
+        return copy;
+      });
+    }, 2600);
+
+    // 3명 다 눌러보면 파티 이스터에그!
+    const triggerParty = touchedRef.current.size >= 3;
+    if (triggerParty) {
+      touchedRef.current.clear();
+      setParty(true);
+      setMoods({ left: "joy", center: "joy", right: "love" });
+      setPulses({
+        left: pulseId + 1,
+        center: pulseId + 2,
+        right: pulseId + 3,
+      });
+      spawnBurst(270, 118, true);
+      onSay?.({
+        id: pulseId,
+        from: "center",
+        text: isSummer ? "와아! 모래성 파티! 🌊✨" : "와아! 눈사람 파티! ❄️✨",
+        sub: isSummer
+          ? "로고를 누르면 눈 오는 마을로 갈 수 있어!"
+          : "로고를 누르면 여름 바다로 갈 수 있어!",
+        party: true,
+      });
+      clearTimeout(timersRef.current.party);
+      timersRef.current.party = setTimeout(() => {
+        setParty(false);
+        setMoods({});
+      }, 2200);
+    } else {
+      spawnBurst(member.x, member.y - member.size * 0.56);
+      const line = member.lines[(n - 1) % member.lines.length];
+      onSay?.({
+        id: pulseId,
+        from: member.id,
+        text: line,
+        party: false,
+      });
+    }
+  }
+
+  return (
+    <svg
+      className={"hero-stage" + (party ? " hero-party" : "")}
+      viewBox="0 0 540 280"
+      aria-label={
+        isSummer
+          ? "눌러볼 수 있는 모래성 친구들"
+          : "눌러볼 수 있는 눈사람 친구들"
+      }
+    >
+      {!isSummer && (
+        <>
+          <circle cx="72" cy="46" r="5" fill="#ffffff" opacity="0.9" />
+          <circle cx="150" cy="30" r="3.5" fill="#ffffff" opacity="0.75" />
+          <circle cx="268" cy="24" r="4.5" fill="#ffffff" opacity="0.85" />
+          <circle cx="404" cy="38" r="5.5" fill="#ffffff" opacity="0.9" />
+          <circle cx="478" cy="64" r="3.5" fill="#ffffff" opacity="0.8" />
+          <circle cx="42" cy="112" r="3.5" fill="#ffffff" opacity="0.7" />
+          <circle cx="502" cy="128" r="4" fill="#ffffff" opacity="0.75" />
+          <path
+            d="M-12 224 Q130 194 270 214 T552 206 V296 H-12 Z"
+            fill="#fffbf2"
+            stroke="#1b1a1c"
+            strokeWidth="4"
+            strokeLinecap="round"
+          />
+          <ellipse cx="118" cy="238" rx="48" ry="8" fill="#1b1a1c" opacity="0.08" />
+          <ellipse cx="272" cy="246" rx="64" ry="10" fill="#1b1a1c" opacity="0.1" />
+          <ellipse cx="424" cy="238" rx="48" ry="8" fill="#1b1a1c" opacity="0.08" />
+        </>
+      )}
+
+      {cast.map((m) => {
+        const activePulse = pulses[m.id];
+        const cls = [
+          "hero-pal",
+          m.id === "center" && !activePulse ? "hop" : "",
+          activePulse ? m.anim : "",
+        ]
+          .filter(Boolean)
+          .join(" ");
+        return (
+          <g
+            key={`${m.id}-${activePulse || 0}`}
+            className={cls}
+            role="button"
+            tabIndex={0}
+            aria-label={m.label}
+            onClick={() => poke(m)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                poke(m);
+              }
+            }}
+          >
+            <Character
+              name={moods[m.id] || m.base}
+              nose={isSummer ? noses[m.id] : undefined}
+              x={m.x}
+              y={m.y}
+              size={m.size}
+            />
+          </g>
+        );
+      })}
+
+      {particles.map((pt) => (
+        <Particle key={pt.id} {...pt} />
+      ))}
     </svg>
   );
 }

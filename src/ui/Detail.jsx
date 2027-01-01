@@ -14,164 +14,12 @@ import { api, Picture, Badge, read, date, notify } from "./main";
 import { locate } from "./locate";
 import { toast } from "./toast";
 import { Tide, tideSummary } from "./Tide";
-import { brand, say, season, summer } from "./season";
+import { say, season, summer } from "./season";
 import SnowMap from "./Map";
+import ShareStudio from "./ShareStudio";
 
 function postUrl(id) {
   return location.origin + "/post/" + id;
-}
-
-function roundRect(ctx, x, y, w, h, r) {
-  ctx.beginPath();
-  ctx.roundRect(x, y, w, h, r);
-  ctx.closePath();
-}
-
-async function share(p, estimate) {
-  const canvas = document.createElement("canvas");
-  canvas.width = 900;
-  canvas.height = 1600;
-  const ctx = canvas.getContext("2d");
-
-  // 따뜻한 크림 도트 페이퍼 배경
-  ctx.fillStyle = summer() ? "#d9f6f8" : "#fffbf2";
-  ctx.fillRect(0, 0, 900, 1600);
-  ctx.fillStyle = summer() ? "#a9dfe8" : "#e6dfd0";
-  for (let y = 32; y < 1600; y += 36) {
-    for (let x = 32; x < 900; x += 36) {
-      ctx.beginPath();
-      ctx.arc(x, y, 2.2, 0, Math.PI * 2);
-      ctx.fill();
-    }
-  }
-
-  // 외곽 카드 프레임
-  ctx.fillStyle = "#1b1a1c";
-  roundRect(ctx, 48, 52, 816, 1508, 36);
-  ctx.fill();
-  ctx.fillStyle = "#ffffff";
-  roundRect(ctx, 38, 42, 816, 1508, 36);
-  ctx.fill();
-  ctx.strokeStyle = "#1b1a1c";
-  ctx.lineWidth = 6;
-  ctx.stroke();
-
-  // Snowlog 로고 헤더
-  try {
-    const logo = new Image();
-    logo.src = summer() ? "/sand/logo.svg" : "/logo.svg";
-    await logo.decode();
-    ctx.drawImage(logo, 74, 82, summer() ? 232 : 276, 80);
-  } catch {
-    ctx.fillStyle = "#1b1a1c";
-    ctx.font = "800 48px sans-serif";
-    ctx.fillText(brand(), 78, 138);
-  }
-
-  // 상태·시계 배지
-  const badgeText = "⏱ " + say(p.status) + " · " + estimate;
-  ctx.font = "700 28px sans-serif";
-  const bw = Math.min(720, ctx.measureText(badgeText).width + 48);
-  ctx.fillStyle =
-    p.status === "사라짐"
-      ? "#eceef2"
-      : p.status === "녹는 중"
-        ? "#ffebd1"
-        : "#d9f0df";
-  roundRect(ctx, 78, 192, bw, 56, 28);
-  ctx.fill();
-  ctx.strokeStyle = "#1b1a1c";
-  ctx.lineWidth = 4;
-  ctx.stroke();
-  ctx.fillStyle = "#1b1a1c";
-  ctx.fillText(badgeText, 102, 230, bw - 48);
-
-  // 사진/일러스트 포토 프레임
-  ctx.fillStyle = "#eef8fa";
-  roundRect(ctx, 78, 282, 736, 760, 24);
-  ctx.fill();
-  ctx.save();
-  roundRect(ctx, 78, 282, 736, 760, 24);
-  ctx.clip();
-  if (p.image || p.sample != null) {
-    const img = new Image();
-    const svg = p.image
-      ? null
-      : document.querySelector("article .cover svg")?.cloneNode(true);
-    const figure = svg?.querySelector("image");
-    if (figure) {
-      figure.setAttribute(
-        "href",
-        "data:image/svg+xml;charset=utf-8," +
-          encodeURIComponent(
-            await (await fetch(figure.getAttribute("href"))).text(),
-          ),
-      );
-    }
-    img.src = p.image
-      ? "/api/photo/posts/" + p.id
-      : "data:image/svg+xml;charset=utf-8," +
-        encodeURIComponent(
-          svg.outerHTML
-            .replace(
-              "<svg",
-              '<svg xmlns="http://www.w3.org/2000/svg" height="320"',
-            )
-            .replace('width="100%"', 'width="480"'),
-        );
-    await img.decode();
-    const scale = Math.max(736 / img.width, 760 / img.height);
-    ctx.drawImage(
-      img,
-      78 + (736 - img.width * scale) / 2,
-      282 + (760 - img.height * scale) / 2,
-      img.width * scale,
-      img.height * scale,
-    );
-  } else {
-    ctx.fillStyle = "#1b1a1c";
-    ctx.font = "700 44px sans-serif";
-    ctx.fillText("Instagram · " + p.name, 120, 660, 660);
-  }
-  ctx.restore();
-  ctx.strokeStyle = "#1b1a1c";
-  ctx.lineWidth = 5;
-  roundRect(ctx, 78, 282, 736, 760, 24);
-  ctx.stroke();
-
-  // 하단 캡션
-  ctx.fillStyle = "#1b1a1c";
-  ctx.font = "800 64px sans-serif";
-  ctx.fillText(p.name, 80, 1140, 732);
-  ctx.fillStyle = "#5d5c62";
-  ctx.font = "700 36px sans-serif";
-  ctx.fillText(p.area, 80, 1212, 732);
-  if (p.intro) {
-    ctx.fillStyle = "#2f2e33";
-    ctx.font = "500 30px sans-serif";
-    ctx.fillText(p.intro.slice(0, 42), 80, 1286, 732);
-  }
-  ctx.fillStyle = "#8a8680";
-  ctx.font = "600 26px sans-serif";
-  ctx.fillText(postUrl(p.id), 80, 1482, 732);
-
-  const file = new File(
-    [await new Promise((r) => canvas.toBlob(r))],
-    `${brand().toLowerCase()}-${p.id}.png`,
-    { type: "image/png" },
-  );
-  if (navigator.canShare?.({ files: [file] }))
-    return navigator.share({
-      files: [file],
-      url: postUrl(p.id),
-      title: p.name + " · " + brand(),
-    });
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(file);
-  a.download = file.name;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-  toast("공유 카드를 저장했어요!", "ok");
 }
 
 export default function Detail({ id, me, close, login, edit, change }) {
@@ -181,6 +29,8 @@ export default function Detail({ id, me, close, login, edit, change }) {
     [reporting, setReporting] = useState(false),
     [deleting, setDeleting] = useState(false),
     [visitOpen, setVisitOpen] = useState(false),
+    [shareOpen, setShareOpen] = useState(false),
+    [shareSvg, setShareSvg] = useState(""),
     [verifying, setVerifying] = useState(""),
     [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -281,6 +131,22 @@ export default function Detail({ id, me, close, login, edit, change }) {
       setVerifying("");
     }
   }
+  function openShare() {
+    const svg = document.querySelector("article .cover svg");
+    setShareSvg(svg ? svg.outerHTML : "");
+    setShareOpen(true);
+  }
+  if (shareOpen) {
+    return (
+      <ShareStudio
+        p={p}
+        estimate={estimate}
+        kakaoKey={me.map}
+        fallbackSvg={shareSvg}
+        onBack={() => setShareOpen(false)}
+      />
+    );
+  }
   return (
     <div className="detail-note">
       <div className="note-header">
@@ -366,15 +232,9 @@ export default function Detail({ id, me, close, login, edit, change }) {
           <Footprints className={p.visited ? "visited" : ""} />
           방문 {p.visits ?? 0}
         </button>
-        <button
-          onClick={() =>
-            share(p, estimate).catch(
-              (e) => e.name !== "AbortError" && notify(e),
-            )
-          }
-        >
+        <button type="button" onClick={openShare}>
           <Share2 />
-          공유 카드
+          폴라로이드 공유
         </button>
         <button type="button" onClick={copyLink}>
           <Link2 />
@@ -513,7 +373,7 @@ export default function Detail({ id, me, close, login, edit, change }) {
             });
             if (ok) {
               form.reset();
-              toast("눈사람 상태를 최신화했어요!", "ok");
+              toast(say("눈사람 상태를 최신화했어요!"), "ok");
             }
           } catch {
             toast(

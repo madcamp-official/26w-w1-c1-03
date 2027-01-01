@@ -6,7 +6,7 @@ import { NextResponse } from "next/server";
 import sharp from "sharp";
 import { randomUUID, createHash } from "node:crypto";
 import { mkdir, writeFile, readFile } from "node:fs/promises";
-import { thumbnail, clearFiles } from "./illustrate.mjs";
+import { illustrate, marker, thumbnail, clearFiles } from "./illustrate.mjs";
 import { normalize } from "./snowmoji.mjs";
 import { readSnowman, readSandcastle, matchVisit } from "./gemini.mjs";
 import { readTide, predictSand, rainAhead } from "./tide.mjs";
@@ -153,6 +153,7 @@ async function photo(data) {
     .toBuffer();
 }
 const filename = (url) => {
+  if (/^\/samples\/[a-z0-9-]+\.jpg$/.test(url)) return "public" + url;
   check(/^\/api\/photo\/[a-f0-9-]{36}$/.test(url));
   return ".uploads/" + url.slice(-36) + ".jpg";
 };
@@ -454,7 +455,7 @@ async function list(params, uid) {
   if (bounds) {
     const box = bounds.split(",").map(Number);
     check(box.length === 4 && box.every(Number.isFinite));
-    sql += " and lat between $3 and $4 and lng between $5 and $6";
+    sql += " and lat between $3 and $4 and lng between $5 and $6 and status<>'사라짐'";
     args.push(...box);
   }
   if (filter === "mine") sql += " and f.user_id=$1";
@@ -668,7 +669,14 @@ export async function handle(req) {
         );
         check(p, "사진 없음", 404);
         if (id === "art" || id === "pin") {
-          return new Response(await thumbnail(filename(p.image_url), id), {
+          const file = filename(p.image_url);
+          const body = p.image_url.startsWith("/samples/")
+            ? await (async () => {
+                const art = await illustrate(await readFile(file));
+                return id === "pin" ? marker(art) : art;
+              })()
+            : await thumbnail(file, id);
+          return new Response(body, {
             headers: {
               "Content-Type": id === "art" ? "image/jpeg" : "image/png",
               "Cache-Control": "no-store",
