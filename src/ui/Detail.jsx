@@ -192,6 +192,7 @@ export default function Detail({ id, me, close, login, edit }) {
     api(path)
       .then((p) => live && set(p))
       .catch((e) => {
+        if (!live) return;
         notify(e);
         dismiss();
       });
@@ -490,6 +491,11 @@ export default function Detail({ id, me, close, login, edit }) {
               form.reset();
               toast("눈사람 상태를 최신화했어요!", "ok");
             }
+          } catch {
+            toast(
+              "현장 사진을 읽지 못했어요. 다른 사진을 선택해 주세요.",
+              "error",
+            );
           } finally {
             setReporting(false);
           }
