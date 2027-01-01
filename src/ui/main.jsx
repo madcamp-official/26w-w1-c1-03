@@ -489,6 +489,7 @@ function Editor({ me, p, open }) {
   const [busy, wait] = useState(false);
   // AI 읽기: 전(""), 읽는 중("reading"), 끝("done"), 그 밖에는 실패 이유
   const [ai, setAi] = useState("");
+  const [verifiedPhoto, setVerifiedPhoto] = useState("");
   const patch = (o) => set((v) => ({ ...v, ...o }));
   const field = (k) => ({
     value: b[k] ?? "",
@@ -546,6 +547,7 @@ function Editor({ me, p, open }) {
         taken: shot > 0 && shot <= stamp() ? shot : camera ? stamp() : b.taken,
       });
       setAi("");
+      setVerifiedPhoto("");
       if (camera && confirm("현재 위치를 등록 위치로 사용할까요?")) gps();
       if (me.ai) await analyze(photo);
     } catch {
@@ -553,29 +555,30 @@ function Editor({ me, p, open }) {
     }
   }
   async function analyze(photo) {
-    if (
-      !confirm(
-        "AI가 사진과 닮은 캐릭터를 만들도록 Google Gemini에 사진을 보낼까요? 무료 사용량으로 보내면 Google 서비스 개선에 쓰일 수 있어요.",
-      )
-    )
-      return setAi("사진을 보내지 않았어요. 캐릭터를 직접 골라 주세요.");
     wait(true);
     setAi("reading");
     try {
-      photo ??= await read(
-        await fetch("/api/photo/posts/" + p.id).then((r) => r.blob()),
-      );
-      const analysis = await api("/analyze", { photo });
+      const target =
+        photo ??
+        (await read(
+          await fetch("/api/photo/posts/" + p.id).then((r) => r.blob()),
+        ));
+      const analysis = await api("/analyze", { photo: target });
       patch({ ...analysis, analysis });
+      if (photo) setVerifiedPhoto(photo);
       setAi("done");
     } catch (e) {
+      if (photo) setVerifiedPhoto("");
       setAi(e.message);
     } finally {
       wait(false);
     }
   }
+  const blocked = !!(me.ai && b.photo && verifiedPhoto !== b.photo);
   async function submit(e) {
     e.preventDefault();
+    if (blocked)
+      return alert("눈사람 사진으로 확인된 사진만 올릴 수 있어요.");
     if (!b.lat) return alert("지도에서 위치를 선택하세요");
     wait(true);
     try {
@@ -662,11 +665,10 @@ function Editor({ me, p, open }) {
         </label>
       </div>
       <label>
-        이름
+        이름 (선택)
         <input
-          required
           maxLength={35}
-          placeholder="눈사람 이름"
+          placeholder="비워두면 랜덤 이름이 지어져요"
           {...field("name")}
         />
       </label>
@@ -816,8 +818,15 @@ function Editor({ me, p, open }) {
         확인해 주세요.
       </small>
       {b.lat && +b.size > 0 && b.status !== "사라짐" && <Preview b={b} />}
-      <button disabled={busy || lookup.endsWith("…")} className="primary">
-        저장하기
+      <button
+        disabled={busy || blocked || lookup.endsWith("…")}
+        className="primary"
+      >
+        {ai === "reading"
+          ? "눈사람 확인 중…"
+          : blocked
+            ? "눈사람 사진만 올릴 수 있어요"
+            : "저장하기"}
       </button>
     </form>
   );
