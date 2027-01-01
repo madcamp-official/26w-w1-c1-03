@@ -840,18 +840,90 @@ export default function ShareStudio({
     }
   }
 
-  async function shareSystemLink(sheet) {
-    if (!navigator.share) return copyShareLink(sheet.url);
+  async function shareImageToApp(sheet, app) {
     setBusy(true);
     try {
-      const title = `${p.name} · ${appName}`;
-      const text =
-        memo.trim() ||
-        `${p.area ? `${p.area}에서 만난 ` : ""}${say("눈사람")} '${p.name}'`;
-      await navigator.share({ title, text, url: sheet.url });
+      const file = new File([sheet.blob], `${filePrefix}-${p.id}.png`, {
+        type: "image/png",
+      });
+
+      // 1. OS 이미지 직접 공유 지원 시 (모바일 iOS·Android, Edge/Safari 등): 순수 폴라로이드 이미지 파일로 바로 공유!
+      if (navigator.canShare?.({ files: [file] })) {
+        await navigator.share({ files: [file] });
+        return;
+      }
+
+      // 2. 파일 공유 미지원 환경 (일부 데스크톱 브라우저 등)
+      if (app === "kakao" && kakaoKey) {
+        await shareKakao(sheet);
+        return;
+      }
+
+      // 클립보드 이미지 복사 + PNG 저장 후 해당 앱으로 이동
+      let copiedImg = false;
+      if (navigator.clipboard?.write && typeof ClipboardItem !== "undefined") {
+        try {
+          await navigator.clipboard.write([
+            new ClipboardItem({ "image/png": sheet.blob }),
+          ]);
+          copiedImg = true;
+        } catch {
+          // 클립보드 실패 시 PNG 다운로드로 폴백
+        }
+      }
+      if (!copiedImg) {
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(sheet.blob);
+        a.download = file.name;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+      }
+
+      const appMeta = {
+        instagram: ["인스타그램", "https://www.instagram.com/"],
+        facebook: [
+          "Facebook",
+          `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(sheet.url)}`,
+        ],
+        whatsapp: [
+          "WhatsApp",
+          `https://wa.me/?text=${encodeURIComponent(sheet.url)}`,
+        ],
+        x: [
+          "X",
+          `https://twitter.com/intent/tweet?url=${encodeURIComponent(sheet.url)}`,
+        ],
+        band: [
+          "밴드",
+          `https://band.us/plugin/share?body=${encodeURIComponent(sheet.url)}&route=${encodeURIComponent(sheet.url)}`,
+        ],
+        mail: [
+          "이메일",
+          `mailto:?subject=${encodeURIComponent(`${p.name} · ${appName}`)}&body=${encodeURIComponent(sheet.url)}`,
+        ],
+      }[app];
+
+      if (appMeta) {
+        const [label, href] = appMeta;
+        if (app === "mail") location.href = href;
+        else window.open(href, "_blank", "noopener,noreferrer");
+        toast(
+          copiedImg
+            ? `폴라로이드 이미지를 복사했어요! ${label}에 바로 붙여넣어 공유하세요.`
+            : `폴라로이드 이미지를 저장했어요! ${label}에 사진을 첨부해 공유하세요.`,
+          "ok",
+        );
+      } else {
+        toast(
+          copiedImg
+            ? "폴라로이드 이미지를 복사했어요! 원하는 앱에 바로 붙여넣으세요."
+            : "폴라로이드 이미지를 저장했어요! 원하는 앱에 사진을 올려보세요.",
+          "ok",
+        );
+      }
     } catch (e) {
       if (e?.name !== "AbortError") {
-        await copyShareLink(sheet.url);
+        toast("이미지 공유를 완료하지 못했어요. PNG 저장을 이용해 주세요.", "error");
       }
     } finally {
       setBusy(false);
@@ -893,11 +965,6 @@ export default function ShareStudio({
     const shareDesc =
       memo.trim() ||
       `${p.area ? `${p.area}에서 만난 ` : ""}${say("눈사람")} '${p.name}'`;
-    const encUrl = encodeURIComponent(shareSheet.url);
-    const encText = encodeURIComponent(`${shareDesc} · ${appName}`);
-    const encMailBody = encodeURIComponent(
-      `${shareDesc}\n\n${shareSheet.url}`,
-    );
     const hostLabel =
       typeof location !== "undefined" ? location.host : "snowlog.madcamp-kaist.org";
 
@@ -957,27 +1024,40 @@ export default function ShareStudio({
           </button>
         </div>
 
-        <div className="sheet-apps" role="group" aria-label="공유할 앱 선택">
-          {kakaoKey && (
-            <button
-              type="button"
-              className="sheet-app-btn"
-              disabled={busy}
-              onClick={() => shareKakao(shareSheet)}
-            >
-              <span className="sheet-app-circle kakao" aria-hidden="true">
-                <svg viewBox="0 0 24 24" fill="currentColor">
-                  <path d="M12 4C7.03 4 3 7.13 3 11c0 2.48 1.66 4.66 4.16 5.9l-.95 3.55c-.08.3.26.54.52.36l4.23-2.84c.34.02.69.03 1.04.03 4.97 0 9-3.13 9-7s-4.03-7-9-7Z" />
-                </svg>
-              </span>
-              <span>카카오톡</span>
-            </button>
-          )}
-          <a
+        <div className="sheet-apps" role="group" aria-label="이미지로 공유할 앱 선택">
+          <button
+            type="button"
             className="sheet-app-btn"
-            href={`https://www.facebook.com/sharer/sharer.php?u=${encUrl}`}
-            target="_blank"
-            rel="noreferrer"
+            disabled={busy}
+            onClick={() => shareImageToApp(shareSheet, "kakao")}
+          >
+            <span className="sheet-app-circle kakao" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="currentColor">
+                <path d="M12 4C7.03 4 3 7.13 3 11c0 2.48 1.66 4.66 4.16 5.9l-.95 3.55c-.08.3.26.54.52.36l4.23-2.84c.34.02.69.03 1.04.03 4.97 0 9-3.13 9-7s-4.03-7-9-7Z" />
+              </svg>
+            </span>
+            <span>카카오톡</span>
+          </button>
+          <button
+            type="button"
+            className="sheet-app-btn"
+            disabled={busy}
+            onClick={() => shareImageToApp(shareSheet, "instagram")}
+          >
+            <span className="sheet-app-circle insta-app" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                <rect x="3.5" y="3.5" width="17" height="17" rx="5" />
+                <circle cx="12" cy="12" r="4" />
+                <circle cx="17.3" cy="6.7" r="1" fill="currentColor" stroke="none" />
+              </svg>
+            </span>
+            <span>인스타그램</span>
+          </button>
+          <button
+            type="button"
+            className="sheet-app-btn"
+            disabled={busy}
+            onClick={() => shareImageToApp(shareSheet, "facebook")}
           >
             <span className="sheet-app-circle fb" aria-hidden="true">
               <svg viewBox="0 0 24 24" fill="currentColor">
@@ -985,12 +1065,12 @@ export default function ShareStudio({
               </svg>
             </span>
             <span>Facebook</span>
-          </a>
-          <a
+          </button>
+          <button
+            type="button"
             className="sheet-app-btn"
-            href={`https://wa.me/?text=${encodeURIComponent(`${shareDesc}\n${shareSheet.url}`)}`}
-            target="_blank"
-            rel="noreferrer"
+            disabled={busy}
+            onClick={() => shareImageToApp(shareSheet, "whatsapp")}
           >
             <span className="sheet-app-circle wa" aria-hidden="true">
               <svg viewBox="0 0 24 24" fill="currentColor">
@@ -998,12 +1078,12 @@ export default function ShareStudio({
               </svg>
             </span>
             <span>WhatsApp</span>
-          </a>
-          <a
+          </button>
+          <button
+            type="button"
             className="sheet-app-btn"
-            href={`https://twitter.com/intent/tweet?text=${encText}&url=${encUrl}`}
-            target="_blank"
-            rel="noreferrer"
+            disabled={busy}
+            onClick={() => shareImageToApp(shareSheet, "x")}
           >
             <span className="sheet-app-circle x" aria-hidden="true">
               <svg viewBox="0 0 24 24" fill="currentColor">
@@ -1011,12 +1091,12 @@ export default function ShareStudio({
               </svg>
             </span>
             <span>X</span>
-          </a>
-          <a
+          </button>
+          <button
+            type="button"
             className="sheet-app-btn"
-            href={`https://band.us/plugin/share?body=${encText}%0A${encUrl}&route=${encUrl}`}
-            target="_blank"
-            rel="noreferrer"
+            disabled={busy}
+            onClick={() => shareImageToApp(shareSheet, "band")}
           >
             <span className="sheet-app-circle band" aria-hidden="true">
               <svg viewBox="0 0 24 24" fill="currentColor">
@@ -1024,22 +1104,24 @@ export default function ShareStudio({
               </svg>
             </span>
             <span>밴드</span>
-          </a>
-          <a
+          </button>
+          <button
+            type="button"
             className="sheet-app-btn"
-            href={`mailto:?subject=${encodeURIComponent(shareTitle)}&body=${encMailBody}`}
+            disabled={busy}
+            onClick={() => shareImageToApp(shareSheet, "mail")}
           >
             <span className="sheet-app-circle mail" aria-hidden="true">
               <Mail />
             </span>
             <span>이메일</span>
-          </a>
+          </button>
           {canNativeShare && (
             <button
               type="button"
               className="sheet-app-btn"
               disabled={busy}
-              onClick={() => shareSystemLink(shareSheet)}
+              onClick={() => shareImageToApp(shareSheet, "native")}
             >
               <span className="sheet-app-circle more" aria-hidden="true">
                 <Share2 />
@@ -1052,11 +1134,20 @@ export default function ShareStudio({
         <div className="sheet-footer-actions">
           <button
             type="button"
+            className="primary"
+            disabled={busy}
+            onClick={() => shareImageToApp(shareSheet, "native")}
+          >
+            <Share2 />
+            이미지로 바로 공유
+          </button>
+          <button
+            type="button"
             disabled={busy}
             onClick={() => downloadImage(shareSheet.blob)}
           >
             <Download />
-            이미지 저장 (PNG)
+            PNG 저장
           </button>
         </div>
       </div>
