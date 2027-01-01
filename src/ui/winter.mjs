@@ -19,6 +19,14 @@ export function winter() {
     });
   const scale = (...stops) => ["interpolate", ["linear"], ["zoom"], ...stops];
   const match = (...values) => ["in", "class", ...values];
+  // 보이지 않는 층. 나무를 심을 숲의 위치를 찾는 데만 씁니다.
+  add(
+    "woods",
+    "landcover",
+    "fill",
+    { "fill-opacity": 0 },
+    { maxzoom: 11, filter: match("wood") },
+  );
   // 바다와 강, 호수만 칠합니다. 공원과 숲의 색면은 확대해도 그리지 않습니다.
   const sea = { filter: match("ocean") };
   add("ocean", "water", "fill", { "fill-color": "#bfd0d8" }, sea);
