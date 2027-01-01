@@ -25,11 +25,19 @@ import {
 import SnowMap from "./Map";
 import Art, { characterUrl } from "./Art";
 import Scene from "./Scene";
+import Crossing, { calm, COVER, REVEAL, warm } from "./Crossing";
 import { useSky } from "./sky";
 import { toast, ToastHost } from "./toast";
 import { Beach, FacePicker, Tideline, WetPicker } from "./Sand";
 import { TidePreview, tideBadge } from "./Tide";
-import { applySeason, firstSeason, say, seasonal, summer } from "./season";
+import {
+  applySeason,
+  brand,
+  firstSeason,
+  say,
+  seasonal,
+  summer,
+} from "./season";
 import "./style.css";
 import "./summer.css";
 async function api(path, body, method = "POST") {
@@ -207,30 +215,59 @@ export default function App({ initialId = null, initialSeason = null }) {
     return first;
   });
   const [turned, turn] = useState(false);
+  const [crossing, cross] = useState(null);
+  const moving = useRef(false);
   const change = (next, byLogo = false) => {
     applySeason(next, byLogo);
     turn(byLogo);
     set(next);
-    if (!byLogo) return;
-    window.scrollTo(0, 0);
-    // 새 계절 화면이 그려진 뒤에 알립니다.
-    setTimeout(() =>
-      toast(
-        next === "summer"
-          ? "여름 바다에 왔어요! 로고를 다시 누르면 눈 오는 마을로 가요."
-          : "눈 오는 마을에 왔어요! 로고를 다시 누르면 바다로 가요.",
-      ),
+    if (byLogo) window.scrollTo(0, 0);
+  };
+  const greet = (next) =>
+    toast(
+      next === "summer"
+        ? "여름 바다에 왔어요! 로고를 다시 누르면 눈 오는 마을로 가요."
+        : "눈 오는 마을에 왔어요! 로고를 다시 누르면 바다로 가요.",
     );
+  // 화면이 다 덮였을 때 계절을 바꾸고, 다시 걷어 냅니다.
+  const travel = (next, logo) => {
+    if (moving.current) return;
+    if (calm()) {
+      change(next, true);
+      setTimeout(() => greet(next));
+      return;
+    }
+    moving.current = true;
+    warm(next);
+    const { left, top, height } = logo.getBoundingClientRect();
+    const scene = { next, box: { left, top, height } };
+    cross(scene);
+    setTimeout(() => {
+      change(next, true);
+      // 새 화면이 그려질 틈을 준 뒤에 걷습니다.
+      setTimeout(() => {
+        cross({ ...scene, leaving: true });
+        setTimeout(() => {
+          moving.current = false;
+          cross(null);
+          greet(next);
+        }, REVEAL);
+      }, 90);
+    }, COVER);
   };
   return (
-    <Village
-      key={season}
-      initialId={turned ? null : initialId}
-      change={change}
-    />
+    <>
+      <Village
+        key={season}
+        initialId={turned ? null : initialId}
+        change={change}
+        travel={travel}
+      />
+      {crossing && <Crossing {...crossing} />}
+    </>
   );
 }
-function Village({ initialId, change }) {
+function Village({ initialId, change, travel }) {
   const [me, user] = useState({}),
     [seed, setSeed] = useState(() => {
       try {
@@ -366,7 +403,9 @@ function Village({ initialId, change }) {
           <button
             className="logo"
             title={summer() ? "겨울 Snowlog로 바꾸기" : "여름 Sandlog로 바꾸기"}
-            onClick={() => change(summer() ? "winter" : "summer", true)}
+            onClick={(e) =>
+              travel(summer() ? "winter" : "summer", e.currentTarget)
+            }
           >
             <Logo />
           </button>
@@ -426,6 +465,22 @@ function Village({ initialId, change }) {
                 </div>
               </div>
               <div className="hero-art">
+                <button
+                  type="button"
+                  className="hero-tip"
+                  onClick={() =>
+                    travel(
+                      summer() ? "winter" : "summer",
+                      document.querySelector("header .logo"),
+                    )
+                  }
+                >
+                  맨 위 {brand()} 로고를 눌러봐!
+                  <br />
+                  {summer()
+                    ? "눈 오는 마을로 놀러 갈 수 있어"
+                    : "여름 바다로 놀러 갈 수 있어"}
+                </button>
                 <Scene />
               </div>
               {summer() && <Tideline />}

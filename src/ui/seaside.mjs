@@ -22,13 +22,27 @@ export function seaside() {
   const style = winter();
   for (const layer of style.layers) Object.assign(layer.paint, paint[layer.id]);
   // 바닷가를 따라 얕은 물을 한 겹 더 두릅니다.
+  // 지도 조각의 잘린 가장자리는 조각 밖 8px에 있어, 선이 15px보다 굵으면
+  // 바다에 격자로 드러납니다. 14단계부터는 조각이 커지는 만큼만 굵어집니다.
   const foam = style.layers.findIndex((l) => l.id === "foam");
   style.layers.splice(foam, 0, {
     ...style.layers[foam],
     id: "shallows",
     paint: {
       "line-color": "#7fdbe8",
-      "line-width": ["interpolate", ["linear"], ["zoom"], 5, 7, 9, 18, 14, 34],
+      "line-width": [
+        "interpolate",
+        ["linear"],
+        ["zoom"],
+        5,
+        7,
+        9,
+        14,
+        14,
+        15,
+        15,
+        28,
+      ],
     },
   });
   return style;
