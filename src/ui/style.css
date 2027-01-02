@@ -6005,7 +6005,7 @@ form.line button {
   font-weight: 750;
 }
 .snow-cover > button.on {
-  background: #c6d8fb;
+  background: #fbd88c;
 }
 .snow-cover > button svg {
   width: 15px;
@@ -6035,7 +6035,7 @@ form.line button {
 .snow-cover-key i {
   width: 18px;
   height: 12px;
-  border: 1.5px solid #3f62b3;
+  border: 1.5px solid #8f3f2a;
   border-radius: 4px;
 }
 .snow-cover-key p {
