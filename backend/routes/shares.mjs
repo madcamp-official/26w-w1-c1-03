@@ -1,6 +1,37 @@
 import { randomBytes, randomUUID } from "node:crypto";
-import { mkdir, writeFile } from "node:fs/promises";
-import { base, check, clean, json, one, photo, q } from "../core.mjs";
+import { mkdir, unlink, writeFile } from "node:fs/promises";
+import { base, check, clean, filename, json, one, photo, q } from "../core.mjs";
+
+let lastPruneAt = 0;
+const MAX_SHARES_KEEP = 500;
+const SHARE_TTL_DAYS = 30;
+
+// 로컬 디스크 용량 고갈 방지를 위해 오래되거나 상한을 넘긴 공유 스냅샷을 백그라운드 정리합니다.
+async function pruneOldShares() {
+  const now = Date.now();
+  if (now - lastPruneAt < 300000) return;
+  lastPruneAt = now;
+  try {
+    const oldRows = await q(
+      `delete from shares
+       where created_at < now() - ($1::int * interval '1 day')
+          or code in (
+            select code from shares order by created_at desc offset $2
+          )
+       returning image_url`,
+      SHARE_TTL_DAYS,
+      MAX_SHARES_KEEP,
+    );
+    await Promise.all(
+      oldRows
+        .map((r) => r.image_url)
+        .filter((u) => u && !u.startsWith("/samples/"))
+        .map((u) => unlink(filename(u)).catch(() => {})),
+    );
+  } catch {
+    // 정리 실패가 공유 응답을 막지 않도록 무시합니다.
+  }
+}
 
 export async function handleSharesGet({ kind, id }) {
   if (kind !== "shares" || !id) return null;
@@ -40,11 +71,8 @@ export async function handleSharesWrite({ req, method, path }) {
   const imageUrl = "/api/photo/" + fileId;
   await mkdir(".uploads", { recursive: true });
   await writeFile(".uploads/" + fileId + ".jpg", bytes);
-  const code = randomBytes(8)
-    .toString("base64url")
-    .replace(/[^a-zA-Z0-9]/g, "")
-    .toLowerCase()
-    .slice(0, 10);
+  // 64비트 암호학적 난수(16자리 소문자 hex)로 예측/열거 불가능한 공유 코드 발급
+  const code = randomBytes(8).toString("hex");
   await q(
     "insert into shares(code,snowman_id,image_url,memo) values($1,$2,$3,$4)",
     code,
@@ -52,6 +80,7 @@ export async function handleSharesWrite({ req, method, path }) {
     imageUrl,
     clean(b.memo, 100),
   );
+  void pruneOldShares();
   return json({
     code,
     url: base + "/share/" + code,

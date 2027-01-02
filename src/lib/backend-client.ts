@@ -31,9 +31,14 @@ export async function forwardToBackend(
 
   if (now >= fallbackUntil) {
     try {
+      const forwardHeaders = new Headers(init.headers);
+      const internalToken = (process.env.API_INTERNAL_TOKEN || "").trim();
+      if (internalToken) {
+        forwardHeaders.set("x-snowlog-internal", internalToken);
+      }
       const upstream = await fetch(target, {
         method: init.method,
-        headers: init.headers,
+        headers: forwardHeaders,
         body: init.body ? Buffer.from(init.body) : undefined,
         redirect: "manual",
         cache: "no-store",

@@ -114,13 +114,13 @@ export function clientIp(req) {
   return "local";
 }
 
-export function clearRateLimit(bucket, req) {
-  rateBuckets.delete(`${bucket}:${clientIp(req)}`);
+export function clearKeyRateLimit(bucket, rawKey) {
+  rateBuckets.delete(`${bucket}:${String(rawKey)}`);
 }
 
-export function checkRateLimit(bucket, req, limit, windowMs = 60000) {
+export function checkKeyRateLimit(bucket, rawKey, limit, windowMs = 60000) {
   const now = Date.now();
-  const key = `${bucket}:${clientIp(req)}`;
+  const key = `${bucket}:${String(rawKey)}`;
   let stamps = rateBuckets.get(key);
   if (stamps) {
     stamps = stamps.filter((t) => now - t < windowMs);
@@ -132,10 +132,18 @@ export function checkRateLimit(bucket, req, limit, windowMs = 60000) {
     check(false, "요청이 너무 많아요. 잠시 후 다시 시도해 주세요.", 429);
   }
   stamps.push(now);
-  if (rateBuckets.size >= 2048) {
+  if (rateBuckets.size >= 4096) {
     rateBuckets.delete(rateBuckets.keys().next().value);
   }
   rateBuckets.set(key, stamps);
+}
+
+export function clearRateLimit(bucket, req) {
+  clearKeyRateLimit(bucket, clientIp(req));
+}
+
+export function checkRateLimit(bucket, req, limit, windowMs = 60000) {
+  checkKeyRateLimit(bucket, clientIp(req), limit, windowMs);
 }
 
 export const statusCode = (x) =>

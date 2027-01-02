@@ -1,6 +1,24 @@
 import type { NextConfig } from "next";
 
+const isProd = process.env.NODE_ENV === "production";
+
+const csp = [
+  "default-src 'self'",
+  `script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'${isProd ? "" : " 'unsafe-eval'"} https://t1.kakaocdn.net`,
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob: https://tile.openstreetmap.org https://tiles.openfreemap.org https://*.kakaocdn.net",
+  "font-src 'self' data: https://tiles.openfreemap.org",
+  "connect-src 'self' data: blob: https://tiles.openfreemap.org https://tile.openstreetmap.org https://storage.googleapis.com https://t1.kakaocdn.net https://sharer.kakao.com",
+  "worker-src 'self' blob:",
+  "media-src 'self' blob:",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "frame-ancestors 'self'",
+  "form-action 'self' https://kauth.kakao.com",
+].join("; ");
+
 const securityHeaders = [
+  { key: "Content-Security-Policy", value: csp },
   { key: "X-Content-Type-Options", value: "nosniff" },
   { key: "X-Frame-Options", value: "SAMEORIGIN" },
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
@@ -10,7 +28,7 @@ const securityHeaders = [
     key: "Permissions-Policy",
     value: "camera=(self), geolocation=(self), microphone=()",
   },
-  ...(process.env.NODE_ENV === "production"
+  ...(isProd
     ? [
         {
           key: "Strict-Transport-Security",
@@ -21,6 +39,7 @@ const securityHeaders = [
 ];
 
 const nextConfig: NextConfig = {
+  poweredByHeader: false,
   devIndicators: false,
   async headers() {
     return [
