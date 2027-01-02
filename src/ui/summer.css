@@ -42,24 +42,20 @@
   background: #e3eef2;
 }
 
-/* 첫 화면: 바다가 카드 전체를 가로지르고 모래성은 모래밭 위에 섭니다. */
+/* 첫 화면: 바다가 카드 전체를 가로지르고 모래성은 모래밭 위에 섭니다.
+   겨울 Snowlog 히어로 카드와 동일한 크기·비율을 유지합니다. */
 [data-season="summer"] .hero-card {
   position: relative;
-  min-height: 480px;
 }
 [data-season="summer"] .hero-copy {
   position: relative;
   z-index: 1;
-  align-self: start;
-  padding-bottom: 0;
+  padding-top: 26px;
+  padding-bottom: 42px;
 }
 [data-season="summer"] .hero-art {
   position: relative;
   z-index: 1;
-  padding-bottom: 22px;
-}
-[data-season="summer"] .hero-tip {
-  margin-bottom: -12px;
 }
 .beach,
 .beach-sky,
@@ -71,15 +67,15 @@
 }
 .beach-sky {
   top: 0;
-  height: 120px;
+  height: 110px;
 }
 .beach {
   bottom: 0;
-  height: 190px;
+  height: 122px;
 }
 .tideline {
   bottom: 0;
-  height: 42px;
+  height: 20px;
   z-index: 2;
 }
 
@@ -332,13 +328,11 @@
   [data-season="summer"] .logo img {
     height: 40px;
   }
-  [data-season="summer"] .hero-card {
-    min-height: 0;
-  }
   [data-season="summer"] .hero-art {
     max-width: 560px;
     width: 100%;
-    margin: 12px auto 0;
+    margin: 0 auto;
+    padding-bottom: 6px;
   }
 }
 @media (max-width: 700px) and (hover: none), (max-width: 700px) and (pointer: coarse) {
@@ -368,10 +362,10 @@
     height: 38px;
   }
   .beach {
-    height: 165px;
+    height: 132px;
   }
   .tideline {
-    height: 32px;
+    height: 24px;
   }
   .face-picker > div {
     grid-template-columns: repeat(3, minmax(0, 1fr));
