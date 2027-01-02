@@ -291,98 +291,8 @@ export default function Editor({ me, p, open, resumed }) {
               change={(wet) => patch({ shore: { ...b.shore, wet } })}
             />
           </div>
-          <FacePicker
-            value={b.shore?.face}
-            nose={b.shore?.nose}
-            change={(face) => patch({ shore: { ...b.shore, face } })}
-          />
-          <NosePicker
-            value={b.shore?.nose}
-            face={b.shore?.face}
-            change={(nose) => patch({ shore: { ...b.shore, nose } })}
-          />
         </>
       )}
-      {!summer() && b.traits && (b.photo || p.image) && (
-        <Traits
-          value={b.traits}
-          change={(traits) => patch({ traits })}
-          ai={me.ai}
-          state={ai}
-          make={() => analyze(b.photo)}
-        />
-      )}
-      {!summer() && p.image && !b.traits && (
-        <button
-          type="button"
-          onClick={() => {
-            patch({ traits: {} });
-            if (me.ai) analyze();
-          }}
-        >
-          눈사람 캐릭터로 바꾸기
-        </button>
-      )}
-      <div className="choice-rows">
-        {[
-          [
-            "maker",
-            "만난 방법",
-            [
-              ["made", "직접 만듦"],
-              ["found", "발견함"],
-            ],
-          ],
-          [
-            "visibility",
-            "공개 범위",
-            [
-              ["approximate", "대략적인 위치"],
-              ["exact", "정확한 위치"],
-            ],
-          ],
-        ].map(([k, title, opts]) => (
-          <div className="choice-row" key={k}>
-            <span className="field-label">{title}</span>
-            <div className="choice-group two" role="group" aria-label={title}>
-              {opts.map(([val, label]) => (
-                <button
-                  key={val}
-                  type="button"
-                  className={b[k] === val ? "selected" : ""}
-                  onClick={() => patch({ [k]: val })}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-          </div>
-        ))}
-      </div>
-      <label>
-        이름 (선택)
-        <input
-          maxLength={35}
-          placeholder="비워두면 랜덤 이름이 지어져요"
-          {...field("name")}
-        />
-      </label>
-      <label>
-        소개
-        <textarea maxLength={500} {...field("intro")} />
-      </label>
-      <label>
-        촬영 또는 제작 시각
-        <input
-          required
-          type="datetime-local"
-          value={local(b.taken)}
-          onChange={(e) =>
-            e.target.value &&
-            patch({ taken: new Date(e.target.value).getTime() })
-          }
-        />
-      </label>
       <div className="position-mode">
         <button
           type="button"
@@ -418,161 +328,283 @@ export default function Editor({ me, p, open, resumed }) {
         </label>
       )}
       <small>
-        대략적 위치는 약 1km 격자로 저장합니다. 민감한 장소는 피하세요.
+        {b.visibility === "exact"
+          ? "정확한 위치로 저장합니다. 민감한 장소는 피하세요."
+          : "대략적 위치(약 1km 격자)로 안전하게 저장합니다."}
       </small>
-      <div className="size-field">
-        <span className="field-label">
-          {say("눈사람 크기")} <small>약 {b.size}cm</small>
-        </span>
-        <div
-          className="size-presets"
-          role="group"
-          aria-label={say("눈사람 크기 선택")}
-        >
-          {[
-            ["손바닥", 20, 0, 34],
-            ["무릎", 55, 35, 79],
-            ["허리", 100, 80, 129],
-            ["사람 크기", 160, 130, 189],
-            ["사람보다 큼", 230, 190, 500],
-          ].map(([label, cm, min, max]) => (
+      <label>
+        이름 (선택)
+        <input
+          maxLength={35}
+          placeholder="비워두면 귀여운 이름이 자동으로 지어져요"
+          {...field("name")}
+        />
+      </label>
+      <label>
+        한 줄 소개 (선택)
+        <textarea
+          rows={2}
+          maxLength={500}
+          placeholder={say("만난 장소나 특징을 짧게 남겨 보세요")}
+          {...field("intro")}
+        />
+      </label>
+      <details className="editor-more" open={Boolean(p.id)}>
+        <summary>
+          <span>세부 설정 · 크기 · 상태 · 캐릭터 꾸미기</span>
+          <small>
+            약 {b.size}cm ·{" "}
+            {summer()
+              ? say(b.status)
+              : `${b.sun == 1 ? "양지" : b.sun == 0.6 ? "반그늘" : "그늘"} · ${b.status}`}
+            {" · "}
+            {b.visibility === "exact" ? "정확한 위치" : "대략적 위치"}
+          </small>
+        </summary>
+        <div className="editor-more-body">
+          {summer() && (
+            <>
+              <FacePicker
+                value={b.shore?.face}
+                nose={b.shore?.nose}
+                change={(face) => patch({ shore: { ...b.shore, face } })}
+              />
+              <NosePicker
+                value={b.shore?.nose}
+                face={b.shore?.face}
+                change={(nose) => patch({ shore: { ...b.shore, nose } })}
+              />
+            </>
+          )}
+          {!summer() && b.traits && (b.photo || p.image) && (
+            <Traits
+              value={b.traits}
+              change={(traits) => patch({ traits })}
+              ai={me.ai}
+              state={ai}
+              make={() => analyze(b.photo)}
+            />
+          )}
+          {!summer() && p.image && !b.traits && (
             <button
-              key={label}
               type="button"
-              className={+b.size >= min && +b.size <= max ? "selected" : ""}
-              onClick={() => patch({ size: cm, diameter: "" })}
+              onClick={() => {
+                patch({ traits: {} });
+                if (me.ai) analyze();
+              }}
             >
-              {label}
+              눈사람 캐릭터로 바꾸기
             </button>
-          ))}
-        </div>
-      </div>
-      <div className="choice-rows">
-        {[
-          [
-            "sun",
-            "햇빛",
-            [
-              [1, "양지"],
-              [0.6, "반그늘"],
-              [0.3, "그늘"],
-            ],
-          ],
-          [
-            "density",
-            "단단함",
-            [
-              [0.7, "부드러움"],
-              [1, "보통"],
-              [1.4, "단단함"],
-            ],
-          ],
-          [
-            "status",
-            "상태",
-            [
-              ["생존 중", say("생존 중")],
-              ["녹는 중", say("녹는 중")],
-              ["사라짐", say("사라짐")],
-            ],
-          ],
-        ]
-          .filter(([k]) => !summer() || k === "status")
-          .map(([k, title, opts]) => (
-            <div className="choice-row" key={k}>
-              <span className="field-label">{title}</span>
-              <div className="choice-group" role="group" aria-label={title}>
-                {opts.map(([val, label]) => (
-                  <button
-                    key={String(val)}
-                    type="button"
-                    className={String(b[k]) === String(val) ? "selected" : ""}
-                    onClick={() => patch({ [k]: val })}
-                  >
-                    {label}
-                  </button>
-                ))}
+          )}
+          <div className="choice-rows">
+            {[
+              [
+                "maker",
+                "만난 방법",
+                [
+                  ["made", "직접 만듦"],
+                  ["found", "발견함"],
+                ],
+              ],
+              [
+                "visibility",
+                "공개 범위",
+                [
+                  ["approximate", "대략적인 위치"],
+                  ["exact", "정확한 위치"],
+                ],
+              ],
+            ].map(([k, title, opts]) => (
+              <div className="choice-row" key={k}>
+                <span className="field-label">{title}</span>
+                <div className="choice-group two" role="group" aria-label={title}>
+                  {opts.map(([val, label]) => (
+                    <button
+                      key={val}
+                      type="button"
+                      className={b[k] === val ? "selected" : ""}
+                      onClick={() => patch({ [k]: val })}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
               </div>
-            </div>
-          ))}
-      </div>
-      {!summer() && (
-        <details className="site-options">
-          <summary>자세한 크기 · 바닥·환경 보정 (선택)</summary>
-          <div className="pair">
-            <label>
-              정확한 높이 (cm)
-              <input
-                type="number"
-                required
-                min="1"
-                max="500"
-                {...field("size")}
-              />
-            </label>
-            <label>
-              몸통 지름 (cm)
-              <input
-                type="number"
-                min="1"
-                max="500"
-                placeholder="자동 추정"
-                {...field("diameter")}
-              />
-            </label>
+            ))}
           </div>
           <label>
-            체형 두께감
-            <select {...field("shape")}>
-              <option value="둥근형">통통함 (보통)</option>
-              <option value="길쭉함">가늘고 길쭉함</option>
-            </select>
+            촬영 또는 제작 시각
+            <input
+              required
+              type="datetime-local"
+              value={local(b.taken)}
+              onChange={(e) =>
+                e.target.value &&
+                patch({ taken: new Date(e.target.value).getTime() })
+              }
+            />
           </label>
-          {Object.entries({
-            ground: [
-              "바닥",
-              {
-                snow: "눈밭",
-                grass: "잔디",
-                pavement: "보도블록",
-                asphalt: "아스팔트",
-              },
-            ],
-            exposure: [
-              "주변",
-              { open: "트인 곳", wall: "벽 옆", roof: "지붕 아래" },
-            ],
-            surface: [
-              "눈 표면",
-              { normal: "보통", fresh: "깨끗한 새 눈", dirty: "흙이 섞인 눈" },
-            ],
-            base: [
-              "눈 상태",
-              { normal: "보통", ice: "얼어붙음", slush: "질척임" },
-            ],
-          }).map(([k, [label, opts]]) => (
-            <label key={k}>
-              {label}
-              <select
-                value={b.site?.[k] ?? Object.keys(opts)[0]}
-                onChange={(e) =>
-                  patch({ site: { ...b.site, [k]: e.target.value } })
-                }
-              >
-                {Object.entries(opts).map(([v, t]) => (
-                  <option key={v} value={v}>
-                    {t}
-                  </option>
-                ))}
-              </select>
-            </label>
-          ))}
-        </details>
-      )}
+          <div className="size-field">
+            <span className="field-label">
+              {say("눈사람 크기")} <small>약 {b.size}cm</small>
+            </span>
+            <div
+              className="size-presets"
+              role="group"
+              aria-label={say("눈사람 크기 선택")}
+            >
+              {[
+                ["손바닥", 20, 0, 34],
+                ["무릎", 55, 35, 79],
+                ["허리", 100, 80, 129],
+                ["사람 크기", 160, 130, 189],
+                ["사람보다 큼", 230, 190, 500],
+              ].map(([label, cm, min, max]) => (
+                <button
+                  key={label}
+                  type="button"
+                  className={+b.size >= min && +b.size <= max ? "selected" : ""}
+                  onClick={() => patch({ size: cm, diameter: "" })}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="choice-rows">
+            {[
+              [
+                "sun",
+                "햇빛",
+                [
+                  [1, "양지"],
+                  [0.6, "반그늘"],
+                  [0.3, "그늘"],
+                ],
+              ],
+              [
+                "density",
+                "단단함",
+                [
+                  [0.7, "부드러움"],
+                  [1, "보통"],
+                  [1.4, "단단함"],
+                ],
+              ],
+              [
+                "status",
+                "상태",
+                [
+                  ["생존 중", say("생존 중")],
+                  ["녹는 중", say("녹는 중")],
+                  ["사라짐", say("사라짐")],
+                ],
+              ],
+            ]
+              .filter(([k]) => !summer() || k === "status")
+              .map(([k, title, opts]) => (
+                <div className="choice-row" key={k}>
+                  <span className="field-label">{title}</span>
+                  <div className="choice-group" role="group" aria-label={title}>
+                    {opts.map(([val, label]) => (
+                      <button
+                        key={String(val)}
+                        type="button"
+                        className={
+                          String(b[k]) === String(val) ? "selected" : ""
+                        }
+                        onClick={() => patch({ [k]: val })}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ))}
+          </div>
+          {!summer() && (
+            <details className="site-options">
+              <summary>자세한 크기 · 바닥·환경 보정 (선택)</summary>
+              <div className="pair">
+                <label>
+                  정확한 높이 (cm)
+                  <input
+                    type="number"
+                    required
+                    min="1"
+                    max="500"
+                    {...field("size")}
+                  />
+                </label>
+                <label>
+                  몸통 지름 (cm)
+                  <input
+                    type="number"
+                    min="1"
+                    max="500"
+                    placeholder="자동 추정"
+                    {...field("diameter")}
+                  />
+                </label>
+              </div>
+              <label>
+                체형 두께감
+                <select {...field("shape")}>
+                  <option value="둥근형">통통함 (보통)</option>
+                  <option value="길쭉함">가늘고 길쭉함</option>
+                </select>
+              </label>
+              {Object.entries({
+                ground: [
+                  "바닥",
+                  {
+                    snow: "눈밭",
+                    grass: "잔디",
+                    pavement: "보도블록",
+                    asphalt: "아스팔트",
+                  },
+                ],
+                exposure: [
+                  "주변",
+                  { open: "트인 곳", wall: "벽 옆", roof: "지붕 아래" },
+                ],
+                surface: [
+                  "눈 표면",
+                  {
+                    normal: "보통",
+                    fresh: "깨끗한 새 눈",
+                    dirty: "흙이 섞인 눈",
+                  },
+                ],
+                base: [
+                  "눈 상태",
+                  { normal: "보통", ice: "얼어붙음", slush: "질척임" },
+                ],
+              }).map(([k, [label, opts]]) => (
+                <label key={k}>
+                  {label}
+                  <select
+                    value={b.site?.[k] ?? Object.keys(opts)[0]}
+                    onChange={(e) =>
+                      patch({ site: { ...b.site, [k]: e.target.value } })
+                    }
+                  >
+                    {Object.entries(opts).map(([v, t]) => (
+                      <option key={v} value={v}>
+                        {t}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ))}
+            </details>
+          )}
+        </div>
+      </details>
       <small>
         {summer()
-          ? "사진에 촬영 시각이 있으면 자동으로 입력해요. 찍은 때와 모래의 물기가 실제와 맞는지 확인해 주세요."
-          : "사진에 촬영 시각이 있으면 자동으로 입력해요. 실제 시각과 햇빛 조건을 확인해 주세요."}
+          ? "사진에 촬영 시각이 있으면 자동으로 입력해요. 필요하면 위 세부 설정에서 조정할 수 있어요."
+          : "사진과 위치만 넣어도 기본값으로 바로 저장할 수 있어요. 필요하면 세부 설정을 열어 보정해 주세요."}
       </small>
       {b.lat &&
         +b.size > 0 &&
