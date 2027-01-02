@@ -668,7 +668,7 @@ export async function handlePostsWrite({ req, method, path, kind, id, action, su
       return json(true);
     }
     if (action === "visit") {
-      if (!b.visited) {
+      if (b.visited === false) {
         await q("delete from visits where user_id=$1 and snowman_id=$2", uid, id);
         return json({ ok: true, visited: false });
       }
