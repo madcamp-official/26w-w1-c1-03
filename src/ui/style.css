@@ -229,9 +229,21 @@ header {
 
 .bar {
   height: 70px;
+  gap: 6px;
+}
+
+.bar .add {
+  flex: none;
+}
+
+.bar .account {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .logo {
+  flex: none;
   padding: 0;
   border: 0;
 }
@@ -3971,7 +3983,7 @@ form.line button {
     );
   }
   .bar {
-    gap: 6px;
+    gap: 5px;
   }
   .logo img {
     height: 36px;
@@ -3980,19 +3992,26 @@ form.line button {
     gap: 2px;
   }
   nav button {
-    font-size: 13px;
-    padding: 6px 9px;
+    font-size: 12.5px;
+    padding: 6px 7px;
+  }
+  .notif-btn {
+    min-width: 34px;
+    min-height: 34px;
+    padding: 6px;
   }
   .account {
-    font-size: 13px;
-    padding: 6px 9px;
+    display: block;
+    max-width: 96px;
+    font-size: 12.5px;
+    padding: 6px 8px;
   }
   .account svg {
     display: none;
   }
   .add {
-    font-size: 13px;
-    padding: 7px 11px;
+    font-size: 12.5px;
+    padding: 6px 10px;
   }
   .hero-card {
     grid-template-columns: 1fr;
@@ -4086,8 +4105,14 @@ form.line button {
     border: 2px solid var(--ink);
     box-shadow: none;
   }
-  .account {
+  .bar .notif-btn {
     margin-left: auto;
+  }
+  .bar .account {
+    margin-left: auto;
+  }
+  .bar .notif-btn + .account {
+    margin-left: 0;
   }
   .toast-host {
     bottom: calc(74px + env(safe-area-inset-bottom));
@@ -4116,7 +4141,7 @@ form.line button {
     gap: 4px;
   }
   .logo img {
-    height: 38px;
+    height: 34px;
   }
   .account,
   .add {
@@ -4320,15 +4345,23 @@ form.line button {
   }
 }
 
-@media (max-width: 700px) and (hover: hover) and (pointer: fine) {
+@media (max-width: 880px) and (min-width: 701px),
+  (max-width: 700px) and (hover: hover) and (pointer: fine) {
   .bar {
     height: auto;
     flex-wrap: wrap;
     padding: 8px 0 6px;
     row-gap: 6px;
   }
-  .account {
+  .bar .notif-btn {
     margin-left: auto;
+  }
+  .bar .account {
+    margin-left: auto;
+    max-width: 140px;
+  }
+  .bar .notif-btn + .account {
+    margin-left: 0;
   }
   nav {
     order: 3;
@@ -4351,7 +4384,7 @@ form.line button {
     width: calc(100% - 24px);
   }
   .logo img {
-    height: 31px;
+    height: 30px;
   }
   .add {
     padding-inline: 10px;
@@ -4795,6 +4828,14 @@ form.line button {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+@media (max-width: 950px) {
+  .notif-btn {
+    min-width: 34px;
+    min-height: 34px;
+    padding: 6px;
+  }
 }
 
 @media (max-width: 700px) {
