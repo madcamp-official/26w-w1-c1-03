@@ -12,6 +12,7 @@ import {
   Map,
   Images,
   Trophy,
+  ClipboardList,
   UserRound,
   Plus,
   MessageCircle,
@@ -45,6 +46,7 @@ const FeedLocation = lazy(() =>
   import("./Location").then((m) => ({ default: m.FeedLocation })),
 );
 const Detail = lazy(() => import("./Detail"));
+const Board = lazy(() => import("./Board"));
 async function api(path, body, method = "POST") {
   const r = await fetch(
     "/api" + path,
@@ -87,10 +89,11 @@ const local = (t) =>
     .toISOString()
     .slice(0, 16);
 const tabs = [
-  ["사진 피드", Images],
-  ["눈사람 지도", Map],
-  ["인기 순위", Trophy],
-  ["마이페이지", UserRound],
+  [0, "사진 피드", Images],
+  [1, "눈사람 지도", Map],
+  [2, "인기 순위", Trophy],
+  [4, "게시판", ClipboardList],
+  [3, "마이페이지", UserRound],
 ];
 function WeatherArt({ p, ...rest }) {
   return (
@@ -566,7 +569,7 @@ function Village({ initialId, change, travel }) {
     let live = true;
     const request = { path, ready: false, loading: false, offset: 0 };
     feedRequest.current = request;
-    if (page !== 1)
+    if (page !== 1 && page !== 4)
       api(path)
         .then((a) => {
           if (live) {
@@ -641,11 +644,11 @@ function Village({ initialId, change, travel }) {
             <Logo />
           </button>
           <nav>
-            {tabs.map(([t, I], i) => (
+            {tabs.map(([id, t, I]) => (
               <button
-                key={i}
-                className={i === page ? "active" : ""}
-                onClick={() => navigate(i)}
+                key={id}
+                className={id === page ? "active" : ""}
+                onClick={() => navigate(id)}
               >
                 <I />
                 {say(t)}
@@ -688,6 +691,7 @@ function Village({ initialId, change, travel }) {
                     ? "역대 전체 명예의 전당"
                     : `${rankPeriod}년 ${say("인기 눈사람")}`,
                 me.name + "님의 기록",
+                "소통 게시판",
               ][page]
             }
           </h2>
@@ -698,7 +702,7 @@ function Village({ initialId, change, travel }) {
               로그아웃
             </button>
           )}
-          {page !== 2 && sort !== "popular" && (
+          {page !== 2 && page !== 4 && sort !== "popular" && (
             <label className="search">
               <Search />
               <input
@@ -894,6 +898,10 @@ function Village({ initialId, change, travel }) {
         {page === 1 ? (
           <Suspense fallback={<p className="lazy-note">지도를 불러오는 중…</p>}>
             <SnowMap version={rev} open={open} area={area} />
+          </Suspense>
+        ) : page === 4 ? (
+          <Suspense fallback={<p className="lazy-note">게시판을 불러오는 중…</p>}>
+            <Board me={me} login={login} />
           </Suspense>
         ) : (
           <>
