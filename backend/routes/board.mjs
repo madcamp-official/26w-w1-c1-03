@@ -89,14 +89,16 @@ export async function handleBoardWrite({ req, method, kind, id, action, subId, s
     );
     const title = clean(b.title, 120);
     const content = clean(b.content, 2000);
+    const pinned = Boolean(b.pinned) && isAdmin(session.user);
     check(title, "제목을 입력해 주세요.");
     check(content, "내용을 입력해 주세요.");
     const row = await one(
-      "insert into board_posts(user_id,category,title,content) values($1,$2,$3,$4) returning id",
+      "insert into board_posts(user_id,category,title,content,pinned) values($1,$2,$3,$4,$5) returning id",
       uid,
       b.category,
       title,
       content,
+      pinned,
     );
     return json({ id: row.id });
   }
@@ -131,18 +133,37 @@ export async function handleBoardWrite({ req, method, kind, id, action, subId, s
   }
 
   if (method === "PUT") {
-    const old = await one(
-      "select * from board_posts where id=$1 and user_id=$2",
-      id,
-      uid,
-    );
-    check(old, "작성자만 수정할 수 있습니다", 403);
+    const old = await one("select * from board_posts where id=$1", id);
+    check(old, "게시글을 찾을 수 없습니다", 404);
+    const isOwner =
+      old.user_id !== null && String(old.user_id) === String(uid);
+    const admin = isAdmin(session.user);
+    const editingBody =
+      b.category !== undefined ||
+      b.title !== undefined ||
+      b.content !== undefined;
+    const changingPin = typeof b.pinned === "boolean";
+    const changingResolved = typeof b.resolved === "boolean";
+
+    if (changingPin) {
+      check(admin, "게시글 고정은 매니저만 할 수 있어요.", 403);
+    }
+    if (editingBody) {
+      check(isOwner, "작성자만 수정할 수 있습니다", 403);
+    } else {
+      check(
+        isOwner || (admin && (changingPin || changingResolved)),
+        "작성자만 수정할 수 있습니다",
+        403,
+      );
+    }
+
     const nextCat =
       b.category !== undefined
         ? (check(validCat(b.category), "게시판 분류를 선택해 주세요."),
           check(
-            b.category !== "notice" || isAdmin(session.user),
-            "공지사항은 운영자만 작성할 수 있어요.",
+            b.category !== "notice" || admin,
+            "공지사항은 매니저만 작성할 수 있어요.",
             403,
           ),
           b.category)
@@ -156,17 +177,18 @@ export async function handleBoardWrite({ req, method, kind, id, action, subId, s
         ? (check(clean(b.content, 2000), "내용을 입력해 주세요."),
           clean(b.content, 2000))
         : old.content;
-    const nextResolved =
-      typeof b.resolved === "boolean" ? b.resolved : old.resolved;
+    const nextResolved = changingResolved ? b.resolved : old.resolved;
+    const nextPinned = changingPin ? b.pinned : old.pinned;
     await q(
-      "update board_posts set category=$1, title=$2, content=$3, resolved=$4, updated_at=now() where id=$5",
+      "update board_posts set category=$1, title=$2, content=$3, resolved=$4, pinned=$5, updated_at=now() where id=$6",
       nextCat,
       nextTitle,
       nextContent,
       nextResolved,
+      nextPinned,
       id,
     );
-    return json({ id: Number(id) });
+    return json({ id: Number(id), pinned: nextPinned, resolved: nextResolved });
   }
 
   if (method === "DELETE") {
