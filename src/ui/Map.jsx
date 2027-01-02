@@ -47,6 +47,7 @@ import { winter } from "./winter.mjs";
 import { noseOf } from "../lib/noses.mjs";
 import { ripple, seaside } from "./seaside.mjs";
 import { atlasSnow, leafletSnow } from "./snowcover.mjs";
+import { seaLife } from "./snowSea.mjs";
 import SnowCover from "./SnowCover";
 import { say, seasonal, summer } from "./season";
 
@@ -694,6 +695,7 @@ export default function SnowMap({
         moveTimer = null;
       m.once("load", () => {
         if (dead || failed) return;
+        if (!summer()) seaLife(m, Marker);
         paintSnowRef.current = atlasSnow(m, Marker);
         paintSnowRef.current(snowRef.current);
       });

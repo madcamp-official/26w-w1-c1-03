@@ -6151,8 +6151,102 @@ form.line button {
 }
 .snow-view .map-status-filters,
 .snow-view .map-choices .fest-toggle,
-.snow-view :is(.maplibregl-marker, .leaflet-marker-icon):not(.my-globe, .my-host, .snow-holder) {
+.snow-view :is(.maplibregl-marker, .leaflet-marker-icon):not(.my-globe, .my-host, .snow-holder, .sea-swimmer) {
   display: none;
+}
+
+/* 바다에서 헤엄치는 범고래와 눈사람 */
+.sea-swimmer {
+  pointer-events: none;
+}
+.sea-swimmer span {
+  display: block;
+}
+.sea-swimmer .lane {
+  position: relative;
+  width: calc(70px * var(--size));
+  animation: sea-lane var(--lap) ease-in-out var(--late) infinite;
+}
+.sea-swimmer .turn {
+  animation: sea-turn var(--lap) linear var(--late) infinite;
+}
+.sea-swimmer .bob {
+  transform-origin: 50% 80%;
+  animation: sea-bob 2.2s ease-in-out var(--late) infinite alternate;
+}
+.sea-swimmer .lane img {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-width: none;
+  object-fit: contain;
+  background: none;
+}
+.sea-swimmer .body {
+  aspect-ratio: 1;
+}
+.sea-swimmer.orca .body {
+  aspect-ratio: 140 / 96;
+}
+.sea-swimmer .lane .tube {
+  aspect-ratio: 100 / 44;
+}
+.sea-swimmer .lane .wave {
+  aspect-ratio: 140 / 22;
+  position: absolute;
+  bottom: -3px;
+  left: 0;
+}
+.sea-swimmer.snowman .lane {
+  width: calc(54px * var(--size));
+}
+.sea-swimmer.snowman .tube {
+  margin-top: -36%;
+  position: relative;
+}
+@keyframes sea-lane {
+  0%,
+  100% {
+    transform: translateX(-26px);
+  }
+  50% {
+    transform: translateX(26px);
+  }
+}
+/* 끝에 닿으면 돌아서 반대쪽을 봅니다. */
+@keyframes sea-turn {
+  0%,
+  48% {
+    transform: scaleX(1);
+  }
+  52%,
+  98% {
+    transform: scaleX(-1);
+  }
+  100% {
+    transform: scaleX(1);
+  }
+}
+@keyframes sea-bob {
+  from {
+    transform: translateY(3px) rotate(5deg);
+  }
+  to {
+    transform: translateY(-4px) rotate(-7deg);
+  }
+}
+@media (max-width: 600px) {
+  .sea-swimmer .lane {
+    width: calc(50px * var(--size));
+  }
+  .sea-swimmer.snowman .lane {
+    width: calc(38px * var(--size));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sea-swimmer span {
+    animation: none;
+  }
 }
 
 /* cm 판넬을 든 눈사람 */

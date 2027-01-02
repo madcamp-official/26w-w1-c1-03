@@ -4,6 +4,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { SNOW_CELLS, GRID } from "../src/lib/snowGrid.mjs";
 import { readCell, snowCoverReader } from "../src/lib/snowcover.mjs";
 import { groupSpots, pickSpots, speech } from "../src/ui/snowCrew.mjs";
+import { SWIMMERS } from "../src/ui/snowSea.mjs";
 import { HELP, iconOf, LOCALS } from "../src/ui/snowLocals.mjs";
 import { normalize } from "../src/lib/snowmoji.mjs";
 import { snowColor, snowField, snowyAreas } from "../src/ui/snowcover.mjs";
@@ -153,4 +154,21 @@ test("눈사람은 겹치지 않게 깊은 곳부터 서고, 모든 지역에 �
   const say = (cm) => speech({ name: "제주", group: "제주", cm }, false);
   assert.equal(say(12), "눈 하영 왓수다!");
   assert(!HELP.includes(say(19.4)) && HELP.includes(say(19.5)));
+});
+test("헤엄치는 범고래와 눈사람은 모두 바다 위에 있음", () => {
+  const inside = ([x, y], ring) => {
+    let hit = false;
+    ring.forEach(([ax, ay], i) => {
+      const [bx, by] = ring.at(i - 1);
+      if (ay > y !== by > y && x < ((bx - ax) * (y - ay)) / (by - ay) + ax)
+        hit = !hit;
+    });
+    return hit;
+  };
+  const land = read("snow-regions.json").features.flatMap(({ geometry: g }) =>
+    g.type === "Polygon" ? [g.coordinates[0]] : g.coordinates.map((p) => p[0]),
+  );
+  assert(land.some((ring) => inside([127.5, 36.8], ring)));
+  for (const [lat, lng] of SWIMMERS)
+    assert(!land.some((ring) => inside([lng, lat], ring)), `${lat},${lng}`);
 });
