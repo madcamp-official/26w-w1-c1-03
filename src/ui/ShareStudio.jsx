@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState, useCallback } from "react";
+import React, { useEffect, useMemo, useRef, useState, useCallback } from "react";
 import {
   Share2,
   Copy,
@@ -19,7 +19,9 @@ import {
 } from "lucide-react";
 import { toast } from "./toast";
 import { brand, say, summer } from "./season";
+import { mood } from "./Art";
 import { noseOf, noseSvg } from "../lib/noses.mjs";
+import { normalize, renderSnowman } from "../lib/snowmoji.mjs";
 
 let kakaoSdkPromise = null;
 function loadKakaoSdk(key) {
@@ -93,6 +95,17 @@ const TAPE_PLACES = [
   { id: "both", label: "양쪽 모서리" },
 ];
 
+const PROFILE_MOOD_STICKERS = [
+  { name: "original", mood: null, label: "이 눈사람" },
+  { name: "smile", mood: "smile", label: "웃음" },
+  { name: "laugh", mood: "laugh", label: "신남" },
+  { name: "bliss", mood: "bliss", label: "행복" },
+  { name: "wink", mood: "wink", label: "윙크" },
+  { name: "blank", mood: "blank", label: "멍" },
+  { name: "sulk", mood: "sulk", label: "심통" },
+  { name: "shock", mood: "shock", label: "헉" },
+];
+
 const STICKER_PACKS = {
   winter: [
     { name: "hello", label: "안녕" },
@@ -140,23 +153,57 @@ const PEN_SIZES = [
   { id: "l", size: 15, label: "굵게" },
 ];
 
+function traitsStickerSvg(traits, moodOverride = null) {
+  const f = normalize(
+    moodOverride ? { ...traits, mood: moodOverride } : traits,
+  );
+  return renderSnowman(f).replace(
+    "<svg ",
+    '<svg width="430" height="430" ',
+  );
+}
+
+function traitsStickerDataUrl(traits, moodOverride = null) {
+  return (
+    "data:image/svg+xml;charset=utf-8," +
+    encodeURIComponent(traitsStickerSvg(traits, moodOverride))
+  );
+}
+
 const stickerImageCache = new Map();
-async function loadStickerImage(kind, name, nose = "pebble") {
-  const key = `${kind}:${name}:${kind === "summer" ? nose : ""}`;
+async function loadStickerImage(
+  kind,
+  name,
+  { nose = "pebble", traits = null, pinUrl = null } = {},
+) {
+  const key =
+    kind === "profile"
+      ? `profile:${name}:${JSON.stringify(traits)}`
+      : kind === "pin"
+        ? `pin:${pinUrl}`
+        : `${kind}:${name}:${kind === "summer" ? nose : ""}`;
   if (stickerImageCache.has(key)) return stickerImageCache.get(key);
   const promise = (async () => {
-    const src =
-      kind === "summer" ? `/sand/${name}.svg` : `/character/${name}.svg`;
-    const raw = await (await fetch(src)).text();
     const img = new Image();
-    if (kind === "summer") {
-      const inner =
-        "data:image/svg+xml;charset=utf-8," + encodeURIComponent(raw);
-      const wrapped = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 470 470" width="470" height="470"><image href="${inner}" x="0" y="0" width="470" height="470"/><g transform="translate(20 60)">${noseSvg(name, nose)}</g></svg>`;
-      img.src =
-        "data:image/svg+xml;charset=utf-8," + encodeURIComponent(wrapped);
+    img.crossOrigin = "anonymous";
+    if (kind === "profile" && traits) {
+      const moodOverride = name === "original" ? null : name;
+      img.src = traitsStickerDataUrl(traits, moodOverride);
+    } else if (kind === "pin" && pinUrl) {
+      img.src = pinUrl;
     } else {
-      img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(raw);
+      const src =
+        kind === "summer" ? `/sand/${name}.svg` : `/character/${name}.svg`;
+      const raw = await (await fetch(src)).text();
+      if (kind === "summer") {
+        const inner =
+          "data:image/svg+xml;charset=utf-8," + encodeURIComponent(raw);
+        const wrapped = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 470 470" width="470" height="470"><image href="${inner}" x="0" y="0" width="470" height="470"/><g transform="translate(20 60)">${noseSvg(name, nose)}</g></svg>`;
+        img.src =
+          "data:image/svg+xml;charset=utf-8," + encodeURIComponent(wrapped);
+      } else {
+        img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(raw);
+      }
     }
     await img.decode();
     return img;
@@ -350,6 +397,19 @@ export default function ShareStudio({
   const backgrounds = isSummer ? SUMMER_BACKGROUNDS : WINTER_BACKGROUNDS;
   const tapes = isSummer ? SUMMER_TAPES : WINTER_TAPES;
   const sandNose = noseOf(p.shore?.nose);
+  const hasProfileTraits = !isSummer && Boolean(p.traits);
+  const profileStickerItems = useMemo(() => {
+    if (!hasProfileTraits) return [];
+    return PROFILE_MOOD_STICKERS.map((item) => ({
+      ...item,
+      href: traitsStickerDataUrl(p.traits, item.mood),
+    }));
+  }, [hasProfileTraits, p.traits]);
+  const pinStickerUrl =
+    !isSummer && p.image && !p.traits
+      ? "/api/photo/pin/" + p.id + (p.observed ? "?v=" + p.observed : "")
+      : null;
+  const activeProfileMood = mood(p.sample, p.status, p.shore?.face);
 
   const canvasRef = useRef(null);
   const baseCanvasRef = useRef(null);
@@ -366,7 +426,7 @@ export default function ShareStudio({
   const [tape, setTape] = useState("mint-stripe");
   const [tapePlace, setTapePlace] = useState("center");
   const [stickerPack, setStickerPack] = useState(() =>
-    isSummer ? "summer" : "winter",
+    isSummer ? "summer" : p.traits ? "profile" : "winter",
   );
   const [stickers, setStickers] = useState([]);
   const [selectedStickerId, setSelectedStickerId] = useState(null);
@@ -667,7 +727,11 @@ export default function ShareStudio({
 
   async function addSticker(kind, name) {
     try {
-      const img = await loadStickerImage(kind, name, sandNose);
+      const img = await loadStickerImage(kind, name, {
+        nose: sandNose,
+        traits: p.traits,
+        pinUrl: pinStickerUrl,
+      });
       const id = ++stickerSeqRef.current;
       const spot = STICKER_SPOTS[(id - 1) % STICKER_SPOTS.length];
       const jitterX = ((id * 19) % 25) - 12;
@@ -1296,60 +1360,135 @@ export default function ShareStudio({
               <Sticker /> 캐릭터 스티커
             </span>
             <div className="studio-pack-tabs" role="group" aria-label="스티커 종류">
+              {hasProfileTraits && (
+                <button
+                  type="button"
+                  className={stickerPack === "profile" ? "selected" : ""}
+                  onClick={() => setStickerPack("profile")}
+                >
+                  이 눈사람
+                </button>
+              )}
               <button
                 type="button"
                 className={stickerPack === "winter" ? "selected" : ""}
                 onClick={() => setStickerPack("winter")}
               >
-                눈사람
+                {hasProfileTraits ? "기본 눈사람" : "눈사람"}
               </button>
               <button
                 type="button"
                 className={stickerPack === "summer" ? "selected" : ""}
                 onClick={() => setStickerPack("summer")}
               >
-                모래성
+                {isSummer ? "이 모래성" : "모래성"}
               </button>
             </div>
           </div>
           <div className="studio-sticker-grid">
-            {STICKER_PACKS[stickerPack].map((item) => (
-              <button
-                key={`${stickerPack}-${item.name}`}
-                type="button"
-                className="sticker-pick"
-                onClick={() => addSticker(stickerPack, item.name)}
-              >
-                {stickerPack === "summer" ? (
-                  <svg viewBox="0 0 470 470" aria-hidden="true">
-                    <image
-                      href={`/sand/${item.name}.svg`}
-                      x="0"
-                      y="0"
-                      width="470"
-                      height="470"
-                    />
-                    <g
-                      transform="translate(20 60)"
-                      dangerouslySetInnerHTML={{
-                        __html: noseSvg(item.name, sandNose),
-                      }}
-                    />
-                  </svg>
-                ) : (
+            {stickerPack === "profile" && hasProfileTraits ? (
+              profileStickerItems.map((item) => (
+                <button
+                  key={`profile-${item.name}`}
+                  type="button"
+                  className={
+                    "sticker-pick" + (item.name === "original" ? " featured" : "")
+                  }
+                  onClick={() => addSticker("profile", item.name)}
+                >
                   <svg viewBox="0 0 430 430" aria-hidden="true">
                     <image
-                      href={`/character/${item.name}.svg`}
+                      href={item.href}
                       x="0"
                       y="0"
                       width="430"
                       height="430"
                     />
                   </svg>
+                  <span>{item.label}</span>
+                </button>
+              ))
+            ) : (
+              <>
+                {stickerPack === "winter" && pinStickerUrl && (
+                  <button
+                    key="pin-profile"
+                    type="button"
+                    className="sticker-pick featured"
+                    onClick={() => addSticker("pin", "profile")}
+                  >
+                    <svg viewBox="0 0 128 128" aria-hidden="true">
+                      <image
+                        href={pinStickerUrl}
+                        x="0"
+                        y="0"
+                        width="128"
+                        height="128"
+                      />
+                    </svg>
+                    <span>이 눈사람</span>
+                  </button>
                 )}
-                <span>{item.label}</span>
-              </button>
-            ))}
+                {(() => {
+                  const baseList = STICKER_PACKS[stickerPack];
+                  const isOwnPack =
+                    (isSummer && stickerPack === "summer") ||
+                    (!isSummer && !hasProfileTraits && !pinStickerUrl && stickerPack === "winter");
+                  const ordered = isOwnPack
+                    ? [
+                        ...baseList.filter((i) => i.name === activeProfileMood),
+                        ...baseList.filter((i) => i.name !== activeProfileMood),
+                      ]
+                    : baseList;
+                  return ordered.map((item, idx) => {
+                    const isFeatured = isOwnPack && idx === 0;
+                    return (
+                      <button
+                        key={`${stickerPack}-${item.name}`}
+                        type="button"
+                        className={"sticker-pick" + (isFeatured ? " featured" : "")}
+                        onClick={() => addSticker(stickerPack, item.name)}
+                      >
+                        {stickerPack === "summer" ? (
+                          <svg viewBox="0 0 470 470" aria-hidden="true">
+                            <image
+                              href={`/sand/${item.name}.svg`}
+                              x="0"
+                              y="0"
+                              width="470"
+                              height="470"
+                            />
+                            <g
+                              transform="translate(20 60)"
+                              dangerouslySetInnerHTML={{
+                                __html: noseSvg(item.name, sandNose),
+                              }}
+                            />
+                          </svg>
+                        ) : (
+                          <svg viewBox="0 0 430 430" aria-hidden="true">
+                            <image
+                              href={`/character/${item.name}.svg`}
+                              x="0"
+                              y="0"
+                              width="430"
+                              height="430"
+                            />
+                          </svg>
+                        )}
+                        <span>
+                          {isFeatured
+                            ? isSummer
+                              ? "이 모래성"
+                              : "이 눈사람"
+                            : item.label}
+                        </span>
+                      </button>
+                    );
+                  });
+                })()}
+              </>
+            )}
           </div>
           {selectedSticker && (
             <div className="sticker-edit-bar">

@@ -5581,3 +5581,12 @@ form.line button {
     top: 78px;
   }
 }
+
+.sticker-pick.featured {
+  background: var(--butter);
+  box-shadow: 0 2px 0 var(--ink);
+}
+
+.sticker-pick.featured span {
+  font-weight: 800;
+}
