@@ -60,19 +60,21 @@ export function winter() {
     { maxzoom: 11, filter: match("wood") },
   );
   // 바다와 강, 호수만 칠합니다. 공원과 숲의 색면은 확대해도 그리지 않습니다.
+  // 해안선 테두리(foam)를 바다 채우기(ocean) 아래에 두어, 바다 내부의 타일/폴리곤 분할선이
+  // 흰 막대처럼 바다 위로 튀어나오지 않고 실제 해안선 바깥쪽만 자연스럽게 보이게 합니다.
   const sea = { filter: match("ocean") };
-  add("ocean", "water", "fill", { "fill-color": "#bfd0d8" }, sea);
   add(
     "foam",
     "water",
     "line",
     {
       "line-color": "#ffffff",
-      "line-width": scale(5, 2, 9, 6, 14, 9),
-      "line-opacity": 0.6,
+      "line-width": scale(5, 3, 9, 8, 14, 12),
+      "line-opacity": 0.75,
     },
-    sea,
+    { ...sea, layout: { "line-cap": "round", "line-join": "round" } },
   );
+  add("ocean", "water", "fill", { "fill-color": "#bfd0d8" }, sea);
   add(
     "rivers",
     "water",
