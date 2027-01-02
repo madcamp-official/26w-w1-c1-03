@@ -10,6 +10,9 @@ import { db } from "./db.mjs";
 import { noseOf } from "../src/lib/noses.mjs";
 import { analyzePhotoWithAi } from "./ai-client.mjs";
 
+// 소형 VM에서 libvips 네이티브 메모리 과점유 방지
+sharp.cache({ memory: 32, files: 10, items: 50 });
+
 export const env = process.env;
 export const prod = env.NODE_ENV === "production";
 export const base = env.BASE_URL || "http://localhost:3000";
@@ -59,6 +62,9 @@ export function hashPassword(password) {
   }).toString("hex");
   return `scrypt$${salt}$${derived}`;
 }
+
+export const DUMMY_PASSWORD_HASH =
+  "scrypt$00000000000000000000000000000000$00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000";
 
 export function verifyPassword(password, stored) {
   if (typeof password !== "string" || typeof stored !== "string") return false;
@@ -166,7 +172,18 @@ export function shoreOptions(b) {
 
 export const freshSql = `(f.status<>'사라짐' or coalesce((select gone_at from snowmen where id=f.id), to_timestamp(f.observed/1000.0)) >= now() - interval '3 days')`;
 
+const seasonMetaCache = (globalThis.__snowlogSeasonMeta ??= new Map());
+const SEASON_META_TTL_MS = 120000;
+
+export function invalidateSeasonCache() {
+  seasonMetaCache.clear();
+}
+
 export async function isOffSeason(season = "winter") {
+  const key = `off:${season}`;
+  const hit = seasonMetaCache.get(key);
+  if (hit && Date.now() < hit.exp) return hit.val;
+
   const month = Number(
     new Intl.DateTimeFormat("en-US", {
       timeZone: "Asia/Seoul",
@@ -181,7 +198,31 @@ export async function isOffSeason(season = "winter") {
       ") ok",
     season,
   );
-  return !inSeason || !active?.ok;
+  const val = !inSeason || !active?.ok;
+  seasonMetaCache.set(key, { val, exp: Date.now() + SEASON_META_TTL_MS });
+  return val;
+}
+
+export async function seasonYears(season = "winter") {
+  const key = `years:${season}`;
+  const hit = seasonMetaCache.get(key);
+  if (hit && Date.now() < hit.exp) return hit.val;
+
+  const currentYear = Number(
+    new Intl.DateTimeFormat("en-US", {
+      timeZone: "Asia/Seoul",
+      year: "numeric",
+    }).format(new Date()),
+  );
+  const yearRows = await q(
+    "select distinct extract(year from (made_at at time zone 'Asia/Seoul'))::int y from snowmen where season=$1 order by y desc",
+    season,
+  );
+  const val = Array.from(
+    new Set([currentYear, ...yearRows.map((r) => r.y).filter(Boolean)]),
+  ).sort((a, b) => b - a);
+  seasonMetaCache.set(key, { val, exp: Date.now() + SEASON_META_TTL_MS });
+  return val;
 }
 
 export function publicRow(row) {
