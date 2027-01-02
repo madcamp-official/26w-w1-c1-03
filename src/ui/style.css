@@ -1461,10 +1461,14 @@ iframe,
     transform: translateX(-50%) rotate(-5deg);
   }
   .ranking .pin-slot:first-child .cover {
-    flex: 1;
+    flex: 1 1 auto;
+    min-height: 360px;
+    aspect-ratio: 3 / 2;
   }
   .ranking .pin-slot:first-child .cover > :first-child {
     position: absolute;
+    inset: 0;
+    width: 100%;
     height: 100%;
     aspect-ratio: auto;
   }
