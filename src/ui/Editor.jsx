@@ -9,8 +9,8 @@ import { FacePicker, NosePicker, WetPicker } from "./Sand";
 import { TidePreview } from "./Tide";
 import { say, summer } from "./season";
 import { toast } from "./toast";
-import { EraseToggle, MaskBrush } from "./Retouch";
-import { eraseMask, erasePeople, rememberErase, wantsErase } from "./retouch";
+import { EraseToggle, MaskBrush } from "./Retouch.jsx";
+import { eraseMask, erasePeople, rememberErase, wantsErase } from "./retouch.js";
 import { api, Picture, read, notify } from "./main";
 
 const SnowMap = lazy(() => import("./Map"));
@@ -161,12 +161,12 @@ export default function Editor({ me, p, open, resumed }) {
     change(gpsFlag ? "gps" : "map");
     patch({ lat, lng, gps: gpsFlag, area: "" });
     info("지역 확인 중…");
-    const area = me.kakao
-      ? await api("/area?lat=" + lat + "&lng=" + lng).catch(() => "")
-      : "";
+    const area = await api(
+      `/area?lat=${encodeURIComponent(lat)}&lng=${encodeURIComponent(lng)}`,
+    ).catch(() => "");
     if (n !== request.current) return;
     patch({ area });
-    info(area ? "" : "지역을 직접 입력해 주세요.");
+    info(area ? "" : "지역을 찾지 못했어요. 직접 입력해 주세요.");
   }
   async function gps() {
     const n = ++request.current;
@@ -426,10 +426,18 @@ export default function Editor({ me, p, open, resumed }) {
         <MapPin />
         {lookup || b.area || "지도에서 등록할 위치를 눌러 주세요."}
       </div>
-      {b.lat && lookup === "지역을 직접 입력해 주세요." && (
+      {b.lat && (
         <label>
           지역
-          <input required placeholder="예: 대전 유성구" {...field("area")} />
+          <input
+            required
+            placeholder={
+              lookup === "지역 확인 중…"
+                ? "선택한 위치의 지역을 찾는 중…"
+                : "예: 대전광역시 유성구"
+            }
+            {...field("area")}
+          />
         </label>
       )}
       <small>

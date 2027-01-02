@@ -2968,6 +2968,22 @@ form.board-reply-form > .primary {
   gap: 8px;
 }
 
+.board-pin-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.board-pin-check input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--carrot);
+}
+
 @media (max-width: 700px) {
   .board-actions {
     width: 100%;
@@ -4464,6 +4480,34 @@ form.line button {
 
 .notif-btn:hover {
   background: var(--butter);
+}
+
+.manager-badge {
+  display: inline-flex;
+  align-items: center;
+  vertical-align: middle;
+  margin-left: 5px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--mint);
+  color: var(--mint-ink);
+  border: 1.5px solid var(--ink);
+  font-family: var(--sans);
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1.35;
+  white-space: nowrap;
+}
+
+.account .manager-badge {
+  margin-left: 0;
+  margin-right: 4px;
+}
+
+.comment b {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
 }
 
 .notif-dot {

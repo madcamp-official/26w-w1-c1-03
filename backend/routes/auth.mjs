@@ -1,11 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { db } from "../db.mjs";
 import {
-  adminLoginResponse,
-  adminPasswordOk,
-  adminReady,
-  adminSlugConfigured,
-  adminSlugOk,
   ai,
   check,
   clean,
@@ -138,6 +133,126 @@ async function handleKakaoAuth(path, params, cookies, session) {
   return loginResponse(kakaoId, nick);
 }
 
+const areaCache = (globalThis.__snowlogAreaCache ??= new Map());
+
+function joinUniqueParts(parts) {
+  const out = [];
+  for (const raw of parts) {
+    const s = clean(raw, 40);
+    if (!s) continue;
+    if (out.some((prev) => prev === s || prev.includes(s) || s.includes(prev))) {
+      const idx = out.findIndex((prev) => s.includes(prev) && s.length > prev.length);
+      if (idx !== -1) out[idx] = s;
+      continue;
+    }
+    out.push(s);
+    if (out.length >= 3) break;
+  }
+  return out.join(" ").slice(0, 60);
+}
+
+async function resolveArea(lat, lng) {
+  const key = `${lat.toFixed(3)},${lng.toFixed(3)}`;
+  if (areaCache.has(key)) return areaCache.get(key);
+
+  let area = "";
+
+  // 1) Kakao Local API (설정되어 있고 권한이 활성화된 경우 가장 정확한 한국 행정구역 반환)
+  if (kakaoKey) {
+    try {
+      const search = new URLSearchParams({ x: String(lng), y: String(lat) });
+      const r = await fetch(
+        "https://dapi.kakao.com/v2/local/geo/coord2regioncode.json?" + search,
+        {
+          headers: { Authorization: "KakaoAK " + kakaoKey },
+          signal: AbortSignal.timeout(3500),
+        },
+      );
+      if (r.ok) {
+        const doc = (await r.json())?.documents?.[0];
+        area = clean(
+          doc?.address_name ||
+            joinUniqueParts([
+              doc?.region_1depth_name,
+              doc?.region_2depth_name,
+              doc?.region_3depth_name,
+            ]),
+          60,
+        );
+      }
+    } catch {
+      // 폴백으로 진행
+    }
+  }
+
+  // 2) OpenStreetMap Nominatim (한국어 행정구역, 키 불필요)
+  if (!area) {
+    try {
+      const search = new URLSearchParams({
+        format: "jsonv2",
+        "accept-language": "ko",
+        zoom: "14",
+        lat: String(lat),
+        lon: String(lng),
+      });
+      const r = await fetch(
+        "https://nominatim.openstreetmap.org/reverse?" + search,
+        {
+          headers: {
+            "User-Agent": "Snowlog/1.0 (https://snowlog.madcamp-kaist.org)",
+            "Accept-Language": "ko",
+          },
+          signal: AbortSignal.timeout(4000),
+        },
+      );
+      if (r.ok) {
+        const data = await r.json();
+        const a = data?.address || {};
+        area = joinUniqueParts([
+          a.province || a.state || a.city,
+          a.city_district || a.borough || a.county || a.city || a.town,
+          a.suburb || a.quarter || a.neighbourhood || a.village,
+        ]);
+      }
+    } catch {
+      // 다음 폴백으로 진행
+    }
+  }
+
+  // 3) BigDataCloud 무료 역지오코딩 폴백 (한국어)
+  if (!area) {
+    try {
+      const search = new URLSearchParams({
+        latitude: String(lat),
+        longitude: String(lng),
+        localityLanguage: "ko",
+      });
+      const r = await fetch(
+        "https://api.bigdatacloud.net/data/reverse-geocode-client?" + search,
+        { signal: AbortSignal.timeout(3500) },
+      );
+      if (r.ok) {
+        const data = await r.json();
+        area = joinUniqueParts([
+          data?.principalSubdivision,
+          data?.city,
+          data?.locality,
+        ]);
+      }
+    } catch {
+      // 모든 조회 실패 시 빈 문자열 반환 (사용자가 직접 입력 가능)
+    }
+  }
+
+  if (area) {
+    if (areaCache.size >= 500) {
+      areaCache.delete(areaCache.keys().next().value);
+    }
+    areaCache.set(key, area);
+  }
+  return area;
+}
+
 export async function handleAuthGet({ path, kind, params, session }) {
   const { uid, user, cookies } = session;
   if (path === "me") {
@@ -247,16 +362,17 @@ export async function handleAuthGet({ path, kind, params, session }) {
     return handleKakaoAuth(path, params, cookies, session).catch(failure);
   }
   if (path === "area") {
-    check(kakaoKey && uid);
-    const search = new URLSearchParams({
-      x: Number(params.lng),
-      y: Number(params.lat),
-    });
-    const r = await fetch(
-      "https://dapi.kakao.com/v2/local/geo/coord2regioncode.json?" + search,
-      { headers: { Authorization: "KakaoAK " + kakaoKey } },
+    check(uid, "로그인해 주세요", 401);
+    const lat = Number(params.lat);
+    const lng = Number(params.lng);
+    check(
+      Number.isFinite(lat) &&
+        Number.isFinite(lng) &&
+        Math.abs(lat) <= 90 &&
+        Math.abs(lng) <= 180,
+      "올바른 좌표가 아닙니다",
     );
-    return json((await r.json()).documents?.[0]?.address_name || "");
+    return json(await resolveArea(lat, lng));
   }
   return null;
 }
@@ -273,6 +389,7 @@ const RESERVED_USERNAMES = new Set([
   "staff",
   "official",
   "support",
+  "twinkle",
 ]);
 
 function isReservedUsername(username) {
@@ -289,20 +406,6 @@ export async function handleAuthWrite({ req, method, path, session }) {
       "demo-" + randomUUID(),
       "눈꽃" + Math.floor(Math.random() * 9999),
     );
-  }
-  if (method === "POST" && path === "admin/login") {
-    const b = await req.json().catch(() => null);
-    if (adminSlugConfigured()) {
-      check(adminSlugOk(b?.slug), "경로 없음", 404);
-    }
-    check(
-      adminReady(),
-      "관리자 로그인이 꺼져 있어요. 서버의 ADMIN_PASSWORD를 확인해 주세요.",
-      503,
-    );
-    check(adminPasswordOk(b?.password), "비밀번호가 맞지 않아요.", 401);
-    clearRateLimit("admin", req);
-    return await adminLoginResponse();
   }
   if (method === "POST" && path === "auth/register") {
     const b = await req.json().catch(() => null);
@@ -373,7 +476,7 @@ export async function handleAuthWrite({ req, method, path, session }) {
       "아이디와 비밀번호를 모두 입력해 주세요.",
     );
     const row = await one(
-      "select id, nickname, username, password_hash from users where lower(username)=$1",
+      "select id, nickname, username, kakao_id, role, password_hash from users where lower(username)=$1",
       username,
     );
     check(
@@ -381,9 +484,15 @@ export async function handleAuthWrite({ req, method, path, session }) {
       "아이디 또는 비밀번호가 맞지 않아요.",
       401,
     );
+    clearRateLimit("local-login", req);
     return await issueSessionJson(
       row.id,
-      { ok: true, name: row.nickname, username: row.username },
+      {
+        ok: true,
+        name: row.nickname,
+        username: row.username,
+        admin: isAdmin(row),
+      },
       session.token,
     );
   }

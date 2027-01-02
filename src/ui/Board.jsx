@@ -190,6 +190,7 @@ export default function Board({
       category: defaultCat,
       title: "",
       content: "",
+      pinned: Boolean(me?.admin && defaultCat === "notice"),
     });
   }
 
@@ -199,6 +200,7 @@ export default function Board({
       category: post.category,
       title: post.title,
       content: post.content,
+      pinned: Boolean(post.pinned),
     });
   }
 
@@ -222,6 +224,7 @@ export default function Board({
             category: editing.category,
             title: editing.title,
             content: editing.content,
+            ...(me?.admin ? { pinned: Boolean(editing.pinned) } : {}),
           },
           "PUT",
         );
@@ -235,6 +238,7 @@ export default function Board({
             category: editing.category,
             title: editing.title,
             content: editing.content,
+            ...(me?.admin ? { pinned: Boolean(editing.pinned) } : {}),
           },
           "POST",
         );
@@ -243,6 +247,22 @@ export default function Board({
         await loadList();
         if (res?.id) await openDetail(res.id);
       }
+    } catch (err) {
+      toast(err.message, "error");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function togglePinned(post) {
+    setBusy(true);
+    try {
+      await boardApi(`/board/${post.id}`, { pinned: !post.pinned }, "PUT");
+      toast(
+        !post.pinned ? "게시글을 상단에 고정했어요." : "상단 고정을 해제했어요.",
+        "ok",
+      );
+      await Promise.all([loadList(), openDetail(post.id)]);
     } catch (err) {
       toast(err.message, "error");
     } finally {
@@ -396,6 +416,19 @@ export default function Board({
             />
           </label>
 
+          {me?.admin && (
+            <label className="board-pin-check">
+              <input
+                type="checkbox"
+                checked={Boolean(editing.pinned)}
+                onChange={(e) =>
+                  setEditing((prev) => ({ ...prev, pinned: e.target.checked }))
+                }
+              />
+              <Pin /> 게시판 상단에 고정하기
+            </label>
+          )}
+
           <div className="board-form-actions">
             <button
               type="button"
@@ -435,7 +468,18 @@ export default function Board({
           </button>
           {(detail?.mine || (detail && me?.admin)) && (
             <div className="board-owner-actions">
-              {detail.mine && detail.category !== "notice" && (
+              {me?.admin && (
+                <button
+                  type="button"
+                  className={detail.pinned ? "primary" : "secondary"}
+                  disabled={busy}
+                  onClick={() => togglePinned(detail)}
+                >
+                  <Pin />
+                  {detail.pinned ? "고정 해제" : "상단 고정"}
+                </button>
+              )}
+              {(detail.mine || me?.admin) && detail.category !== "notice" && (
                 <button
                   type="button"
                   className={detail.resolved ? "secondary" : "primary"}
@@ -499,6 +543,9 @@ export default function Board({
               <h3 className="board-detail-title">{detail.title}</h3>
               <div className="board-meta">
                 <strong>{detail.author}</strong>
+                {detail.authorManager && (
+                  <span className="manager-badge">매니저</span>
+                )}
                 <span>·</span>
                 <time>{formatDate(detail.created)}</time>
               </div>
@@ -516,6 +563,9 @@ export default function Board({
                     <li key={r.id} className="board-reply-item">
                       <div className="board-reply-top">
                         <strong>{r.author}</strong>
+                        {r.authorManager && (
+                          <span className="manager-badge">매니저</span>
+                        )}
                         <time>{formatDate(r.created)}</time>
                         {(r.mine || me?.admin) && (
                           <button
@@ -656,6 +706,9 @@ export default function Board({
                 <p className="board-card-excerpt">{post.content}</p>
                 <div className="board-meta">
                   <span>{post.author}</span>
+                  {post.authorManager && (
+                    <span className="manager-badge">매니저</span>
+                  )}
                   <span>·</span>
                   <time>{formatDate(post.created)}</time>
                 </div>
