@@ -1,5 +1,6 @@
 import sharp from "sharp";
 import {
+  createHash,
   randomUUID,
   randomBytes,
   scryptSync,
