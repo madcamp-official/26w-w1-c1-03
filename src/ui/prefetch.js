@@ -84,6 +84,21 @@ export function clearFeedCache() {
   feedInFlight.clear();
 }
 
+export function patchFeedCache(postId, patch) {
+  for (const [key, entry] of feedCache.entries()) {
+    if (!Array.isArray(entry?.data)) continue;
+    let changed = false;
+    const next = entry.data.map((item) => {
+      if (item && String(item.id) === String(postId)) {
+        changed = true;
+        return { ...item, ...patch };
+      }
+      return item;
+    });
+    if (changed) feedCache.set(key, { ...entry, data: next });
+  }
+}
+
 export function getInFlightFeed(path) {
   return feedInFlight.get(path) || null;
 }
