@@ -1,15 +1,11 @@
 import type { Metadata } from "next";
 import { NOSE_AT, noseOf } from "../../../lib/noses.mjs";
+import { fetchBackendJson } from "../../../lib/backend-client";
 import AppShell from "../../AppShell";
 
 type Props = {
   params: Promise<{ id: string }>;
 };
-
-const BACKEND_URL = (
-  process.env.BACKEND_URL ||
-  `http://${process.env.API_HOST || "127.0.0.1"}:${process.env.API_PORT || 4000}`
-).replace(/\/$/, "");
 
 type PostMeta = {
   id: number;
@@ -24,15 +20,7 @@ type PostMeta = {
 
 async function fetchPost(id: string): Promise<PostMeta | null> {
   if (!/^\d+$/.test(id)) return null;
-  try {
-    const r = await fetch(`${BACKEND_URL}/api/posts/${id}`, {
-      cache: "no-store",
-    });
-    if (!r.ok) return null;
-    return (await r.json()) as PostMeta;
-  } catch {
-    return null;
-  }
+  return fetchBackendJson<PostMeta>(`/api/posts/${id}`);
 }
 
 // 사진이 없는 모래성은 고른 캐릭터와 코를 미리보기 그림으로 씁니다.

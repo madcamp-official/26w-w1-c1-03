@@ -1,16 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { fetchBackendJson } from "../../../lib/backend-client";
 import ShareActions from "./ShareActions";
 
 type Props = {
   params: Promise<{ code: string }>;
   searchParams?: Promise<{ via?: string }>;
 };
-
-const BACKEND_URL = (
-  process.env.BACKEND_URL ||
-  `http://${process.env.API_HOST || "127.0.0.1"}:${process.env.API_PORT || 4000}`
-).replace(/\/$/, "");
 
 type ShareRow = {
   code: string;
@@ -25,15 +21,7 @@ type ShareRow = {
 
 async function findShare(code: string): Promise<ShareRow | null> {
   if (!/^[a-z0-9]{6,20}$/.test(code)) return null;
-  try {
-    const r = await fetch(`${BACKEND_URL}/api/shares/${code}`, {
-      cache: "no-store",
-    });
-    if (!r.ok) return null;
-    return (await r.json()) as ShareRow;
-  } catch {
-    return null;
-  }
+  return fetchBackendJson<ShareRow>(`/api/shares/${code}`);
 }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
