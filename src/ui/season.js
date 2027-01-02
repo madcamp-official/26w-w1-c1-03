@@ -2,6 +2,10 @@
 // 어디서든 summer()와 say()로 지금 계절을 읽으면 됩니다.
 let current = "winter";
 const NAMES = { winter: "Snowlog", summer: "Sandlog" };
+const FAVICONS = {
+  winter: "/favicon-snow.png",
+  summer: "/favicon-sand.png",
+};
 
 export const season = () => current;
 export const summer = () => current === "summer";
@@ -23,6 +27,14 @@ export function applySeason(next, title) {
     ?.setAttribute("content", next === "summer" ? "#ffffff" : "#fffbf2");
   if (title || Object.values(NAMES).includes(document.title))
     document.title = NAMES[next];
+  const iconHref = FAVICONS[next] || FAVICONS.winter;
+  document
+    .querySelectorAll('link[rel="icon"], link[rel="shortcut icon"]')
+    .forEach((link) => {
+      link.setAttribute("href", iconHref);
+      link.setAttribute("type", "image/png");
+      link.removeAttribute("sizes");
+    });
   try {
     localStorage.setItem("season", next);
   } catch {
