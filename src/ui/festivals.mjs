@@ -1,13 +1,18 @@
-// 계절별 대표 국내 축제 정보 (겨울 Snowlog / 여름 Sandlog 지도에 계절별로 표시됩니다.)
-// 상세 일정은 매년 지자체 공지에 따라 달라질 수 있으므로 시기(월)와 공식 검색 링크를 함께 제공합니다.
+// 전세계 계절별 대표 축제 정보 (겨울 Snowlog / 여름 Sandlog 지도에 계절별로 표시됩니다.)
+// 각 축제의 시작·종료 월/일을 기준으로 현재 분기(KST)에서 아직 끝나지 않은 축제만 자동 필터링합니다.
 
 export const WINTER_FESTIVALS = [
+  // ── 국내 겨울 축제 ──
   {
     id: "winter-taebaek",
     season: "winter",
+    region: "kr",
+    country: "대한민국",
     name: "태백산 눈축제",
     shortName: "태백산 눈축제",
-    period: "매년 1~2월",
+    start: [1, 30],
+    end: [2, 9],
+    period: "1.30 ~ 2.9",
     area: "강원특별자치도 태백시",
     address: "강원특별자치도 태백시 태백산국립공원 당골광장",
     lat: 37.1182,
@@ -18,9 +23,13 @@ export const WINTER_FESTIVALS = [
   {
     id: "winter-daegwallyeong",
     season: "winter",
+    region: "kr",
+    country: "대한민국",
     name: "대관령 눈꽃축제",
     shortName: "대관령 눈꽃축제",
-    period: "매년 1월",
+    start: [1, 24],
+    end: [2, 2],
+    period: "1.24 ~ 2.2",
     area: "강원특별자치도 평창군 대관령면",
     address: "강원특별자치도 평창군 대관령면 송천 일원",
     lat: 37.6736,
@@ -31,9 +40,13 @@ export const WINTER_FESTIVALS = [
   {
     id: "winter-hwacheon",
     season: "winter",
+    region: "kr",
+    country: "대한민국",
     name: "얼음나라 화천 산천어축제",
     shortName: "화천 산천어축제",
-    period: "매년 1월",
+    start: [1, 9],
+    end: [1, 31],
+    period: "1.9 ~ 1.31",
     area: "강원특별자치도 화천군",
     address: "강원특별자치도 화천군 화천읍 화천천 일원",
     lat: 38.1062,
@@ -44,9 +57,13 @@ export const WINTER_FESTIVALS = [
   {
     id: "winter-pyeongchang-trout",
     season: "winter",
+    region: "kr",
+    country: "대한민국",
     name: "평창 송어축제",
     shortName: "평창 송어축제",
-    period: "매년 1~2월",
+    start: [1, 8],
+    end: [2, 9],
+    period: "1.8 ~ 2.9",
     area: "강원특별자치도 평창군 진부면",
     address: "강원특별자치도 평창군 진부면 오대천 일원",
     lat: 37.6387,
@@ -57,9 +74,13 @@ export const WINTER_FESTIVALS = [
   {
     id: "winter-inje",
     season: "winter",
+    region: "kr",
+    country: "대한민국",
     name: "인제 빙어축제",
     shortName: "인제 빙어축제",
-    period: "매년 1월",
+    start: [1, 17],
+    end: [1, 26],
+    period: "1.17 ~ 1.26",
     area: "강원특별자치도 인제군 남면",
     address: "강원특별자치도 인제군 남면 부평리 빙어호",
     lat: 38.0176,
@@ -70,9 +91,13 @@ export const WINTER_FESTIVALS = [
   {
     id: "winter-cheongyang",
     season: "winter",
+    region: "kr",
+    country: "대한민국",
     name: "칠갑산 얼음분수축제",
     shortName: "칠갑산 얼음분수",
-    period: "매년 12~2월",
+    start: [1, 1],
+    end: [2, 14],
+    period: "1.1 ~ 2.14",
     area: "충청남도 청양군 정산면",
     address: "충청남도 청양군 정산면 천장호길 알프스마을",
     lat: 36.4278,
@@ -83,9 +108,13 @@ export const WINTER_FESTIVALS = [
   {
     id: "winter-pocheon",
     season: "winter",
+    region: "kr",
+    country: "대한민국",
     name: "포천 백운계곡 동장군축제",
     shortName: "백운계곡 동장군",
-    period: "매년 12~2월",
+    start: [12, 20],
+    end: [2, 2],
+    period: "12.20 ~ 2.2",
     area: "경기도 포천시 이동면",
     address: "경기도 포천시 이동면 포화로 백운계곡 일원",
     lat: 38.0715,
@@ -96,9 +125,13 @@ export const WINTER_FESTIVALS = [
   {
     id: "winter-seoul-lantern",
     season: "winter",
+    region: "kr",
+    country: "대한민국",
     name: "서울빛초롱축제 & 광화문 마켓",
     shortName: "서울빛초롱축제",
-    period: "매년 12~1월",
+    start: [12, 13],
+    end: [1, 18],
+    period: "12.13 ~ 1.18",
     area: "서울특별시 종로구",
     address: "서울특별시 종로구 청계천 · 광화문광장 일원",
     lat: 37.5691,
@@ -109,9 +142,13 @@ export const WINTER_FESTIVALS = [
   {
     id: "winter-haeundae-light",
     season: "winter",
+    region: "kr",
+    country: "대한민국",
     name: "해운대 빛축제",
     shortName: "해운대 빛축제",
-    period: "매년 12~1월",
+    start: [12, 14],
+    end: [1, 18],
+    period: "12.14 ~ 1.18",
     area: "부산광역시 해운대구",
     address: "부산광역시 해운대구 해운대해수욕장 · 구남로",
     lat: 35.1589,
@@ -122,9 +159,13 @@ export const WINTER_FESTIVALS = [
   {
     id: "winter-boseong",
     season: "winter",
+    region: "kr",
+    country: "대한민국",
     name: "보성 차밭 빛축제",
     shortName: "보성 차밭 빛축제",
-    period: "매년 12~1월",
+    start: [12, 14],
+    end: [1, 18],
+    period: "12.14 ~ 1.18",
     area: "전라남도 보성군 보성읍",
     address: "전라남도 보성군 보성읍 녹차로 한국차문화공원",
     lat: 34.7204,
@@ -135,9 +176,13 @@ export const WINTER_FESTIVALS = [
   {
     id: "winter-daegu-eworld",
     season: "winter",
+    region: "kr",
+    country: "대한민국",
     name: "대구 이월드 일루미네이션",
     shortName: "이월드 별빛축제",
-    period: "매년 11~2월",
+    start: [11, 15],
+    end: [2, 28],
+    period: "11.15 ~ 2.28",
     area: "대구광역시 달서구",
     address: "대구광역시 달서구 두류공원로 200",
     lat: 35.8533,
@@ -148,9 +193,13 @@ export const WINTER_FESTIVALS = [
   {
     id: "winter-jeju-hallasan",
     season: "winter",
+    region: "kr",
+    country: "대한민국",
     name: "제주 한라산 눈꽃 겨울 여행",
     shortName: "한라산 눈꽃",
-    period: "매년 12~2월",
+    start: [12, 20],
+    end: [2, 28],
+    period: "12.20 ~ 2.28",
     area: "제주특별자치도 서귀포시 · 제주시",
     address: "제주특별자치도 서귀포시 1100로 1100고지 일원",
     lat: 33.3575,
@@ -158,15 +207,157 @@ export const WINTER_FESTIVALS = [
     highlights: "한라산 설경 · 눈꽃 산책로 · 겨울 눈사람 명소",
     summary: "제주에서 가장 먼저 하얀 눈이 쌓여 눈사람과 설경을 만날 수 있는 겨울 명소예요.",
   },
+  // ── 세계 겨울 축제 ──
+  {
+    id: "winter-global-sapporo",
+    season: "winter",
+    region: "global",
+    country: "일본",
+    name: "삿포로 눈축제 (Sapporo Snow Festival)",
+    shortName: "삿포로 눈축제",
+    start: [2, 4],
+    end: [2, 11],
+    period: "2.4 ~ 2.11",
+    area: "일본 홋카이도 삿포로",
+    address: "Odori Park, Chuo-ku, Sapporo, Hokkaido, Japan",
+    lat: 43.06,
+    lng: 141.3514,
+    highlights: "오도리 공원 초대형 눈조각 · 프로젝션 매핑 · 얼음거리",
+    summary: "전세계 200만 명이 찾는 세계 3대 겨울 축제이자 초대형 눈조각의 성지예요.",
+  },
+  {
+    id: "winter-global-otaru",
+    season: "winter",
+    region: "global",
+    country: "일본",
+    name: "오타루 눈빛거리 축제 (Snow Light Path)",
+    shortName: "오타루 눈빛거리",
+    start: [2, 8],
+    end: [2, 15],
+    period: "2.8 ~ 2.15",
+    area: "일본 홋카이도 오타루",
+    address: "Otaru Canal, Otaru, Hokkaido, Japan",
+    lat: 43.1994,
+    lng: 141.0017,
+    highlights: "운하 눈등불 · 유리 부표 촛불 · 설경 산책",
+    summary: "눈 쌓인 오타루 운하를 따라 수천 개의 눈등불이 반짝이는 감성 겨울 축제예요.",
+  },
+  {
+    id: "winter-global-harbin",
+    season: "winter",
+    region: "global",
+    country: "중국",
+    name: "하얼빈 국제 빙설제 (Harbin Ice Festival)",
+    shortName: "하얼빈 빙설제",
+    start: [12, 25],
+    end: [2, 25],
+    period: "12.25 ~ 2.25",
+    area: "중국 헤이룽장성 하얼빈",
+    address: "Harbin Ice-Snow World, Songbei, Harbin, China",
+    lat: 45.7732,
+    lng: 126.5579,
+    highlights: "세계 최대 얼음성 · 야간 LED 빙등 · 국제 눈조각 경연",
+    summary: "실제 성 크기의 얼음 건축물들이 형형색색 불빛으로 빛나는 세계 최대 빙설 축제예요.",
+  },
+  {
+    id: "winter-global-quebec",
+    season: "winter",
+    region: "global",
+    country: "캐나다",
+    name: "퀘벡 윈터 카니발 (Quebec Winter Carnival)",
+    shortName: "퀘벡 카니발",
+    start: [2, 5],
+    end: [2, 14],
+    period: "2.5 ~ 2.14",
+    area: "캐나다 퀘벡주 퀘벡시티",
+    address: "Plains of Abraham, Quebec City, QC, Canada",
+    lat: 46.8091,
+    lng: -71.2116,
+    highlights: "보놈 눈사람 마스코트 · 얼음 궁전 · 야간 퍼레이드",
+    summary: "눈사람 마스코트 '보놈'과 함께 얼음 궁전·카누 레이스를 즐기는 북미 최대 겨울 축제예요.",
+  },
+  {
+    id: "winter-global-ottawa",
+    season: "winter",
+    region: "global",
+    country: "캐나다",
+    name: "오타와 윈터루드 (Winterlude)",
+    shortName: "오타와 윈터루드",
+    start: [1, 29],
+    end: [2, 15],
+    period: "1.29 ~ 2.15",
+    area: "캐나다 온타리오주 오타와",
+    address: "Rideau Canal Skateway, Ottawa, ON, Canada",
+    lat: 45.4215,
+    lng: -75.6972,
+    highlights: "세계 최장 리도 운하 스케이트 · 얼음조각 · 눈놀이터",
+    summary: "유네스코 유산 리도 운하가 거대한 천연 스케이트장으로 변하는 캐나다 수도 겨울 축제예요.",
+  },
+  {
+    id: "winter-global-venice",
+    season: "winter",
+    region: "global",
+    country: "이탈리아",
+    name: "베네치아 카니발 (Venice Carnival)",
+    shortName: "베네치아 카니발",
+    start: [1, 30],
+    end: [2, 16],
+    period: "1.30 ~ 2.16",
+    area: "이탈리아 베네토주 베네치아",
+    address: "Piazza San Marco, Venice, Italy",
+    lat: 45.4342,
+    lng: 12.3388,
+    highlights: "화려한 가면 퍼레이드 · 곤돌라 수상 행렬 · 광장 무도회",
+    summary: "산마르코 광장과 운하를 화려한 중세 가면과 의상으로 물들이는 유럽 대표 겨울 축제예요.",
+  },
+  {
+    id: "winter-global-grindelwald",
+    season: "winter",
+    region: "global",
+    country: "스위스",
+    name: "그린델발트 세계 눈축제 (World Snow Festival)",
+    shortName: "그린델발트 눈축제",
+    start: [1, 18],
+    end: [1, 23],
+    period: "1.18 ~ 1.23",
+    area: "스위스 베른주 그린델발트",
+    address: "Bärplatz, Grindelwald, Switzerland",
+    lat: 46.6242,
+    lng: 8.0414,
+    highlights: "알프스 아이거 북벽 설경 · 국제 눈조각가 경연",
+    summary: "웅장한 스위스 알프스 마을 한가운데서 세계 예술가들이 3m 눈 블록을 조각해요.",
+  },
+  {
+    id: "winter-global-tromso",
+    season: "winter",
+    region: "global",
+    country: "노르웨이",
+    name: "트롬쇠 오로라 페스티벌 (Northern Lights Festival)",
+    shortName: "트롬쇠 오로라축제",
+    start: [1, 22],
+    end: [1, 31],
+    period: "1.22 ~ 1.31",
+    area: "노르웨이 트롬스주 트롬쇠",
+    address: "Tromsø City Center, Norway",
+    lat: 69.6492,
+    lng: 18.9553,
+    highlights: "북극권 오로라 관측 · 겨울 음악 공연 · 극야 설경",
+    summary: "북극권 오로라 시즌에 맞춰 도시 전역에서 음악과 겨울 야경을 즐기는 노르웨이 축제예요.",
+  },
 ];
 
 export const SUMMER_FESTIVALS = [
+  // ── 국내 여름 축제 ──
   {
     id: "summer-haeundae-sand",
     season: "summer",
+    region: "kr",
+    country: "대한민국",
     name: "해운대 모래축제",
     shortName: "해운대 모래축제",
-    period: "매년 5~6월",
+    start: [5, 16],
+    end: [5, 19],
+    period: "5.16 ~ 5.19",
     area: "부산광역시 해운대구",
     address: "부산광역시 해운대구 해운대해수욕장 백사장",
     lat: 35.1587,
@@ -177,9 +368,13 @@ export const SUMMER_FESTIVALS = [
   {
     id: "summer-boryeong-mud",
     season: "summer",
+    region: "kr",
+    country: "대한민국",
     name: "보령 머드축제",
     shortName: "보령 머드축제",
-    period: "매년 7~8월",
+    start: [7, 24],
+    end: [8, 9],
+    period: "7.24 ~ 8.9",
     area: "충청남도 보령시 신흑동",
     address: "충청남도 보령시 대천해수욕장 머드엑스포광장",
     lat: 36.3054,
@@ -190,9 +385,13 @@ export const SUMMER_FESTIVALS = [
   {
     id: "summer-busan-sea",
     season: "summer",
+    region: "kr",
+    country: "대한민국",
     name: "부산 바다축제",
     shortName: "부산 바다축제",
-    period: "매년 8월",
+    start: [8, 1],
+    end: [8, 16],
+    period: "8.1 ~ 8.16",
     area: "부산광역시 사하구 · 수영구",
     address: "부산광역시 사하구 다대포해수욕장 · 광안리 일원",
     lat: 35.0465,
@@ -203,9 +402,13 @@ export const SUMMER_FESTIVALS = [
   {
     id: "summer-sokcho",
     season: "summer",
+    region: "kr",
+    country: "대한민국",
     name: "속초 썸머 페스티벌",
     shortName: "속초 썸머페스타",
-    period: "매년 7~8월",
+    start: [7, 25],
+    end: [8, 10],
+    period: "7.25 ~ 8.10",
     area: "강원특별자치도 속초시",
     address: "강원특별자치도 속초시 해오름로 속초해수욕장",
     lat: 38.1905,
@@ -216,9 +419,13 @@ export const SUMMER_FESTIVALS = [
   {
     id: "summer-gangneung-gyeongpo",
     season: "summer",
+    region: "kr",
+    country: "대한민국",
     name: "강릉 경포 썸머 페스티벌",
     shortName: "경포 썸머페스티벌",
-    period: "매년 7~8월",
+    start: [7, 26],
+    end: [8, 8],
+    period: "7.26 ~ 8.8",
     area: "강원특별자치도 강릉시",
     address: "강원특별자치도 강릉시 창해로 경포해수욕장",
     lat: 37.8058,
@@ -229,9 +436,13 @@ export const SUMMER_FESTIVALS = [
   {
     id: "summer-jangheung-water",
     season: "summer",
+    region: "kr",
+    country: "대한민국",
     name: "정남진 장흥 물축제",
     shortName: "장흥 물축제",
-    period: "매년 7~8월",
+    start: [7, 25],
+    end: [8, 2],
+    period: "7.25 ~ 8.2",
     area: "전라남도 장흥군 장흥읍",
     address: "전라남도 장흥군 장흥읍 탐진강 수변공원",
     lat: 34.6817,
@@ -242,9 +453,13 @@ export const SUMMER_FESTIVALS = [
   {
     id: "summer-daegu-chimaek",
     season: "summer",
+    region: "kr",
+    country: "대한민국",
     name: "대구 치맥 페스티벌",
     shortName: "대구 치맥페스티벌",
-    period: "매년 7월",
+    start: [7, 1],
+    end: [7, 5],
+    period: "7.1 ~ 7.5",
     area: "대구광역시 달서구",
     address: "대구광역시 달서구 공원순환로 두류공원",
     lat: 35.8476,
@@ -255,9 +470,13 @@ export const SUMMER_FESTIVALS = [
   {
     id: "summer-sinchon-watergun",
     season: "summer",
+    region: "kr",
+    country: "대한민국",
     name: "신촌 물총축제",
     shortName: "신촌 물총축제",
-    period: "매년 7~8월",
+    start: [7, 25],
+    end: [7, 26],
+    period: "7.25 ~ 7.26",
     area: "서울특별시 서대문구",
     address: "서울특별시 서대문구 연세로 일원",
     lat: 37.5567,
@@ -268,9 +487,13 @@ export const SUMMER_FESTIVALS = [
   {
     id: "summer-yeosu-fireworks",
     season: "summer",
+    region: "kr",
+    country: "대한민국",
     name: "여수 밤바다 불꽃축제",
     shortName: "여수 불꽃축제",
-    period: "매년 8~9월",
+    start: [8, 28],
+    end: [8, 30],
+    period: "8.28 ~ 8.30",
     area: "전라남도 여수시",
     address: "전라남도 여수시 이순신광장 · 종포해양공원",
     lat: 34.7399,
@@ -281,9 +504,13 @@ export const SUMMER_FESTIVALS = [
   {
     id: "summer-jeju-ihotewoo",
     season: "summer",
+    region: "kr",
+    country: "대한민국",
     name: "제주 이호테우 필터 페스티벌",
     shortName: "이호테우 축제",
-    period: "매년 7~8월",
+    start: [7, 31],
+    end: [8, 2],
+    period: "7.31 ~ 8.2",
     area: "제주특별자치도 제주시 이호일동",
     address: "제주특별자치도 제주시 테우해안로 이호테우해변",
     lat: 33.4979,
@@ -294,9 +521,13 @@ export const SUMMER_FESTIVALS = [
   {
     id: "summer-pohang-fireworks",
     season: "summer",
+    region: "kr",
+    country: "대한민국",
     name: "포항 국제불빛축제",
     shortName: "포항 불빛축제",
-    period: "매년 5~7월",
+    start: [6, 18],
+    end: [6, 21],
+    period: "6.18 ~ 6.21",
     area: "경상북도 포항시 북구",
     address: "경상북도 포항시 북구 해안로 영일대해수욕장",
     lat: 36.0563,
@@ -307,9 +538,13 @@ export const SUMMER_FESTIVALS = [
   {
     id: "summer-taean-sand",
     season: "summer",
+    region: "kr",
+    country: "대한민국",
     name: "태안 해변 모래조각 페스티벌",
     shortName: "태안 모래조각",
-    period: "매년 7~8월",
+    start: [7, 18],
+    end: [8, 16],
+    period: "7.18 ~ 8.16",
     area: "충청남도 태안군 남면",
     address: "충청남도 태안군 남면 몽산포해수욕장 일원",
     lat: 36.6708,
@@ -317,17 +552,269 @@ export const SUMMER_FESTIVALS = [
     highlights: "가족 모래조각 경연 · 갯벌 체험 · 서해 낙조",
     summary: "완만한 서해 몽산포 백사장에서 직접 모래성을 쌓고 갯벌 체험을 즐기는 축제예요.",
   },
+  // ── 세계 여름 축제 ──
+  {
+    id: "summer-global-fiesa",
+    season: "summer",
+    region: "global",
+    country: "포르투갈",
+    name: "FIESA 국제 모래조각 축제 (Sand City)",
+    shortName: "포르투갈 모래축제",
+    start: [5, 1],
+    end: [9, 30],
+    period: "5.1 ~ 9.30",
+    area: "포르투갈 알가르브 라고아",
+    address: "Sand City, Lagoa, Algarve, Portugal",
+    lat: 37.1296,
+    lng: -8.334,
+    highlights: "세계 최대 모래조각 공원 · 100여 점 초대형 작품 · 야간 조명",
+    summary: "매년 4만 톤의 모래로 거대한 모래 도시를 빚어내는 세계 최대 모래조각 축제예요.",
+  },
+  {
+    id: "summer-global-ostend-sand",
+    season: "summer",
+    region: "global",
+    country: "벨기에",
+    name: "오스텐드 모래조각 페스티벌 (Sand Sculpture)",
+    shortName: "오스텐드 모래축제",
+    start: [6, 19],
+    end: [9, 5],
+    period: "6.19 ~ 9.5",
+    area: "벨기에 서플랑드르 오스텐드",
+    address: "Klein Strand, Oostende, Belgium",
+    lat: 51.2314,
+    lng: 2.9126,
+    highlights: "북해 백사장 모래성 전시 · 가족 모래조각 체험",
+    summary: "벨기에 북해 해변 위에서 세계 조각가들의 테마 모래 작품을 감상할 수 있어요.",
+  },
+  {
+    id: "summer-global-sumida",
+    season: "summer",
+    region: "global",
+    country: "일본",
+    name: "도쿄 스미다가와 불꽃축제 (Sumidagawa)",
+    shortName: "스미다가와 불꽃",
+    start: [7, 24],
+    end: [7, 25],
+    period: "7.24 ~ 7.25",
+    area: "일본 도쿄 아사쿠사 · 스미다강",
+    address: "Sumida River, Asakusa, Taito-ku, Tokyo, Japan",
+    lat: 35.7148,
+    lng: 139.8035,
+    highlights: "2만 발 여름 불꽃쇼 · 유카타 산책 · 강변 야시장",
+    summary: "도쿄 스카이트리와 스미다강 밤하늘을 수놓는 일본 대표 전통 여름 불꽃축제예요.",
+  },
+  {
+    id: "summer-global-nice-jazz",
+    season: "summer",
+    region: "global",
+    country: "프랑스",
+    name: "니스 여름 재즈 & 해변 축제 (Nice Jazz Fest)",
+    shortName: "니스 여름축제",
+    start: [7, 20],
+    end: [7, 24],
+    period: "7.20 ~ 7.24",
+    area: "프랑스 프로방스 니스",
+    address: "Place Masséna & Promenade des Anglais, Nice, France",
+    lat: 43.6959,
+    lng: 7.2714,
+    highlights: "지중해 해변 야외 콘서트 · 마세나 광장 라이브 무대",
+    summary: "에메랄드빛 지중해 바다 바람과 함께 즐기는 세계에서 가장 오래된 여름 재즈 축제예요.",
+  },
+  {
+    id: "summer-global-edinburgh",
+    season: "summer",
+    region: "global",
+    country: "영국",
+    name: "에든버러 프린지 페스티벌 (Edinburgh Fringe)",
+    shortName: "에든버러 프린지",
+    start: [8, 6],
+    end: [8, 30],
+    period: "8.6 ~ 8.30",
+    area: "영국 스코틀랜드 에든버러",
+    address: "Royal Mile, Edinburgh, Scotland, UK",
+    lat: 55.9497,
+    lng: -3.1905,
+    highlights: "전세계 거리공연 · 야외 극장 · 여름 예술 마켓",
+    summary: "8월 한 달간 에든버러 도시 전체가 공연장으로 변하는 세계 최대 여름 예술 축제예요.",
+  },
+  {
+    id: "summer-global-tomatina",
+    season: "summer",
+    region: "global",
+    country: "스페인",
+    name: "스페인 라 토마티나 (La Tomatina)",
+    shortName: "라 토마티나",
+    start: [8, 25],
+    end: [8, 26],
+    period: "8.25 ~ 8.26",
+    area: "스페인 발렌시아 부뇰",
+    address: "Plaza del Pueblo, Buñol, Valencia, Spain",
+    lat: 39.4191,
+    lng: -0.7897,
+    highlights: "세계 최대 토마토 물놀이 축제 · 거리 퍼레이드",
+    summary: "스페인 부뇰 광장에서 수만 명이 함께 즐기는 세계에서 가장 유쾌한 여름 축제예요.",
+  },
+  {
+    id: "summer-global-sandiego",
+    season: "summer",
+    region: "global",
+    country: "미국",
+    name: "샌디에이고 모래조각 챌린지 (US Sand Sculpting)",
+    shortName: "샌디에이고 모래축제",
+    start: [9, 3],
+    end: [9, 6],
+    period: "9.3 ~ 9.6",
+    area: "미국 캘리포니아 샌디에이고",
+    address: "B Street Cruise Ship Pier, San Diego, CA, USA",
+    lat: 32.7157,
+    lng: -117.1717,
+    highlights: "세계 마스터 모래조각 경연 · 해변 라이브 · 푸드트럭",
+    summary: "세계 최정상 모래조각가들이 캘리포니아 항구에서 예술 작품을 겨루는 여름 축제예요.",
+  },
+  {
+    id: "summer-global-neptune",
+    season: "summer",
+    region: "global",
+    country: "미국",
+    name: "버지니아 비치 넵튠 모래조각 챔피언십",
+    shortName: "넵튠 모래조각",
+    start: [9, 24],
+    end: [9, 26],
+    period: "9.24 ~ 9.26",
+    area: "미국 버지니아 비치",
+    address: "Virginia Beach Oceanfront, VA, USA",
+    lat: 36.8529,
+    lng: -75.978,
+    highlights: "국제 모래조각 챔피언십 · 서핑 대회 · 해변 불꽃쇼",
+    summary: "대서양 백사장 위 대형 텐트 안에서 국제 모래조각 챔피언을 가리는 대표 해변 축제예요.",
+  },
 ];
 
-export function visibleFestivals(bounds, list) {
+const DAY_MS = 86400000;
+
+function utcDay(y, m, d) {
+  return Date.UTC(y, m - 1, d);
+}
+
+export function kstToday(now = Date.now()) {
+  const d = new Date(now + 9 * 3600000);
+  const year = d.getUTCFullYear();
+  const month = d.getUTCMonth() + 1;
+  const day = d.getUTCDate();
+  const quarter = Math.ceil(month / 3);
+  const qStartMonth = (quarter - 1) * 3 + 1;
+  const qEndMonth = quarter * 3;
+  const qStart = utcDay(year, qStartMonth, 1);
+  const qEnd = Date.UTC(year, qEndMonth, 0);
+  return {
+    year,
+    month,
+    day,
+    quarter,
+    todayMs: utcDay(year, month, day),
+    qStart,
+    qEnd,
+  };
+}
+
+function resolveOccurrence(f, year, qStart, qEnd) {
+  const [sm, sd] = f.start;
+  const [em, ed] = f.end;
+  const wraps = sm > em || (sm === em && sd > ed);
+  const candidates = [year - 1, year, year + 1].map((y) => ({
+    startMs: utcDay(y, sm, sd),
+    endMs: utcDay(wraps ? y + 1 : y, em, ed),
+  }));
+  const overlapping = candidates.find(
+    (c) => c.startMs <= qEnd && c.endMs >= qStart,
+  );
+  return overlapping || null;
+}
+
+/**
+ * 이번 분기(KST) 기준으로 아직 끝나지 않은 축제만 걸러냅니다.
+ * - 해당 계절의 활성 분기(겨울: 1·4분기, 여름: 2·3분기)에는 이번 분기와 겹치고 종료일이 지나지 않은 축제만 반환합니다.
+ * - 비시즌에 반대 계절 모드를 둘러볼 때는(예: 1월에 여름 Sandlog 체험) 가장 가까운 다가오는 해당 계절 분기의 예정 축제를 반환합니다.
+ */
+export function activeFestivals(list, now = Date.now(), { strictQuarter = false } = {}) {
+  if (!Array.isArray(list) || !list.length) return [];
+  const info = kstToday(now);
+  const season = list[0]?.season || "winter";
+  const inSeasonQuarter =
+    season === "summer"
+      ? info.quarter === 2 || info.quarter === 3
+      : info.quarter === 1 || info.quarter === 4;
+
+  const filterForWindow = (year, qStart, qEnd, quarterNum, isOffSeasonPreview) => {
+    const out = [];
+    for (const f of list) {
+      const occ = resolveOccurrence(f, year, qStart, qEnd);
+      if (!occ) continue;
+      if (info.todayMs > occ.endMs) continue;
+      const ongoing =
+        info.todayMs >= occ.startMs && info.todayMs <= occ.endMs;
+      const daysUntil = ongoing
+        ? 0
+        : Math.max(1, Math.round((occ.startMs - info.todayMs) / DAY_MS));
+      out.push({
+        ...f,
+        status: ongoing ? "ongoing" : "upcoming",
+        daysUntil,
+        endMs: occ.endMs,
+        startMs: occ.startMs,
+        quarterLabel: isOffSeasonPreview
+          ? `${quarterNum}분기 예정`
+          : `${quarterNum}분기`,
+      });
+    }
+    out.sort((a, b) => {
+      if (a.status !== b.status) return a.status === "ongoing" ? -1 : 1;
+      return a.status === "ongoing"
+        ? a.endMs - b.endMs
+        : a.startMs - b.startMs;
+    });
+    return out;
+  };
+
+  if (inSeasonQuarter || strictQuarter) {
+    return filterForWindow(
+      info.year,
+      info.qStart,
+      info.qEnd,
+      info.quarter,
+      false,
+    );
+  }
+
+  const targetYear =
+    season === "summer" && info.quarter === 4 ? info.year + 1 : info.year;
+  const targetQuarter = season === "summer" ? 2 : 4;
+  const tStart = utcDay(targetYear, (targetQuarter - 1) * 3 + 1, 1);
+  const tEnd = Date.UTC(targetYear, targetQuarter * 3, 0);
+  const preview = filterForWindow(targetYear, tStart, tEnd, targetQuarter, true);
+  if (preview.length || season !== "summer") return preview;
+  return filterForWindow(
+    targetYear,
+    utcDay(targetYear, 7, 1),
+    Date.UTC(targetYear, 9, 0),
+    3,
+    true,
+  );
+}
+
+export function visibleFestivals(bounds, list, now = Date.now()) {
   if (!bounds || !Array.isArray(list)) return [];
   const [south, north, west, east] = bounds;
-  return list.filter(
+  return activeFestivals(list, now).filter(
     (f) => f.lat >= south && f.lat <= north && f.lng >= west && f.lng <= east,
   );
 }
 
 export function festivalMapUrl(f) {
+  if (f.region === "global") {
+    return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(f.name)}+${f.lat},${f.lng}`;
+  }
   return `https://map.kakao.com/link/map/${encodeURIComponent(f.name)},${f.lat},${f.lng}`;
 }
 

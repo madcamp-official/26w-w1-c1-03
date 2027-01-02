@@ -10,6 +10,7 @@ import { WARM_SPOTS, visibleSpots, spotMapUrl } from "./warmSpots.mjs";
 import {
   WINTER_FESTIVALS,
   SUMMER_FESTIVALS,
+  activeFestivals,
   visibleFestivals,
   festivalMapUrl,
   festivalSearchUrl,
@@ -50,8 +51,10 @@ import { say, seasonal, summer } from "./season";
 // 겨울에는 몸 녹일 곳·겨울 축제, 여름에는 더위 식힐 곳·여름 축제를 둡니다.
 const spots = () => (summer() ? COOL_SPOTS : WARM_SPOTS);
 const spotsIn = (box, near) => visibleSpots(box, near, "", spots());
-const festivals = () => (summer() ? SUMMER_FESTIVALS : WINTER_FESTIVALS);
-const festivalsIn = (box) => visibleFestivals(box, festivals());
+const festivals = () =>
+  activeFestivals(summer() ? SUMMER_FESTIVALS : WINTER_FESTIVALS);
+const festivalsIn = (box) =>
+  visibleFestivals(box, summer() ? SUMMER_FESTIVALS : WINTER_FESTIVALS);
 const FESTIVAL_ICON =
   '<path d="M12 3l2.1 5.1L19.5 10l-4.2 3.4 1.4 5.3L12 15.8 7.3 18.7l1.4-5.3L4.5 10l5.4-1.9L12 3Z"/>';
 const SPOT_ICONS = {
@@ -99,6 +102,7 @@ export default function SnowMap({
   const [stack, setStack] = useState([]);
   const [spot, setSpot] = useState(null);
   const [festival, setFestival] = useState(null);
+  const [festivalScope, setFestivalScope] = useState("all");
   const [showFestivals, setShowFestivals] = useState(true);
   const showFestivalsRef = useRef(true);
   const [visibleRows, setVisibleRows] = useState([]);
@@ -106,9 +110,32 @@ export default function SnowMap({
   const [statusFilter, setStatusFilter] = useState("alive_all");
   const statusFilterRef = useRef("alive_all");
   const lastFetchedRef = useRef({ rows: [], includeGone: false, render: null });
+  const mapWrapRef = useRef(null);
   const ref = useRef(),
     active = useRef(),
     current = useRef();
+  const quarterFestivals = open ? festivals() : [];
+  const krFestivalsCount = quarterFestivals.filter((f) => f.region === "kr").length;
+  const globalFestivalsCount = quarterFestivals.filter((f) => f.region === "global").length;
+  const shownFestivals =
+    festivalScope === "kr"
+      ? quarterFestivals.filter((f) => f.region === "kr")
+      : festivalScope === "global"
+        ? quarterFestivals.filter((f) => f.region === "global")
+        : quarterFestivals;
+  function focusFestival(f) {
+    if (!showFestivalsRef.current) {
+      showFestivalsRef.current = true;
+      setShowFestivals(true);
+      reload.current?.();
+    }
+    setStack([]);
+    setSpot(null);
+    setDrawerOpen(false);
+    setFestival(f);
+    controls.current?.focusArea?.([[f.lat, f.lng]]);
+    mapWrapRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }
   useEffect(() => {
     showFestivalsRef.current = showFestivals;
   }, [showFestivals]);
@@ -143,6 +170,7 @@ export default function SnowMap({
         const matchedFestivals = festivals().filter(
           (f) =>
             f.area.includes(q) ||
+            f.country.includes(q) ||
             f.address.includes(q) ||
             f.name.includes(q) ||
             f.highlights.includes(q),
@@ -809,7 +837,8 @@ export default function SnowMap({
     active.current?.(lat ? [lat, lng] : null);
   }, [lat, lng]);
   return (
-    <div className="mapbox atlas">
+    <div className="map-area">
+      <div ref={mapWrapRef} className="mapbox atlas">
       <div ref={ref} className="map" />
       {!summer() && isActive && <Snowfall />}
       {open && (
@@ -920,6 +949,13 @@ export default function SnowMap({
           <div className="spot-top">
             <span className="spot-label festival-label">
               {summer() ? "여름 축제" : "겨울 축제"}
+              <em className={"festival-status " + (festival.status || "upcoming")}>
+                {festival.status === "ongoing"
+                  ? "진행 중"
+                  : festival.daysUntil && festival.daysUntil <= 30
+                    ? `D-${festival.daysUntil} 예정`
+                    : festival.quarterLabel || "예정"}
+              </em>
               <em className="festival-period">{festival.period}</em>
             </span>
             <button
@@ -997,6 +1033,104 @@ export default function SnowMap({
         </div>
       )}
       {warning && <small>{warning}</small>}
+      </div>
+      {open && (
+        <section
+          className="festival-board"
+          aria-label={summer() ? "이번 분기 여름 축제" : "이번 분기 겨울 축제"}
+        >
+          <div className="festival-board-head">
+            <div>
+              <h3>
+                {quarterFestivals[0]?.quarterLabel?.includes("예정")
+                  ? summer()
+                    ? "다가오는 세계 여름 축제"
+                    : "다가오는 세계 겨울 축제"
+                  : summer()
+                    ? "이번 분기 세계 여름 축제"
+                    : "이번 분기 세계 겨울 축제"}
+                <span className="festival-board-count">
+                  {shownFestivals.length}곳
+                </span>
+              </h3>
+              <p>
+                전세계에서 아직 끝나지 않은{" "}
+                {quarterFestivals[0]?.quarterLabel || "이번 분기"} 축제만
+                모았어요. 누르면 지도 위치로 바로 이동해요.
+              </p>
+            </div>
+            <div className="festival-scope-tabs" role="tablist" aria-label="축제 지역 범위">
+              {[
+                ["all", `전체 ${quarterFestivals.length}`],
+                ["kr", `국내 ${krFestivalsCount}`],
+                ["global", `해외 ${globalFestivalsCount}`],
+              ].map(([k, label]) => (
+                <button
+                  key={k}
+                  type="button"
+                  role="tab"
+                  aria-selected={festivalScope === k}
+                  className={festivalScope === k ? "selected" : ""}
+                  onClick={() => setFestivalScope(k)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
+          {!shownFestivals.length ? (
+            <p className="festival-board-empty">
+              선택한 범위에 아직 끝나지 않은 {summer() ? "여름" : "겨울"} 축제가
+              없어요.
+            </p>
+          ) : (
+            <div className="festival-grid">
+              {shownFestivals.map((f) => (
+                <article
+                  key={f.id}
+                  className={
+                    "festival-item" +
+                    (festival?.id === f.id ? " active" : "")
+                  }
+                >
+                  <div className="festival-item-top">
+                    <span className={"festival-status " + f.status}>
+                      {f.status === "ongoing"
+                        ? "진행 중"
+                        : f.daysUntil <= 30
+                          ? `D-${f.daysUntil}`
+                          : f.quarterLabel}
+                    </span>
+                    <span className="festival-country">
+                      {f.country}
+                    </span>
+                    <span className="festival-period">{f.period}</span>
+                  </div>
+                  <h4>{f.name}</h4>
+                  <p className="festival-item-area">{f.area}</p>
+                  <p className="festival-item-hi">{f.highlights}</p>
+                  <div className="festival-item-actions">
+                    <button
+                      type="button"
+                      className="festival-go-btn"
+                      onClick={() => focusFestival(f)}
+                    >
+                      지도에서 보기
+                    </button>
+                    <a
+                      href={festivalSearchUrl(f)}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      일정 검색 ↗
+                    </a>
+                  </div>
+                </article>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
     </div>
   );
 }
