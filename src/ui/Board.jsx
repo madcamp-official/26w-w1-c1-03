@@ -14,6 +14,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { toast } from "./toast";
+import { consumePrefetchedJson, invalidatePrefetch } from "./prefetch";
 
 const CATEGORIES = [
   { id: "all", label: "전체" },
@@ -106,6 +107,7 @@ export default function Board({
   }, [search]);
 
   const loadList = useCallback(() => {
+    invalidatePrefetch("/board");
     setRev((v) => v + 1);
   }, []);
 
@@ -114,11 +116,12 @@ export default function Board({
     const sp = new URLSearchParams();
     if (category !== "all") sp.set("category", category);
     if (query) sp.set("q", query);
-    boardApi(
-      "/board" + (sp.toString() ? "?" + sp.toString() : ""),
-      undefined,
-      "GET",
-    )
+    const urlPath = "/board" + (sp.toString() ? "?" + sp.toString() : "");
+    const prefetched = rev === 0 ? consumePrefetchedJson(urlPath) : null;
+    const req = prefetched
+      ? prefetched.then((d) => d ?? boardApi(urlPath, undefined, "GET"))
+      : boardApi(urlPath, undefined, "GET");
+    req
       .then((data) => {
         if (!alive) return;
         setPosts(Array.isArray(data) ? data : []);

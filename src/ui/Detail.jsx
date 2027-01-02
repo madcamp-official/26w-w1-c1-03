@@ -12,6 +12,7 @@ import {
   Navigation,
 } from "lucide-react";
 import { api, Picture, Badge, read, date, notify } from "./main";
+import { consumePrefetchedJson, invalidatePrefetch } from "./prefetch";
 import { locate } from "./locate";
 import { toast } from "./toast";
 import { Tide, tideSummary } from "./Tide";
@@ -24,8 +25,20 @@ function postUrl(id) {
   return location.origin + "/post/" + id;
 }
 
-export default function Detail({ id, me, close, login, edit, change }) {
-  const [p, set] = useState(),
+export default function Detail({
+  id,
+  preview = null,
+  me,
+  close,
+  login,
+  edit,
+  change,
+}) {
+  const [p, set] = useState(() =>
+      preview
+        ? { comments: [], visitors: [], history: [], ...preview, _preview: true }
+        : null,
+    ),
     [body, type] = useState(""),
     [rev, reload] = useState(0),
     [reporting, setReporting] = useState(false),
@@ -44,7 +57,11 @@ export default function Detail({ id, me, close, login, edit, change }) {
     follow = useEffectEvent(change);
   useEffect(() => {
     let live = true;
-    api(path)
+    const prefetched = rev === 0 ? consumePrefetchedJson(path) : null;
+    const load = prefetched
+      ? prefetched.then((data) => data ?? api(path))
+      : api(path);
+    load
       .then((p) => {
         if (!live) return;
         // 다른 계절의 글이면 화면도 그 계절로 바꿉니다.
@@ -67,6 +84,7 @@ export default function Detail({ id, me, close, login, edit, change }) {
     if (!me.name) return login();
     try {
       await api(path + "/" + action, data);
+      invalidatePrefetch(path);
       if (action === "comment") {
         type("");
         toast("댓글을 남겼어요!", "ok");
@@ -393,7 +411,7 @@ export default function Detail({ id, me, close, login, edit, change }) {
         {date(p.taken)} · {p.nickname} · {p.size}cm
         {!summer() && " · " + p.shape}
       </p>
-      {p.history.map((h) => (
+      {(p.history || []).map((h) => (
         <div className="history-item" key={h.id}>
           <p>
             <b>{h.nickname}</b> · {date(h.created)} · {say(h.status)}
@@ -466,7 +484,10 @@ export default function Detail({ id, me, close, login, edit, change }) {
         </button>
       </form>
       <h3>댓글 {p.replies}</h3>
-      {p.comments.map((c) => (
+      {p._preview && p.replies > 0 && (
+        <p className="lazy-note">댓글을 불러오는 중…</p>
+      )}
+      {(p.comments || []).map((c) => (
         <p className="comment" key={c.id}>
           <b>
             {c.nickname}

@@ -30,6 +30,7 @@ import Scene from "./Scene";
 import Crossing, { calm, COVER, REVEAL, warm } from "./Crossing";
 import { useSky } from "./sky";
 import { toast, ToastHost } from "./toast";
+import { prefetchJson } from "./prefetch";
 import { Beach, Tideline } from "./Sand";
 import { tideBadge } from "./Tide";
 import {
@@ -43,13 +44,31 @@ import {
 import "./style.css";
 import "./summer.css";
 
-const SnowMap = lazy(() => import("./Map"));
-const FeedLocation = lazy(() =>
-  import("./Location").then((m) => ({ default: m.FeedLocation })),
-);
-const Detail = lazy(() => import("./Detail"));
-const Editor = lazy(() => import("./Editor"));
-const Board = lazy(() => import("./Board"));
+const loadMap = () => import("./Map");
+const loadFeedLocation = () =>
+  import("./Location").then((m) => ({ default: m.FeedLocation }));
+const loadDetail = () => import("./Detail");
+const loadEditor = () => import("./Editor");
+const loadBoard = () => import("./Board");
+
+const SnowMap = lazy(loadMap);
+const FeedLocation = lazy(loadFeedLocation);
+const Detail = lazy(loadDetail);
+const Editor = lazy(loadEditor);
+const Board = lazy(loadBoard);
+
+function prefetchTab(id) {
+  if (id === 1) loadMap();
+  else if (id === 4) {
+    loadBoard();
+    prefetchJson("/board");
+  }
+}
+
+function prefetchPost(id) {
+  loadDetail();
+  prefetchJson("/posts/" + id);
+}
 async function api(path, body, method = "POST") {
   const r = await fetch(
     "/api" + path,
@@ -131,7 +150,12 @@ function WeatherArt({ p, ...rest }) {
     />
   );
 }
-const Picture = memo(function Picture({ p, detail = false, art = true }) {
+const Picture = memo(function Picture({
+  p,
+  detail = false,
+  art = true,
+  priority = false,
+}) {
   const showPhoto = detail || !art;
   // 모래성은 사진을 올렸어도 그림 보기에서는 고른 캐릭터로 보여 줍니다.
   if (summer() && !showPhoto)
@@ -150,6 +174,7 @@ const Picture = memo(function Picture({ p, detail = false, art = true }) {
   if (p.image)
     return (
       <SnowPhoto
+        priority={priority}
         src={
           (showPhoto ? "/api/photo/posts/" : "/api/photo/art/") +
           p.id +
@@ -350,11 +375,21 @@ function Hero({ add, navigate, travel }) {
                 : "길에서 만난 눈사람 사진과 위치를 콕 찍어두면, 동네 날씨에 맞춰 언제쯤 녹을지도 함께 계산해 줘요."}
             </p>
             <div className="hero-btns">
-              <button className="primary" onClick={add}>
+              <button
+                className="primary"
+                onPointerEnter={loadEditor}
+                onTouchStart={loadEditor}
+                onClick={add}
+              >
                 <Plus />
                 {say("눈사람 등록하기")}
               </button>
-              <button className="secondary" onClick={() => navigate(1)}>
+              <button
+                className="secondary"
+                onPointerEnter={() => prefetchTab(1)}
+                onTouchStart={() => prefetchTab(1)}
+                onClick={() => navigate(1)}
+              >
                 <Map />
                 지도 구경하기
               </button>
@@ -420,10 +455,12 @@ const PolaroidCard = memo(function PolaroidCard({
     <div className="pin-slot">
       <button
         className={p.status === "사라짐" ? "card gone" : "card"}
+        onPointerEnter={() => prefetchPost(p.id)}
+        onTouchStart={() => prefetchPost(p.id)}
         onClick={() => onOpen(p.id)}
       >
         <div className="cover">
-          <Picture p={p} art={artMode} />
+          <Picture p={p} art={artMode} priority={index < 3} />
           <Badge p={p} countdown={countdown} now={now} />
           {page === 2 && (
             <strong className="rank">
@@ -580,6 +617,16 @@ function Village({ initialId, change, travel }) {
     : 0;
   useEffect(() => {
     warmLocation();
+    // 첫 화면이 안정된 유휴 시간에 자주 여는 상세·게시판 청크를 미리 받아둡니다.
+    const idle = () => {
+      if (navigator.connection?.saveData) return;
+      loadDetail();
+      loadBoard();
+    };
+    const idleId =
+      typeof requestIdleCallback === "function"
+        ? requestIdleCallback(idle, { timeout: 2000 })
+        : setTimeout(idle, 1200);
     const follow = () => {
       const { tab, boardId, postId } = parseLocationState(null);
       if (postId) {
@@ -593,6 +640,8 @@ function Village({ initialId, change, travel }) {
     window.addEventListener("hashchange", follow);
     window.addEventListener("popstate", follow);
     return () => {
+      if (typeof cancelIdleCallback === "function") cancelIdleCallback(idleId);
+      else clearTimeout(idleId);
       window.removeEventListener("hashchange", follow);
       window.removeEventListener("popstate", follow);
     };
@@ -747,6 +796,8 @@ function Village({ initialId, change, travel }) {
               <button
                 key={id}
                 className={id === page ? "active" : ""}
+                onPointerEnter={() => prefetchTab(id)}
+                onTouchStart={() => prefetchTab(id)}
                 onClick={() => navigate(id)}
               >
                 <I />
@@ -799,7 +850,12 @@ function Village({ initialId, change, travel }) {
               ? "연결 재시도"
               : me.name || (me.demo === undefined ? "확인 중…" : "로그인")}
           </button>
-          <button className="primary add" onClick={add}>
+          <button
+            className="primary add"
+            onPointerEnter={loadEditor}
+            onTouchStart={loadEditor}
+            onClick={add}
+          >
             <Plus />
             {say("눈사람 등록")}
           </button>
@@ -1193,6 +1249,7 @@ function Village({ initialId, change, travel }) {
               <Detail
                 key={modal.id}
                 id={modal.id}
+                preview={rows.find((r) => r.id === modal.id) || null}
                 me={me}
                 close={close}
                 login={login}
