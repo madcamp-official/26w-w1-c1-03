@@ -10,6 +10,8 @@ import {
 } from "./snowLocals.mjs";
 
 // 눈 지도에서 나무 표지판을 들고 서 있는 눈사람들. 차림과 소품은 지역마다 다릅니다.
+// 한복을 입은 눈사람은 소매도 같은 색입니다.
+const SLEEVES = { pink: "#f3a4b1", blue: "#5b9fdc" };
 const MITTENS = ["#d9534f", "#3f8f5f", "#f2b63c", "#4c86c6", "#8a63b5"];
 // 기상청 대설경보 기준(20cm)만큼 쌓이면 눈사람도 파묻힙니다.
 export const BURIED = 20;
@@ -32,6 +34,7 @@ function look({ group, look: n, cm, air }) {
   return emoticonUrl({
     ...looks[n % looks.length],
     mood: moods[n % moods.length],
+    scarfSide: "left",
     leftArm: "none",
     rightArm: "none",
     // 몹시 추우면 이를 딱딱 부딪칩니다.
@@ -152,12 +155,10 @@ export function crewElement(spot, { later, size, zoom }) {
     "aria-label",
     `${spot.name}, 눈이 ${amount} ${ending}${buried ? ", 눈에 파묻힘" : ""}${zoom ? ", 확대하기" : ""}`,
   );
-  const shake = shiver(spot.air);
-  if (shake) {
-    el.classList.add("cold-" + shake);
-    el.style.setProperty("--start", -(seed % 90) / 100 + "s");
-  }
-  el.style.setProperty("--lean", -2 - (seed % 4) + "deg");
+  const shake = shiver(spot.air),
+    mitten = MITTENS[seed % MITTENS.length],
+    { outfit, outfitColor } = LOCALS[spot.group].looks[spot.look],
+    sleeve = outfit ? SLEEVES[outfitColor] : undefined;
   const make = (tag, text, className) => {
     const node = document.createElement(tag);
     if (text) node.textContent = text;
@@ -176,13 +177,10 @@ export function crewElement(spot, { later, size, zoom }) {
   words.append(make("i", " " + ending));
   board.style.backgroundImage = `url("${PLANKS}")`;
   board.append(make("small", spot.name), words);
-  picket.append(
-    picture(grip(MITTENS[seed % MITTENS.length], buried), "grip"),
-    board,
-  );
+  picket.append(picture(grip(mitten, sleeve), "grip"), board);
   el.append(
     picture(look(spot), "holder"),
-    ...(shake > 2 ? [picture(BRR, "brr")] : []),
+    ...(shake ? [picture(BRR[shake - 1], "brr")] : []),
     picket,
     ...(buried ? [picture(DRIFT, "drift")] : []),
     picture(

@@ -178,7 +178,11 @@ export const LOCALS = {
     came: "왔어예",
     coming: "온대예",
     looks: [
-      { kind: "penguin", hat: "beanie", hatColor: "blue" },
+      {
+        hat: "beanie",
+        hatColor: "blue",
+        ...scarf("yellow", "short", "stripe"),
+      },
       { hat: "cap", hatColor: "navy", ...scarf("red", "short", "stripe") },
       { hat: "earmuffs", hatColor: "pink", ...scarf("pink", "bowtie") },
       {
@@ -214,7 +218,7 @@ export const LOCALS = {
     amount: ["조금", "꽤", "많이", "엄청"],
     came: "왔어요",
     coming: "온대요",
-    looks: [{ kind: "penguin", hat: "trapper", hatColor: "orange" }],
+    looks: [{ hat: "trapper", hatColor: "orange", ...scarf("blue", "short") }],
   },
 };
 
@@ -236,32 +240,32 @@ export const DRIFT = picture(
   42,
   `<path d="M3 39Q0 24 15 20Q24 7 38 15Q48 6 58 14Q70 6 78 15Q92 9 97 21Q110 25 107 39Z" fill="#fff" ${K}/><path d="M22 28q5-4 10 0M78 27q5-4 10 0M50 31q4-3 8 0" fill="none" stroke="#a9c4d4" stroke-width="2.5" stroke-linecap="round"/>`,
 );
-// 눈사람 그림(왼쪽) 위에 겹치는 기둥과, 기둥을 위아래로 꽉 감싸 쥔 두 팔
+// 눈사람 그림 위에 그대로 겹치는 기둥과 두 팔. 기둥은 위쪽이 오른쪽으로 기울고(LEAN도),
+// 왼팔은 몸 앞을 가로질러 아래를, 오른팔은 굽혀 위를 감싸 쥡니다.
 const INK = 'stroke="#1b1a1c" stroke-linejoin="round" stroke-linecap="round"';
+const LEAN = 10;
+const poleX = (y) => 64 + (97 - y) * Math.tan((LEAN * Math.PI) / 180);
+const fist = (y, side, mitten) =>
+  `<g transform="translate(${poleX(y)} ${y}) rotate(${LEAN}) scale(${side} 1)"><path d="M-10 -5.5Q-3 -8 5 -7.5Q10 -7 9.8 -3.5Q11 0 9.8 3.5Q10 7.5 5 7.5Q-3 8 -10 5.500Z" fill="${mitten}" ${INK} stroke-width="2.8"/><path d="M9.5 -2.500H3.500M9.5 2.500H3.5" ${INK} stroke-width="2"/><path d="M-8 -5Q-5 -10.5 1 -9.5Q4 -8 1 -5.5Q-3 -4 -6 -2" fill="${mitten}" ${INK} stroke-width="2.4"/><rect x="-14" y="-6.5" width="5" height="13" rx="2.2" fill="#fff" ${INK} stroke-width="2.4"/></g>`;
+// 어깨 쪽 끝은 테두리를 남기지 않아 몸에서 이어져 나온 것처럼 보입니다.
+const arm = (d, from, sleeve) =>
+  `<path d="${d}" fill="none" ${INK} stroke-width="13"/><path d="${d}" fill="none" stroke="${sleeve}" stroke-width="7.5" stroke-linecap="round"/><circle cx="${from[0]}" cy="${from[1]}" r="5.8" fill="${sleeve}"/>`;
 const grips = new Map();
-// 파묻히면 눈더미 위로 손이 보이게 조금 더 위를 쥡니다.
-export function grip(mitten, buried) {
-  const key = mitten + buried,
-    up = buried ? 15 : 0;
-  if (!grips.has(key)) {
-    const arm = (d) =>
-        `<path d="${d}" fill="none" stroke="#1b1a1c" stroke-width="12" stroke-linecap="round"/><path d="${d}" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round"/>`,
-      hand = (y) =>
-        `<rect x="54" y="${y - 7.5}" width="22" height="15" rx="7.5" fill="${mitten}" ${INK} stroke-width="3.2"/><path d="M69 ${y - 3}h4M69 ${y + 2}h4" ${INK} stroke-width="2.2"/>`;
+export function grip(mitten, sleeve = "#fff") {
+  const key = mitten + sleeve;
+  if (!grips.has(key))
     grips.set(
       key,
       picture(
         100,
         100,
-        // 위쪽 손은 기둥 뒤로 돌아 나오고, 아래쪽 팔은 몸 앞을 가로지릅니다.
-        arm(`M50 ${66 - up}Q56 ${62 - up} 60 ${58 - up}`) +
-          `<path d="M59 0h12v97h-12Z" fill="#b57c48" ${INK} stroke-width="3.5"/><path d="M67 2v93" stroke="#94622f" stroke-width="3"/><path d="M62.5 24v14M62.5 88v6" stroke="#94622f" stroke-width="1.6"/>` +
-          hand(56 - up) +
-          arm(`M27 ${77 - up}Q42 ${86 - up} 57 ${77 - up}`) +
-          hand(76 - up),
+        arm("M73 73Q88 79 88 70Q87 62 80 61", [72, 73], sleeve) +
+          `<g transform="rotate(${LEAN} 64 97)"><path d="M58.5 -20H69.500V97H58.500Z" fill="#b57c48" ${INK} stroke-width="3"/><path d="M66 -20V95" stroke="#94622f" stroke-width="2.6"/><path d="M61.5 22v12M61.5 88v6" stroke="#94622f" stroke-width="1.5"/></g>` +
+          fist(61, -1, mitten) +
+          arm("M31 74Q38 88 54 82", [31, 73], sleeve) +
+          fist(80, 1, mitten),
       ),
     );
-  }
   return grips.get(key);
 }
 // 나무판 두 장을 이어 못을 박은 표지판. 글자 길이에 맞춰 늘어납니다.
@@ -272,9 +276,38 @@ export const PLANKS = picture(
   `<g ${INK} stroke-width="2.5"><path d="M3 4L60 2L116 3L117 11L115 12L118 18L2 19L1 12L4 10Z" fill="#e8b97f" ${V}/><path d="M2 19L118 18L119 27L116 29L118 41L62 43L4 42L2 33L5 31Z" fill="#e0ab6b" ${V}/></g><g fill="none" stroke="#b57a42" stroke-width="1.3" stroke-linecap="round"><path d="M8 7Q22 5 34 7M88 14Q100 12 110 14M8 24Q16 22 24 24M94 38Q104 36 113 38M7 38Q14 36 20 38" ${V}/></g>`,
   ' preserveAspectRatio="none"',
 );
-// 몹시 추운 곳의 눈사람 양옆에 붙는 떨림 표시
-export const BRR =
-  "data:image/svg+xml;charset=utf-8," +
-  encodeURIComponent(
-    `<svg xmlns="http://www.w3.org/2000/svg" width="100" height="40" viewBox="0 0 100 40"><path d="M18 5l-7 6 7 5-7 6 7 5-6 5M7 11l-5 5 5 5-5 5M82 5l7 6-7 5 7 6-7 5 6 5M93 11l5 5-5 5 5 5" fill="none" stroke="#fff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/><path d="M18 5l-7 6 7 5-7 6 7 5-6 5M7 11l-5 5 5 5-5 5M82 5l7 6-7 5 7 6-7 5 6 5M93 11l5 5-5 5 5 5" fill="none" stroke="#3f8fc9" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+// 추위를 알리는 떨림 표시. 몸은 가만히 두고 둘레의 물결선만 추울수록 늘고 커집니다.
+const wave = (x, y, n) => `M${x} ${y}${"q-4 3.5 0 7t0 7".repeat(n)}`;
+const SHAKES = [
+  [
+    [28, 42, 1],
+    [114, 44, 1],
+  ],
+  [
+    [28, 34, 2],
+    [19, 42, 1],
+    [115, 40, 1],
+  ],
+  [
+    [27, 28, 2],
+    [18, 34, 2],
+    [114, 32, 2],
+    [123, 40, 1],
+  ],
+  [
+    [27, 22, 3],
+    [18, 28, 2],
+    [114, 26, 3],
+    [123, 32, 2],
+    [25, 78, 1],
+    [116, 76, 1],
+  ],
+];
+export const BRR = SHAKES.map((lines) => {
+  const d = lines.map((line) => wave(...line)).join("");
+  return picture(
+    128,
+    100,
+    `<g fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="${d}" stroke="#fff" stroke-width="7"/><path d="${d}" stroke="#2f86c4" stroke-width="3.5"/></g>`,
   );
+});
