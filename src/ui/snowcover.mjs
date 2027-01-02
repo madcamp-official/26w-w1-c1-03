@@ -103,12 +103,42 @@ const MIDDLE = 7.3,
 // 단계별 눈사람 크기(px)
 const SIZES = {
   far: { width: 84, height: 62 },
-  middle: { width: 108, height: 98 },
-  near: { width: 108, height: 98 },
+  middle: { width: 114, height: 104 },
+  near: { width: 114, height: 104 },
 };
 // 전국이 담기는 단계(좁은 화면, 넓은 화면). 여기서 MIDDLE까지 눈사람이 조금씩 커져,
 // 시·군 눈사람으로 바뀌는 순간에 크기가 갑자기 달라지지 않습니다.
 const WHOLE = [5, 5.8];
+// 전국보다 더 줄이면 땅이 작아지는 만큼 그대로 작아지고, MIDDLE보다 확대하면 천천히 더 커집니다.
+export const scaling = (zoom, narrow) => {
+  const from = WHOLE[narrow ? 0 : 1] - 0.15;
+  if (zoom < from) return Math.max(0.3, 2 ** (zoom - from));
+  return Math.min(
+    narrow ? 1.2 : 1.45,
+    2 ** (0.16 * Math.max(0, zoom - MIDDLE)),
+  );
+};
+// 평소 지도의 표시는 누르기 쉽게 덜 줄입니다.
+const marking = (zoom, narrow) =>
+  zoom < 11
+    ? Math.max(0.5, Math.min(1, scaling(zoom, narrow)))
+    : Math.min(1, 0.8 + (zoom - 11) * 0.1);
+export function sizeByZoom(map) {
+  const box = map.getContainer();
+  const fit = () => {
+    const zoom = map.getZoom(),
+      narrow = box.clientWidth <= 600;
+    for (const [name, size] of [
+      ["--grow", growth],
+      ["--scale", scaling],
+      ["--mark", marking],
+    ])
+      box.style.setProperty(name, size(zoom, narrow).toFixed(3));
+  };
+  map.on("zoom", fit);
+  map.on("resize", fit);
+  fit();
+}
 export const growth = (zoom, narrow) => {
   const from = WHOLE[narrow ? 0 : 1];
   return Math.min(1, Math.max(0, (zoom - from) / (MIDDLE - from)));
@@ -183,6 +213,7 @@ export function atlasSnow(map, Marker) {
     turn = 0,
     crew = [],
     nearby = [],
+    placed = 0,
     asked = null,
     note = null,
     before = null;
@@ -279,10 +310,11 @@ export function atlasSnow(map, Marker) {
       minzoom: NEAR,
       paint: { "line-color": "#8fa3ad", "line-width": 1, "line-opacity": 0.6 },
     });
-    map.on("moveend", place);
-    map.on("zoom", grow);
-    map.on("resize", grow);
-    grow();
+    map.on("moveend", () => place());
+    // 빠르게 줄이면 간격이 좁아져 한곳에 뭉치므로, 줌하는 동안에도 겹치는 눈사람을 바로 솎아 냅니다.
+    map.on("zoom", () => {
+      if (Math.abs(map.getZoom() - placed) >= 0.12) place(true);
+    });
     map.on("click", ({ point }) => {
       const land = scene && landAt(point);
       if (!land) return;
@@ -292,13 +324,6 @@ export function atlasSnow(map, Marker) {
     map.on("mousemove", ({ point }) => {
       if (scene) map.getCanvas().style.cursor = landAt(point) ? "pointer" : "";
     });
-  }
-  function grow() {
-    const box = map.getContainer();
-    box.style.setProperty(
-      "--grow",
-      growth(map.getZoom(), box.clientWidth <= 600).toFixed(3),
-    );
   }
   function quiet(on) {
     if (on === !!before) return;
@@ -313,11 +338,15 @@ export function atlasSnow(map, Marker) {
         map.setLayoutProperty(id, "visibility", on ? "none" : "visible");
     map.setLayoutProperty("snow-land", "visibility", on ? "visible" : "none");
   }
-  function stand(spots, size) {
+  function stand(spots, size, moving) {
     const { clientWidth: width, clientHeight: height } = map.getContainer(),
       box = { ...SIZES[size] };
     if (size === "far" && width <= 600)
       Object.assign(box, { width: 50, height: 41 });
+    // 그림이 커지고 작아지는 만큼 서로 띄우는 간격도 맞춥니다.
+    const scale = scaling(map.getZoom(), width <= 600);
+    box.width *= scale;
+    box.height *= scale;
     const wrap = map.getContainer().closest(".mapbox"),
       origin = map.getContainer().getBoundingClientRect(),
       covers =
@@ -336,13 +365,23 @@ export function atlasSnow(map, Marker) {
                 bottom: bottom - origin.top,
               };
             });
-    crew.forEach((m) => m.remove());
+    // 그대로 서 있을 눈사람은 다시 만들지 않아 깜빡이지 않고, 차림도 바뀌지 않습니다.
+    const standing = new Map(crew.map((m) => [m.key, m])),
+      worn = new Map(crew.map((m) => [m.place, m.look]));
     crew = pickSpots(spots, (s) => map.project([s.lng, s.lat]), {
       ...box,
       view: { width, height },
       covers,
-    }).map((s) =>
-      new Marker({
+      worn: (s) => worn.get([size, s.name, s.lat, s.lng].join()),
+    }).map((s) => {
+      const place = [size, s.name, s.lat, s.lng].join(),
+        key = [place, s.look, s.cm, s.air, scene.later].join();
+      const kept = standing.get(key);
+      if (kept) {
+        standing.delete(key);
+        return kept;
+      }
+      const marker = new Marker({
         element: crewElement(s, {
           later: scene.later,
           size,
@@ -351,11 +390,14 @@ export function atlasSnow(map, Marker) {
         anchor: "bottom",
       })
         .setLngLat([s.lng, s.lat])
-        .addTo(map),
-    );
+        .addTo(map);
+      return Object.assign(marker, { key, place, look: s.look });
+    });
+    standing.forEach((m) => m.remove());
     // 좁은 간격에서는 남쪽 표지판이 북쪽 눈사람 발치보다 앞에 옵니다.
     for (const m of crew)
       m.getElement().style.zIndex = Math.round(1000 - m.getLngLat().lat * 20);
+    if (moving) return;
     tell(spots);
     talk();
   }
@@ -423,15 +465,20 @@ export function atlasSnow(map, Marker) {
         air: scene.chill(lat, lng),
       };
     });
-  async function place() {
+  async function place(moving = false) {
     const mine = ++turn;
     if (!scene) return;
     const zoom = map.getZoom();
+    placed = zoom;
     if (zoom < NEAR) {
       nearby = [];
       if (zoom < MIDDLE)
-        stand(groupSpots(scene.regions, scene.field, scene.chill), "far");
-      else stand(spotsOf(scene.regions), "middle");
+        stand(
+          groupSpots(scene.regions, scene.field, scene.chill),
+          "far",
+          moving,
+        );
+      else stand(spotsOf(scene.regions), "middle", moving);
       return;
     }
     const b = map.getBounds(),
@@ -452,8 +499,9 @@ export function atlasSnow(map, Marker) {
       stand(
         files.flatMap((f, i) => spotsOf(f ?? [], seen[i].properties.group)),
         "near",
+        moving,
       );
-    else stand(spotsOf(scene.regions), "middle");
+    else stand(spotsOf(scene.regions), "middle", moving);
   }
   return (next) => {
     scene = next;

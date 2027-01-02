@@ -11,6 +11,7 @@ import {
   boxOf,
   growth,
   regionAt,
+  scaling,
   snowField,
   snowScene,
 } from "../src/ui/snowcover.mjs";
@@ -210,6 +211,14 @@ test("눈사람 크기는 확대하는 동안 이어서 커짐", () => {
     for (let z = 4.5; z < 8; z += 0.05) {
       const step = growth(z + 0.05, narrow) - growth(z, narrow);
       assert(step >= 0 && step < 0.06, `${z}`);
+    }
+    // 전국보다 더 줄이면 땅과 같은 비율로 작아집니다.
+    assert(
+      Math.abs(scaling(4, narrow) / scaling(4.5, narrow) - 2 ** -0.5) < 0.01,
+    );
+    for (let z = 1.5; z < 15; z += 0.05) {
+      const step = scaling(z + 0.05, narrow) / scaling(z, narrow);
+      assert(step >= 1 && step < 1.04, `${z}`);
     }
   }
 });

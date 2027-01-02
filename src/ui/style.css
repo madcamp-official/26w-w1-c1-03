@@ -3798,6 +3798,10 @@ form.line button {
 .leaflet-marker-icon .map-profile {
   position: relative;
 }
+.map .pin-host > button {
+  position: relative;
+  scale: var(--mark, 1);
+}
 
 .map .map-count {
   width: 42px;
@@ -6231,7 +6235,7 @@ form.line button {
 }
 .sea-swimmer .lane {
   position: relative;
-  width: calc(70px * var(--size));
+  width: calc(70px * var(--size) * var(--scale, 1));
   animation: sea-lane var(--lap) ease-in-out var(--late) infinite;
 }
 .sea-swimmer .turn {
@@ -6265,7 +6269,7 @@ form.line button {
   left: 0;
 }
 .sea-swimmer.snowman .lane {
-  width: calc(54px * var(--size));
+  width: calc(54px * var(--size) * var(--scale, 1));
 }
 .sea-swimmer.snowman .tube {
   margin-top: -36%;
@@ -6304,10 +6308,10 @@ form.line button {
 }
 @media (max-width: 600px) {
   .sea-swimmer .lane {
-    width: calc(50px * var(--size));
+    width: calc(50px * var(--size) * var(--scale, 1));
   }
   .sea-swimmer.snowman .lane {
-    width: calc(38px * var(--size));
+    width: calc(38px * var(--size) * var(--scale, 1));
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -6330,7 +6334,9 @@ form.line button {
 /* --body는 눈사람 그림 크기. 표지판 아래로 몸과 기둥이 이만큼 내려옵니다.
    --grow는 전국 보기에서 0, 시·군이 보이는 단계부터 1로, 확대하는 동안 이어서 바뀝니다. */
 .map .snow-holder {
-  --body: calc(58px + 20px * var(--grow, 1));
+  --body: calc((58px + 20px * var(--grow, 1)) * var(--scale, 1));
+  /* 표지판과 글자의 배율 */
+  --sign: calc((1 + 0.15 * var(--grow, 1)) * var(--scale, 1));
 }
 .snow-holder .holder {
   position: absolute;
@@ -6355,8 +6361,9 @@ form.line button {
 .snow-holder .board {
   position: relative;
   display: inline-block;
-  min-width: 66px;
-  padding: 7px 11px 8px;
+  min-width: calc(66px * var(--sign));
+  padding: calc(7px * var(--sign)) calc(11px * var(--sign))
+    calc(8px * var(--sign));
   background: center / 100% 100% no-repeat;
   white-space: nowrap;
   transform: rotate(6deg);
@@ -6366,19 +6373,19 @@ form.line button {
 .snow-holder .board::after {
   content: "";
   position: absolute;
-  left: calc(50% - 2px);
-  width: 4px;
-  height: 4px;
+  left: calc(50% - 2px * var(--sign));
+  width: calc(4px * var(--sign));
+  height: calc(4px * var(--sign));
   border: 1px solid var(--ink);
   border-radius: 50%;
   background: #aab4bb;
 }
 .snow-holder .board::before {
-  top: 2px;
-  margin-left: 3px;
+  top: calc(2px * var(--sign));
+  margin-left: calc(3px * var(--sign));
 }
 .snow-holder .board::after {
-  bottom: 2px;
+  bottom: calc(2px * var(--sign));
 }
 /* 폭설: 목까지 눈에 파묻힌 채 기둥을 붙들고 있습니다. */
 .snow-holder .drift {
@@ -6423,16 +6430,16 @@ form.line button {
 }
 .snow-holder small {
   display: block;
-  margin-bottom: 4px;
+  margin-bottom: calc(4px * var(--sign));
   color: #3d2410;
-  font-size: 11.5px;
+  font-size: calc(11.5px * var(--sign));
   font-weight: 800;
 }
 .snow-holder b i {
   font-style: normal;
 }
 .snow-holder b {
-  font-size: 15px;
+  font-size: calc(15px * var(--sign));
   font-weight: 850;
   letter-spacing: -0.02em;
 }
@@ -6490,23 +6497,25 @@ form.line button {
 }
 @media (max-width: 600px) {
   .map .snow-holder {
-    --body: calc(39px + 39px * var(--grow, 1));
+    --body: calc((39px + 39px * var(--grow, 1)) * var(--scale, 1));
+    --sign: var(--scale, 1);
   }
   .snow-holder .board {
-    min-width: calc(44px + 22px * var(--grow, 1));
-    padding: calc(5px + 2px * var(--grow, 1)) calc(6px + 5px * var(--grow, 1))
-      calc(5px + 3px * var(--grow, 1));
+    min-width: calc((44px + 22px * var(--grow, 1)) * var(--sign));
+    padding: calc((5px + 2px * var(--grow, 1)) * var(--sign))
+      calc((6px + 5px * var(--grow, 1)) * var(--sign))
+      calc((5px + 3px * var(--grow, 1)) * var(--sign));
   }
   .snow-holder small {
-    margin-bottom: 3px;
-    font-size: calc(10px + 1.5px * var(--grow, 1));
+    margin-bottom: calc(3px * var(--sign));
+    font-size: calc((10px + 1.5px * var(--grow, 1)) * var(--sign));
   }
   /* 좁은 화면의 전국 보기에서는 "얼마나"만 크게 적습니다. */
   .snow-holder.far b i {
     display: none;
   }
   .snow-holder b {
-    font-size: calc(14px + 1px * var(--grow, 1));
+    font-size: calc((14px + 1px * var(--grow, 1)) * var(--sign));
   }
   .snow-cover-key p {
     margin-bottom: 2px;

@@ -90,7 +90,7 @@ export function groupSpots(regions, field, chill) {
 export function pickSpots(
   spots,
   place,
-  { width, height, view, covers = [], limit = 60 },
+  { width, height, view, covers = [], limit = 60, worn },
 ) {
   const chosen = [];
   const order = spots
@@ -134,8 +134,11 @@ export function pickSpots(
         .sort((a, b) => a[0] - b[0])
         .slice(0, count - 1)
         .map(([, n]) => n);
-    let n = hash(spot.name) % count;
-    for (let i = 0; i < count && near.includes(n); i++) n = (n + 1) % count;
+    // 이미 서 있던 눈사람은 입던 차림 그대로 둡니다.
+    const same = worn?.(spot);
+    let n = same ?? hash(spot.name) % count;
+    for (let i = 0; same == null && i < count && near.includes(n); i++)
+      n = (n + 1) % count;
     chosen.push({ ...spot, x, y, look: n });
   }
   return chosen;
