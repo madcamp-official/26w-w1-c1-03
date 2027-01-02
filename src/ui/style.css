@@ -6062,7 +6062,7 @@ form.line button {
   font-weight: 750;
 }
 .snow-cover > button.on {
-  background: #fbd88c;
+  background: #ffdf94;
 }
 .snow-cover > button svg {
   width: 15px;
@@ -6100,7 +6100,7 @@ form.line button {
 }
 .snow-days button[aria-pressed="true"] {
   border-color: var(--ink);
-  background: #fbd88c;
+  background: #ffdf94;
 }
 .snow-cover-key p {
   margin: 0 0 6px;
@@ -6108,7 +6108,7 @@ form.line button {
 .snow-bar i {
   display: block;
   height: 11px;
-  border: 1.5px solid #8f3f2a;
+  border: 1.5px solid #a5601f;
   border-radius: 5px;
 }
 .snow-bar span {

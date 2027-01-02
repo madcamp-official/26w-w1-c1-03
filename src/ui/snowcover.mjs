@@ -1,13 +1,13 @@
 import { GRID, SNOW_CELLS } from "../lib/snowGrid.mjs";
 
-// 깊이(cm)에 따라 이어지는 색. 1cm보다 얕으면 점점 투명해집니다.
+// 깊이(cm)에 따라 이어지는 색. 가장 깊은 곳도 빨강이 아니라 주황까지만 갑니다. 1cm보다 얕으면 점점 투명해집니다.
 const RAMP = [
-  [0.3, [253, 231, 174]],
-  [1, [251, 216, 140]],
-  [5, [244, 169, 92]],
-  [10, [221, 106, 60]],
-  [20, [160, 44, 54]],
-  [40, [104, 22, 48]],
+  [0.3, [255, 240, 196]],
+  [1, [255, 230, 163]],
+  [5, [253, 205, 112]],
+  [10, [249, 174, 74]],
+  [20, [240, 140, 38]],
+  [40, [229, 115, 20]],
 ];
 export function snowColor(cm) {
   const k = RAMP.findIndex(([at]) => cm < at);
@@ -232,7 +232,7 @@ export function atlasSnow(map) {
         "symbol-sort-key": ["-", 0, ["get", "cm"]],
       },
       paint: {
-        "text-color": "#5e1f17",
+        "text-color": "#5f3210",
         "text-halo-color": "#ffffff",
         "text-halo-width": 2.2,
       },
@@ -280,7 +280,7 @@ export function atlasSnow(map) {
         source: "snow-dongs",
         minzoom: NEAR,
         paint: {
-          "line-color": "#8f3f2a",
+          "line-color": "#a5601f",
           "line-width": 1,
           "line-opacity": 0.5,
         },
@@ -364,7 +364,7 @@ export function leafletSnow(L, map) {
       ...scene.labels.features.map((f) =>
         L.circleMarker([...f.geometry.coordinates].reverse(), {
           radius: 5,
-          color: "#8f3f2a",
+          color: "#a5601f",
         }).bindTooltip(f.properties.text),
       ),
     ].map((layer) => layer.addTo(map));
