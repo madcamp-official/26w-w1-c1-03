@@ -2,7 +2,7 @@ import { emoticonUrl } from "./emoticon.mjs";
 import {
   BRR,
   DRIFT,
-  grip,
+  GRIP,
   HELP,
   iconOf,
   LOCALS,
@@ -11,8 +11,6 @@ import {
 } from "./snowLocals.mjs";
 
 // 눈 지도에서 나무 표지판을 들고 서 있는 눈사람들. 차림과 소품은 지역마다 다릅니다.
-// 한복을 입은 눈사람은 소매도 같은 색입니다.
-const SLEEVES = { pink: "#f3a4b1", blue: "#5b9fdc" };
 // 기상청 대설경보 기준(20cm)만큼 쌓이면 눈사람도 파묻힙니다.
 export const BURIED = 20;
 export const isBuried = (cm) => Math.round(cm) >= BURIED;
@@ -155,9 +153,7 @@ export function crewElement(spot, { later, size, zoom }) {
     "aria-label",
     `${spot.name}, 눈이 ${amount} ${ending}${buried ? ", 눈에 파묻힘" : ""}${zoom ? ", 확대하기" : ""}`,
   );
-  const shake = shiver(spot.air),
-    { outfit, outfitColor } = LOCALS[spot.group].looks[spot.look],
-    sleeve = outfit ? SLEEVES[outfitColor] : undefined;
+  const shake = shiver(spot.air);
   const make = (tag, text, className) => {
     const node = document.createElement(tag);
     if (text) node.textContent = text;
@@ -176,7 +172,7 @@ export function crewElement(spot, { later, size, zoom }) {
   words.append(make("i", " " + ending));
   board.style.backgroundImage = `url("${PLANKS}")`;
   board.append(make("small", spot.name), words);
-  picket.append(picture(grip(sleeve), "grip"), board);
+  picket.append(picture(GRIP, "grip"), board);
   el.append(
     picture(seated(look(spot)), "holder"),
     ...(shake ? [picture(BRR[shake - 1], "brr")] : []),

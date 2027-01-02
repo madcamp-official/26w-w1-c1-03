@@ -6297,17 +6297,6 @@ form.line button {
   width: var(--body);
   height: calc(var(--body) * 0.94);
 }
-/* 바닥에 닿은 둥근 몸통 바로 밑의 그림자 */
-.snow-holder::before {
-  content: "";
-  position: absolute;
-  bottom: calc(var(--body) * -0.035);
-  left: calc(50% - var(--body) * 0.6);
-  width: calc(var(--body) * 0.68);
-  height: calc(var(--body) * 0.1);
-  border-radius: 50%;
-  background: #35505f45;
-}
 /* 기둥과 두 팔은 눈사람 그림에 꼭 맞게 겹치고, 표지판은 기둥 끝에 기울여 답니다. */
 .snow-holder .picket {
   display: block;
