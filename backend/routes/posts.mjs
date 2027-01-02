@@ -5,6 +5,7 @@ import { db } from "../db.mjs";
 import {
   ai,
   check,
+  checkKeyRateLimit,
   clean,
   consumeAnalysis,
   distanceKm,
@@ -610,13 +611,20 @@ export async function handlePostsWrite({ req, method, path, kind, id, action, su
   }
 
   if (path === "analyze") {
+    checkKeyRateLimit("ai-user-min", uid, 6, 60000);
+    checkKeyRateLimit("ai-user-hr", uid, 25, 3600000);
     const bytes = await photo(b.photo);
     const found = await verifySnowman(uid, bytes, true, seasonOf(b));
     return json(found);
   }
 
   if (kind === "posts") {
-    if (method === "POST" && !id) return await mutatePost(null, uid, b, "new");
+    if (method === "POST" && !id) {
+      if (session.user?.kakao_id?.startsWith("guest-")) {
+        checkKeyRateLimit("guest-post-hr", uid, 6, 3600000);
+      }
+      return await mutatePost(null, uid, b, "new");
+    }
     check(/^\d{1,15}$/.test(id || ""), "게시물 번호가 올바르지 않습니다", 400);
     if (method === "DELETE" && action === "comment") {
       check(/^\d{1,15}$/.test(subId || ""), "댓글 번호가 올바르지 않습니다");
@@ -692,6 +700,8 @@ export async function handlePostsWrite({ req, method, path, kind, id, action, su
           422,
         );
       } else if (b.method === "photo") {
+        checkKeyRateLimit("ai-visit-min", uid, 5, 60000);
+        checkKeyRateLimit("ai-visit-hr", uid, 20, 3600000);
         check(
           b.consent === true,
           "방문 사진 비교 전 전송 동의가 필요해요.",

@@ -2,6 +2,7 @@ import { unlink } from "node:fs/promises";
 import { db } from "../db.mjs";
 import {
   check,
+  checkKeyRateLimit,
   clean,
   filename,
   invalidateSeasonCache,
@@ -49,6 +50,9 @@ export async function handleReportsWrite({ method, path, kind, id, req, session 
   check(uid, "로그인해 주세요", 401);
 
   if (method === "POST" && path === "reports") {
+    if (user?.kakao_id?.startsWith("guest-")) {
+      checkKeyRateLimit("guest-report-hr", uid, 3, 3600000);
+    }
     const b = await req.json().catch(() => null);
     const targetType = b?.targetType === "comment" ? "comment" : b?.targetType === "post" ? "post" : "";
     const targetId = Number(b?.targetId);

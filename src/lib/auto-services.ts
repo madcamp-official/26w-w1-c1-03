@@ -1,4 +1,5 @@
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
+import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 
@@ -114,6 +115,15 @@ export async function startSeparatedServices() {
       ? findPython()
       : null;
 
+  // 내부 3계층 프로세스 간 통신 전용 1회성 비밀 토큰 자동 발급 (미설정 시)
+  const apiInternalToken =
+    (process.env.API_INTERNAL_TOKEN || "").trim() ||
+    randomBytes(32).toString("hex");
+  const aiInternalToken =
+    (process.env.AI_INTERNAL_TOKEN || "").trim() ||
+    randomBytes(32).toString("hex");
+  process.env.API_INTERNAL_TOKEN = apiInternalToken;
+
   const childEnv: NodeJS.ProcessEnv = {
     ...process.env,
     API_HOST: apiHost,
@@ -121,6 +131,8 @@ export async function startSeparatedServices() {
     BACKEND_URL: backendUrl,
     AI_HOST: aiHost,
     AI_PORT: aiPort,
+    API_INTERNAL_TOKEN: apiInternalToken,
+    AI_INTERNAL_TOKEN: aiInternalToken,
   };
 
   if (pythonCmd) {

@@ -4,8 +4,10 @@ import { db } from "../db.mjs";
 import {
   ai,
   check,
+  checkKeyRateLimit,
   clean,
   clearCookie,
+  clearKeyRateLimit,
   clearRateLimit,
   DUMMY_PASSWORD_HASH,
   env,
@@ -592,6 +594,8 @@ export async function handleAuthWrite({ req, method, path, session }) {
       username && password,
       "아이디와 비밀번호를 모두 입력해 주세요.",
     );
+    // IP 분산 브루트포스 방어: 아이디 단위로도 10분당 8회로 제한합니다.
+    checkKeyRateLimit("login-user", username, 8, 600000);
     const row = await one(
       "select id, nickname, username, kakao_id, role, password_hash from users where lower(username)=$1",
       username,
@@ -607,6 +611,7 @@ export async function handleAuthWrite({ req, method, path, session }) {
       401,
     );
     clearRateLimit("local-login", req);
+    clearKeyRateLimit("login-user", username);
     return await issueSessionJson(
       row.id,
       {

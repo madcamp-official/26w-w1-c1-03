@@ -1,3 +1,4 @@
+import { timingSafeEqual } from "node:crypto";
 import dns from "node:dns";
 import http from "node:http";
 import { gzip } from "node:zlib";
@@ -50,11 +51,20 @@ function readBody(req) {
   });
 }
 
+function hasValidInternalToken(req) {
+  const expected = (env.API_INTERNAL_TOKEN || "").trim();
+  if (!expected) return true;
+  const raw = req.headers["x-snowlog-internal"];
+  const provided = Array.isArray(raw) ? raw[0] : String(raw || "");
+  const a = Buffer.from(expected);
+  const b = Buffer.from(provided.trim());
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
 const server = http.createServer(async (req, res) => {
   res.setHeader("X-Content-Type-Options", "nosniff");
   res.setHeader("X-Frame-Options", "DENY");
   res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
-  res.setHeader("x-snowlog-runtime", "separated");
   applyCors(req, res);
 
   if (req.method === "OPTIONS") {
@@ -67,6 +77,17 @@ const server = http.createServer(async (req, res) => {
     res.statusCode = 204;
     res.end();
     return;
+  }
+
+  const reqPath = (req.url || "/").split("?")[0];
+  if (reqPath !== "/health" && !hasValidInternalToken(req)) {
+    res.statusCode = 401;
+    res.setHeader("Content-Type", "application/json; charset=utf-8");
+    res.end(JSON.stringify({ error: "인증되지 않은 내부 요청입니다." }));
+    return;
+  }
+  if (reqPath === "/health" || reqPath === "/api/health") {
+    res.setHeader("x-snowlog-runtime", "separated");
   }
 
   try {
