@@ -1,46 +1,47 @@
-# Backend Architecture (`snowlog-api`)
+# Backend & AI Microservice Architecture
 
-Snowlog & Sandlog는 프론트엔드(Next.js, `:3000`)와 백엔드 API 서버(독립 Node.js HTTP 서버, `:4000`)가 **물리적으로 분리된 2-프로세스 아키텍처**로 동작합니다.
+Snowlog & Sandlog는 **프론트엔드(Next.js, `:3000`) · 백엔드 API 서버(Node.js, `:4000`) · AI 마이크로서비스(Python, `:8000`)**가 물리적으로 분리된 3-티어 폴리글랏 아키텍처로 동작합니다.
 
 ```mermaid
 flowchart LR
     B["Browser / Mobile"] --> FE["Frontend Server (:3000)\nNext.js App Router\nsrc/ui · SSR · /api 프록시"]
-    FE -->|"HTTP (BACKEND_URL)"| BE["Backend API Server (:4000)\nbackend/server.mjs\n/health · CORS · 도메인 라우터"]
+    FE -->|"HTTP (BACKEND_URL)"| BE["Backend API Server (:4000)\nNode.js · backend/server.mjs\n/health · CORS · 도메인 라우터"]
     BE --> DB[("PostgreSQL / PGlite")]
     BE --> FS[(".uploads/ JPEG")]
+    BE -->|"HTTP (AI_SERVICE_URL)\n미실행 시 자동 폴백"| AI["AI Microservice (:8000)\nPython 3 · ai-service/server.py\n/health · /analyze · /verify-visit"]
+    AI --> GM["Google Gemini API"]
 ```
 
 ## 디렉터리 구조
 
-- `backend/server.mjs` — 독립 HTTP 서버 진입점(`API_HOST`, `API_PORT`), CORS 처리, 본문 크기 제한(10MB), 우아한 종료(`SIGINT`/`SIGTERM`)
+### 1. 백엔드 API 서버 (`backend/`, Node.js `:4000`)
+- `backend/server.mjs` — 독립 HTTP 서버 진입점(`API_HOST`, `API_PORT`), CORS 처리, 10MB 본문 제한, 우아한 종료
 - `backend/router.mjs` — `GET /health` 헬스체크, CSRF `Origin` 검증, 도메인 라우터 분기(Next.js 의존성 없음)
-- `backend/core.mjs` — 표준 Web `Response`/쿠키 직렬화, 세션 조회, 사진 변환·AI 검증, 공통 에러 처리
+- `backend/core.mjs` — 표준 Web `Response`/쿠키 직렬화, 세션 조회, 사진 변환, 공통 에러 처리
+- `backend/ai-client.mjs` — Python AI 서비스(`AI_SERVICE_URL`) HTTP 호출 + 미실행 시 자동 폴백
 - `backend/db.mjs` — PostgreSQL `pg` 커넥션 풀
-- `backend/routes/`
-  - `auth.mjs` — `/api/me`, `/api/auth/kakao*`, `/api/guest`, `/api/demo`, `/api/logout`, `/api/area`
-  - `posts.mjs` — `/api/posts*`, `/api/preview`, `/api/countdown`, `/api/forecast/:id`, `/api/sky`, `/api/analyze`
-  - `shares.mjs` — `/api/shares`, `/api/shares/:code`
-  - `photos.mjs` — `/api/photo/{posts,history,art,pin,share}/:id`
-  - `board.mjs` — `/api/board`, `/api/board/:id`, `/api/board/:id/reply*`
+- `backend/routes/` — `auth.mjs`, `posts.mjs`, `shares.mjs`, `photos.mjs`, `board.mjs`
+
+### 2. AI 마이크로서비스 (`ai-service/`, Python 3 `:8000`)
+- `ai-service/server.py` — 외부 pip 패키지 의존성 없이 Python 표준 라이브러리(`ThreadingHTTPServer`, `urllib.request`)만으로 동작하는 독립 AI 서버
+  - `GET /health` — 실행 상태, Python 버전, Gemini 키·모델 상태 확인
+  - `POST /analyze` — 눈사람/모래성 사진 판별 및 크기·햇빛·물기·캐릭터 특징 추출
+  - `POST /verify-visit` — 등록 사진과 현장 방문 사진 동일 대상·독립 촬영 비교
+- `ai-service/test_server.py` — Python `unittest` 단위 테스트 (`python -m unittest discover -s ai-service -v`)
 
 ## 실행 방법
 
 ### 1. 통합 실행 (단일 VM · 로컬 기본)
 ```powershell
-npm.cmd run dev     # 백엔드(:4000, --watch) + 프론트엔드(:3000) 동시 실행
-npm.cmd run start   # 프로덕션 백엔드(:4000) + 프론트엔드(:3000) 동시 실행
+npm.cmd run dev     # Python AI(:8000) + Node 백엔드(:4000) + Next 프론트(:3000)
+npm.cmd run start   # 프로덕션 3-프로세스 자동 기동 (Python 미설치 환경에서는 백엔드 내장 폴백)
 ```
 
-`scripts/run-stack.mjs`가 백엔드(`/health` 200 OK 확인)를 먼저 띄운 뒤 프론트엔드를 실행하므로, 기존 KCloud VM `systemd` 서비스(`npm start`)에서도 별도 설정 변경 없이 두 서버 프로세스가 분리 실행됩니다.
+`scripts/run-stack.mjs`가 Python 감지 시 AI 서버(`:8000`) → 백엔드(`:4000`) → 프론트엔드(`:3000`) 순서로 헬스체크 후 기동하므로, 기존 KCloud VM `systemd` 서비스(`npm start`)와 100% 무중단 호환됩니다.
 
 ### 2. 완전 독립 실행 (별도 서버 · 컨테이너 배포)
-- **백엔드 서버**:
-  ```powershell
-  API_HOST=0.0.0.0 API_PORT=4000 CORS_ORIGIN=https://snowlog.madcamp-kaist.org npm.cmd run start:api
-  ```
-- **프론트엔드 서버**:
-  ```powershell
-  BACKEND_URL=https://api.example.com npm.cmd run start:web
-  ```
-
-프론트엔드(`src/app/api/[...path]/route.ts`, `src/app/post/[id]/page.tsx`, `src/app/share/[code]/page.tsx`)는 PostgreSQL에 직접 연결하지 않고 모든 데이터·메타데이터·사진 요청을 `BACKEND_URL`로 HTTP 통신합니다.
+```powershell
+npm.cmd run start:ai    # Python AI 마이크로서비스 (:8000)
+npm.cmd run start:api   # Node.js 백엔드 API 서버 (:4000)
+npm.cmd run start:web   # Next.js 프론트엔드 서버 (:3000)
+```

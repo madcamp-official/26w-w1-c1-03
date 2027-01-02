@@ -2,7 +2,7 @@ import sharp from "sharp";
 import { randomUUID, createHash } from "node:crypto";
 import { db } from "./db.mjs";
 import { noseOf } from "../src/lib/noses.mjs";
-import { readSnowman, readSandcastle } from "../src/lib/gemini.mjs";
+import { analyzePhotoWithAi } from "./ai-client.mjs";
 
 export const env = process.env;
 export const prod = env.NODE_ENV === "production";
@@ -216,13 +216,12 @@ export function consumeAnalysis(countLimit = true) {
 }
 
 export async function verifySnowman(uid, bytes, countLimit = true, season = "winter") {
-  const [read, subject] =
-    season === "summer" ? [readSandcastle, "모래성"] : [readSnowman, "눈사람"];
+  const subject = season === "summer" ? "모래성" : "눈사람";
   consumeAnalysis(countLimit);
-  const found = await read(bytes.toString("base64"), {
-    key: env.GEMINI_API_KEY,
-    model: env.GEMINI_MODEL || "gemini-3.8-flash",
-  }).catch((e) => {
+  const found = await analyzePhotoWithAi(
+    bytes.toString("base64"),
+    season,
+  ).catch((e) => {
     console.error("사진 분석 실패:", e.message);
     check(
       false,

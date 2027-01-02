@@ -8,7 +8,6 @@ import {
   clean,
   consumeAnalysis,
   distanceKm,
-  env,
   filename,
   freshSql,
   isOffSeason,
@@ -29,7 +28,7 @@ import { mix } from "../../src/lib/mix.mjs";
 import { predict, forecastWeather, siteOptions } from "../../src/lib/melt.mjs";
 import { clearFiles } from "../../src/lib/illustrate.mjs";
 import { normalize } from "../../src/lib/snowmoji.mjs";
-import { matchVisit } from "../../src/lib/gemini.mjs";
+import { verifyVisitWithAi } from "../ai-client.mjs";
 import { readTide, predictSand, rainAhead } from "../../src/lib/tide.mjs";
 import { skies } from "../../src/lib/sky.mjs";
 import { randomSnowmanName, randomSandcastleName } from "../../src/lib/names.mjs";
@@ -667,14 +666,10 @@ export async function handlePostsWrite({ req, method, path, kind, id, action, se
           422,
         );
         consumeAnalysis();
-        const match = await matchVisit(
+        const match = await verifyVisitWithAi(
           original.toString("base64"),
           bytes.toString("base64"),
-          {
-            key: env.GEMINI_API_KEY,
-            model: env.GEMINI_MODEL || "gemini-3.8-flash",
-            subject: target.season === "summer" ? "모래성" : "눈사람",
-          },
+          target.season === "summer" ? "모래성" : "눈사람",
         ).catch(() =>
           check(false, "사진 비교에 실패했어요. GPS로 인증해 주세요.", 502),
         );
