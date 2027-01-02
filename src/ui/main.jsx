@@ -36,6 +36,7 @@ import {
   clearFeedCache,
   getCachedFeed,
   getInFlightFeed,
+  patchFeedCache,
   prefetchFeed,
   prefetchJson,
   setCachedFeed,
@@ -106,7 +107,7 @@ function prefetchPost(id) {
   loadDetail();
   prefetchJson("/posts/" + id);
 }
-async function api(path, body, method = "POST") {
+async function api(path, body, method = "POST", options = {}) {
   const r = await fetch(
     "/api" + path,
     body
@@ -114,8 +115,9 @@ async function api(path, body, method = "POST") {
           method,
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(body),
+          ...options,
         }
-      : {},
+      : options,
   );
   const data = await r.json();
   if (!r.ok) throw Error(data.error);
@@ -1418,6 +1420,16 @@ function Village({ initialId, change, travel }) {
                 login={login}
                 edit={(edit) => show({ edit })}
                 change={change}
+                onLikeChange={(postId, liked, hearts) => {
+                  patchFeedCache(postId, { liked, hearts });
+                  set((cur) =>
+                    cur.map((item) =>
+                      String(item.id) === String(postId)
+                        ? { ...item, liked, hearts }
+                        : item,
+                    ),
+                  );
+                }}
               />
             </Suspense>
           )}

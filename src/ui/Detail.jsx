@@ -13,6 +13,7 @@ import {
   Flag,
 } from "lucide-react";
 import { api, Picture, Badge, read, date, notify } from "./main";
+import { createLikeController } from "./likeSync.mjs";
 import { consumePrefetchedJson, invalidatePrefetch } from "./prefetch";
 import { locate } from "./locate";
 import { toast } from "./toast";
@@ -42,6 +43,7 @@ export default function Detail({
   login,
   edit,
   change,
+  onLikeChange,
 }) {
   const [p, set] = useState(() =>
       preview
@@ -50,6 +52,8 @@ export default function Detail({
     ),
     [body, type] = useState(""),
     [rev, reload] = useState(0),
+    [forecastRev, reloadForecast] = useState(0),
+    [likeBurst, setLikeBurst] = useState(0),
     [reporting, setReporting] = useState(false),
     [deleting, setDeleting] = useState(false),
     [confirmCommentId, setConfirmCommentId] = useState(null),
@@ -64,6 +68,63 @@ export default function Detail({
     [submittingReport, setSubmittingReport] = useState(false),
     [now, setNow] = useState(() => Date.now());
   const reportBoxRef = useRef(null);
+  const onLikeChangeRef = useRef(onLikeChange);
+  const initialLikeRef = useRef(
+    preview
+      ? { liked: Boolean(preview.liked), hearts: Number(preview.hearts) || 0 }
+      : null,
+  );
+  const likeCtrlRef = useRef(null);
+  useEffect(() => {
+    onLikeChangeRef.current = onLikeChange;
+  }, [onLikeChange]);
+  function ensureLikeCtrl() {
+    if (likeCtrlRef.current && likeCtrlRef.current.postId === id) {
+      return likeCtrlRef.current.ctrl;
+    }
+    likeCtrlRef.current?.ctrl.dispose();
+    const postPath = "/posts/" + id;
+    const ctrl = createLikeController({
+      initial: initialLikeRef.current,
+      debounceMs: 180,
+      send: async (desired, { keepalive } = {}) => {
+        const res = await api(
+          postPath + "/like",
+          { liked: desired },
+          "POST",
+          keepalive ? { keepalive: true } : {},
+        );
+        invalidatePrefetch(postPath);
+        return res;
+      },
+      onUpdate: ({ liked, hearts }, meta) => {
+        if (!meta?.disposed) {
+          set((cur) => (cur ? { ...cur, liked, hearts } : cur));
+          if (meta?.burst) setLikeBurst((v) => v + 1);
+        }
+        onLikeChangeRef.current?.(id, liked, hearts);
+      },
+      onError: (e) => notify(e),
+    });
+    likeCtrlRef.current = { postId: id, ctrl };
+    return ctrl;
+  }
+  const initLike = useEffectEvent(() => ensureLikeCtrl());
+  const mergeLike = useEffectEvent((loaded, isInitial) =>
+    ensureLikeCtrl().mergeServerPost(loaded, { isInitial }),
+  );
+  useEffect(() => {
+    const ctrl = initLike();
+    const onHide = () => ctrl.flushNow(true);
+    window.addEventListener("pagehide", onHide);
+    return () => {
+      window.removeEventListener("pagehide", onHide);
+      ctrl.dispose();
+      if (likeCtrlRef.current?.ctrl === ctrl) {
+        likeCtrlRef.current = null;
+      }
+    };
+  }, [id]);
   useEffect(() => {
     if (reportTarget) {
       reportBoxRef.current?.scrollIntoView({
@@ -81,16 +142,17 @@ export default function Detail({
     follow = useEffectEvent(change);
   useEffect(() => {
     let live = true;
-    const prefetched = rev === 0 ? consumePrefetchedJson(path) : null;
+    const isInitial = rev === 0;
+    const prefetched = isInitial ? consumePrefetchedJson(path) : null;
     const load = prefetched
       ? prefetched.then((data) => data ?? api(path))
       : api(path);
     load
-      .then((p) => {
+      .then((loaded) => {
         if (!live) return;
         // 다른 계절의 글이면 화면도 그 계절로 바꿉니다.
-        if (p.season !== season()) follow(p.season);
-        else set(p);
+        if (loaded.season !== season()) follow(loaded.season);
+        else set(mergeLike(loaded, isInitial));
       })
       .catch((e) => {
         if (!live) return;
@@ -101,9 +163,13 @@ export default function Detail({
       live = false;
     };
   }, [rev, path, id]);
-  const forecast = useForecast(id, rev),
+  const forecast = useForecast(id, forecastRev),
     estimate = summer() ? tideSummary(forecast) : summary(forecast);
   if (!p) return <p>불러오는 중…</p>;
+  function toggleLike() {
+    if (!me.name) return login();
+    ensureLikeCtrl().toggle();
+  }
   async function act(action, data) {
     if (!me.name) return login();
     try {
@@ -124,6 +190,9 @@ export default function Detail({
               : "사진 인증으로 방문 도장을 찍었어요!",
           cancelled ? "info" : "ok",
         );
+      }
+      if (action === "history") {
+        reloadForecast((x) => x + 1);
       }
       reload((x) => x + 1);
       return true;
@@ -285,11 +354,16 @@ export default function Detail({
       )}
       <div className="line actions">
         <button
+          type="button"
+          className={p.liked ? "like-btn liked" : "like-btn"}
           aria-label={"좋아요 " + p.hearts + "개"}
           aria-pressed={!!p.liked}
-          onClick={() => act("like", { liked: !p.liked })}
+          onClick={toggleLike}
         >
-          <Heart className={p.liked ? "liked" : ""} />
+          <Heart
+            key={likeBurst}
+            className={p.liked ? "liked heart-pop" : ""}
+          />
           {p.hearts}
         </button>
         <button

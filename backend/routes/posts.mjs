@@ -675,18 +675,27 @@ export async function handlePostsWrite({ req, method, path, kind, id, action, su
     }
     if (action === "history") return await mutatePost(id, uid, b, "history");
     if (action === "like") {
-      if (b.liked) {
+      const liked = Boolean(b.liked);
+      if (liked) {
         const exists = await one("select id from snowmen where id=$1", id);
         check(exists, "존재하지 않는 게시물입니다", 404);
       }
       await q(
-        b.liked
+        liked
           ? "insert into likes(user_id,snowman_id) values($1,$2) on conflict do nothing"
           : "delete from likes where user_id=$1 and snowman_id=$2",
         uid,
         id,
       );
-      return json(true);
+      const countRow = await one(
+        "select count(*)::int hearts from likes where snowman_id=$1",
+        id,
+      );
+      return json({
+        ok: true,
+        liked,
+        hearts: countRow?.hearts ?? 0,
+      });
     }
     if (action === "visit") {
       if (b.visited === false) {
