@@ -26,6 +26,16 @@ const nextConfig: NextConfig = {
         source: "/(.*)",
         headers: securityHeaders,
       },
+      {
+        // 사람 지우기 모델은 큽니다. 한 번 받으면 다시 받지 않게 하고, 바꿀 때는 파일 이름을 바꿉니다.
+        source: "/models/:file*",
+        headers: [
+          {
+            key: "Cache-Control",
+            value: "public, max-age=31536000, immutable",
+          },
+        ],
+      },
     ];
   },
   turbopack: {
