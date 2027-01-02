@@ -136,6 +136,109 @@ async function handleKakaoAuth(path, params, cookies, session) {
 }
 
 const areaCache = (globalThis.__snowlogAreaCache ??= new Map());
+const placeCache = (globalThis.__snowlogPlaceCache ??= new Map());
+const PLACE_TTL_MS = 300000;
+
+function inKorea(lat, lng) {
+  return (
+    Number.isFinite(lat) &&
+    Number.isFinite(lng) &&
+    lat >= 32 &&
+    lat <= 40 &&
+    lng >= 124 &&
+    lng <= 132.5
+  );
+}
+
+async function searchPlaces(query) {
+  const key = query.toLowerCase();
+  const hit = placeCache.get(key);
+  if (hit && Date.now() < hit.exp) return hit.list;
+
+  let list = [];
+
+  // 1) Kakao Local Keyword Search (권한 활성 시 한국 장소·건물명 검색 정확도 최상)
+  if (kakaoKey) {
+    try {
+      const sp = new URLSearchParams({ query, size: "6" });
+      const r = await fetch(
+        "https://dapi.kakao.com/v2/local/search/keyword.json?" + sp,
+        {
+          headers: { Authorization: "KakaoAK " + kakaoKey },
+          signal: AbortSignal.timeout(3500),
+        },
+      );
+      if (r.ok) {
+        const docs = (await r.json())?.documents || [];
+        list = docs
+          .map((d) => ({
+            name: clean(d.place_name, 60),
+            address: clean(d.road_address_name || d.address_name, 90),
+            lat: Number(d.y),
+            lng: Number(d.x),
+          }))
+          .filter((p) => p.name && inKorea(p.lat, p.lng));
+      }
+    } catch {
+      // 폴백으로 진행
+    }
+  }
+
+  // 2) OpenStreetMap Nominatim 한국 장소·주소 검색 (키 불필요)
+  if (!list.length) {
+    try {
+      const sp = new URLSearchParams({
+        format: "jsonv2",
+        "accept-language": "ko",
+        countrycodes: "kr",
+        addressdetails: "1",
+        limit: "6",
+        q: query,
+      });
+      const r = await fetch(
+        "https://nominatim.openstreetmap.org/search?" + sp,
+        {
+          headers: {
+            "User-Agent": "Snowlog/1.0 (https://snowlog.madcamp-kaist.org)",
+            "Accept-Language": "ko",
+          },
+          signal: AbortSignal.timeout(4500),
+        },
+      );
+      if (r.ok) {
+        const rows = (await r.json()) || [];
+        list = rows
+          .map((d) => {
+            const a = d.address || {};
+            const region = joinUniqueParts([
+              a.province || a.state || a.city,
+              a.city_district || a.borough || a.county || a.city || a.town,
+              a.suburb || a.quarter || a.neighbourhood || a.village,
+            ]);
+            const shortName =
+              clean(d.name, 60) ||
+              clean((d.display_name || "").split(",")[0], 60) ||
+              region;
+            return {
+              name: shortName,
+              address: region || clean(d.display_name, 90),
+              lat: Number(d.lat),
+              lng: Number(d.lon),
+            };
+          })
+          .filter((p) => p.name && inKorea(p.lat, p.lng));
+      }
+    } catch {
+      // 빈 목록 반환
+    }
+  }
+
+  if (placeCache.size >= 200) {
+    placeCache.delete(placeCache.keys().next().value);
+  }
+  placeCache.set(key, { list, exp: Date.now() + PLACE_TTL_MS });
+  return list;
+}
 
 function joinUniqueParts(parts) {
   const out = [];
@@ -369,6 +472,11 @@ export async function handleAuthGet({ path, kind, params, session }) {
       "올바른 좌표가 아닙니다",
     );
     return json(await resolveArea(lat, lng));
+  }
+  if (path === "places") {
+    const query = clean(params.q, 60);
+    if (query.length < 2) return json([]);
+    return json(await searchPlaces(query));
   }
   return null;
 }
