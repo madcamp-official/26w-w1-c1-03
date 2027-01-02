@@ -1418,6 +1418,13 @@ function Village({ initialId, change, travel }) {
                 login={login}
                 edit={(edit) => show({ edit })}
                 change={change}
+                onLikeChange={(postId, liked, hearts) => {
+                  set((cur) =>
+                    cur.map((item) =>
+                      item.id === postId ? { ...item, liked, hearts } : item,
+                    ),
+                  );
+                }}
               />
             </Suspense>
           )}

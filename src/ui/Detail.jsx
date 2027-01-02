@@ -42,6 +42,7 @@ export default function Detail({
   login,
   edit,
   change,
+  onLikeChange,
 }) {
   const [p, set] = useState(() =>
       preview
@@ -50,6 +51,8 @@ export default function Detail({
     ),
     [body, type] = useState(""),
     [rev, reload] = useState(0),
+    [forecastRev, reloadForecast] = useState(0),
+    [likeBurst, setLikeBurst] = useState(0),
     [reporting, setReporting] = useState(false),
     [deleting, setDeleting] = useState(false),
     [confirmCommentId, setConfirmCommentId] = useState(null),
@@ -64,6 +67,9 @@ export default function Detail({
     [submittingReport, setSubmittingReport] = useState(false),
     [now, setNow] = useState(() => Date.now());
   const reportBoxRef = useRef(null);
+  const likeTargetRef = useRef(null);
+  const likeSyncingRef = useRef(false);
+  const likeSnapshotRef = useRef(null);
   useEffect(() => {
     if (reportTarget) {
       reportBoxRef.current?.scrollIntoView({
@@ -101,9 +107,66 @@ export default function Detail({
       live = false;
     };
   }, [rev, path, id]);
-  const forecast = useForecast(id, rev),
+  const forecast = useForecast(id, forecastRev),
     estimate = summer() ? tideSummary(forecast) : summary(forecast);
   if (!p) return <p>불러오는 중…</p>;
+  async function flushLike() {
+    if (likeSyncingRef.current) return;
+    likeSyncingRef.current = true;
+    try {
+      while (likeTargetRef.current !== null) {
+        const desired = likeTargetRef.current;
+        likeTargetRef.current = null;
+        const res = await api(path + "/like", { liked: desired });
+        invalidatePrefetch(path);
+        // 최신 클릭이 더 들어오지 않은 경우에만 서버 확정값으로 동기화합니다.
+        if (
+          likeTargetRef.current === null &&
+          res &&
+          typeof res.hearts === "number"
+        ) {
+          const finalLiked = Boolean(res.liked);
+          const finalHearts = res.hearts;
+          set((cur) =>
+            cur ? { ...cur, liked: finalLiked, hearts: finalHearts } : cur,
+          );
+          onLikeChange?.(p.id, finalLiked, finalHearts);
+          likeSnapshotRef.current = null;
+        }
+      }
+    } catch (e) {
+      likeTargetRef.current = null;
+      const snap = likeSnapshotRef.current;
+      likeSnapshotRef.current = null;
+      if (snap) {
+        set((cur) =>
+          cur ? { ...cur, liked: snap.liked, hearts: snap.hearts } : cur,
+        );
+        onLikeChange?.(p.id, snap.liked, snap.hearts);
+      }
+      notify(e);
+    } finally {
+      likeSyncingRef.current = false;
+    }
+  }
+  function toggleLike() {
+    if (!me.name) return login();
+    const prevLiked = Boolean(p.liked);
+    const prevHearts = Number(p.hearts) || 0;
+    const nextLiked = !prevLiked;
+    const nextHearts = Math.max(0, prevHearts + (nextLiked ? 1 : -1));
+    if (!likeSnapshotRef.current) {
+      likeSnapshotRef.current = { liked: prevLiked, hearts: prevHearts };
+    }
+    // 0ms 낙관적 업데이트: 클릭 즉시 하트 색상·숫자·애니메이션 반영
+    set((cur) =>
+      cur ? { ...cur, liked: nextLiked, hearts: nextHearts } : cur,
+    );
+    if (nextLiked) setLikeBurst((v) => v + 1);
+    onLikeChange?.(p.id, nextLiked, nextHearts);
+    likeTargetRef.current = nextLiked;
+    void flushLike();
+  }
   async function act(action, data) {
     if (!me.name) return login();
     try {
@@ -124,6 +187,9 @@ export default function Detail({
               : "사진 인증으로 방문 도장을 찍었어요!",
           cancelled ? "info" : "ok",
         );
+      }
+      if (action === "history") {
+        reloadForecast((x) => x + 1);
       }
       reload((x) => x + 1);
       return true;
@@ -285,11 +351,16 @@ export default function Detail({
       )}
       <div className="line actions">
         <button
+          type="button"
+          className={p.liked ? "like-btn liked" : "like-btn"}
           aria-label={"좋아요 " + p.hearts + "개"}
           aria-pressed={!!p.liked}
-          onClick={() => act("like", { liked: !p.liked })}
+          onClick={toggleLike}
         >
-          <Heart className={p.liked ? "liked" : ""} />
+          <Heart
+            key={likeBurst}
+            className={p.liked ? "liked heart-pop" : ""}
+          />
           {p.hearts}
         </button>
         <button
