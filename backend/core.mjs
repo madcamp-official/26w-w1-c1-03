@@ -281,7 +281,7 @@ export async function readSession(req) {
   const user =
     token &&
     (await one(
-      "select kakao_id,nickname,role,user_id from sessions join users on user_id=id where token::text=$1 and expires>now()",
+      "select kakao_id,nickname,username,role,(password_hash is not null) has_password,user_id from sessions join users on user_id=id where token::text=$1 and expires>now()",
       token,
     ));
   return {

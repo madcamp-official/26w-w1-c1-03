@@ -1,7 +1,7 @@
 import MeltTime from "./MeltTime";
 import { Melt, useForecast, summary } from "./Melt";
 import SnowPhoto from "./Photo";
-import React, { Suspense, lazy, useEffect, useState, useEffectEvent } from "react";
+import React, { Suspense, lazy, useEffect, useRef, useState, useEffectEvent } from "react";
 import {
   Heart,
   Share2,
@@ -10,6 +10,7 @@ import {
   Footprints,
   LocateFixed,
   Navigation,
+  Flag,
 } from "lucide-react";
 import { api, Picture, Badge, read, date, notify } from "./main";
 import { consumePrefetchedJson, invalidatePrefetch } from "./prefetch";
@@ -20,6 +21,14 @@ import { say, season, summer } from "./season";
 
 const SnowMap = lazy(() => import("./Map"));
 const ShareStudio = lazy(() => import("./ShareStudio"));
+
+const REPORT_REASONS = [
+  "관련 없는 사진·스팸",
+  "욕설·비방·불쾌한 내용",
+  "개인정보 노출",
+  "허위 위치·잘못된 정보",
+  "기타",
+];
 
 function postUrl(id) {
   return location.origin + "/post/" + id;
@@ -47,7 +56,20 @@ export default function Detail({
     [shareOpen, setShareOpen] = useState(false),
     [shareSvg, setShareSvg] = useState(""),
     [verifying, setVerifying] = useState(""),
+    [reportTarget, setReportTarget] = useState(null),
+    [reportReason, setReportReason] = useState(REPORT_REASONS[0]),
+    [reportDetail, setReportDetail] = useState(""),
+    [submittingReport, setSubmittingReport] = useState(false),
     [now, setNow] = useState(() => Date.now());
+  const reportBoxRef = useRef(null);
+  useEffect(() => {
+    if (reportTarget) {
+      reportBoxRef.current?.scrollIntoView({
+        behavior: "smooth",
+        block: "center",
+      });
+    }
+  }, [reportTarget]);
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 60000);
     return () => clearInterval(t);
@@ -160,6 +182,33 @@ export default function Detail({
     } finally {
       setVerifying("");
     }
+  }
+  async function submitAbuseReport(e) {
+    e.preventDefault();
+    if (!reportTarget) return;
+    if (!me.name) return login();
+    setSubmittingReport(true);
+    try {
+      await api("/reports", {
+        targetType: reportTarget.type,
+        targetId: reportTarget.id,
+        reason: reportReason,
+        detail: reportDetail.trim(),
+      });
+      toast("신고가 접수되었어요. 매니저가 확인할게요.", "ok");
+      setReportTarget(null);
+      setReportDetail("");
+    } catch (err) {
+      notify(err);
+    } finally {
+      setSubmittingReport(false);
+    }
+  }
+  function openReport(target) {
+    if (!me.name) return login();
+    setReportReason(REPORT_REASONS[0]);
+    setReportDetail("");
+    setReportTarget(target);
   }
   function openShare() {
     const svg = document.querySelector("article .cover svg");
@@ -283,7 +332,75 @@ export default function Detail({
         {(p.mine || me.admin) && !deleting && (
           <button onClick={() => setDeleting(true)}>삭제</button>
         )}
+        {!p.mine && (
+          <button
+            type="button"
+            className="report-btn"
+            onClick={() =>
+              openReport({ type: "post", id: p.id, label: p.name })
+            }
+          >
+            <Flag />
+            신고
+          </button>
+        )}
       </div>
+      {reportTarget && (
+        <form
+          ref={reportBoxRef}
+          className="abuse-report-box"
+          aria-label="신고 접수"
+          onSubmit={submitAbuseReport}
+        >
+          <div className="abuse-report-head">
+            <strong>
+              <Flag /> {reportTarget.label} 신고
+            </strong>
+            <button
+              type="button"
+              className="visit-close"
+              aria-label="신고 닫기"
+              onClick={() => setReportTarget(null)}
+            >
+              ×
+            </button>
+          </div>
+          <div className="abuse-reason-list" role="radiogroup" aria-label="신고 사유">
+            {REPORT_REASONS.map((r) => (
+              <button
+                key={r}
+                type="button"
+                className={reportReason === r ? "selected" : ""}
+                onClick={() => setReportReason(r)}
+              >
+                {r}
+              </button>
+            ))}
+          </div>
+          <input
+            type="text"
+            maxLength={200}
+            placeholder="추가 설명 (선택, 최대 200자)"
+            value={reportDetail}
+            onChange={(e) => setReportDetail(e.target.value)}
+          />
+          <div className="confirm-btns">
+            <button
+              type="submit"
+              className="danger"
+              disabled={submittingReport}
+            >
+              {submittingReport ? "접수 중…" : "신고 접수"}
+            </button>
+            <button
+              type="button"
+              onClick={() => setReportTarget(null)}
+            >
+              취소
+            </button>
+          </div>
+        </form>
+      )}
       {visitOpen && !p.visited && !visitClosed && (
         <section className="visit-verify" aria-label="방문 인증 방법 선택">
           <div className="visit-verify-head">
@@ -494,16 +611,34 @@ export default function Detail({
             {c.manager && <span className="manager-badge">매니저</span>}
           </b>{" "}
           {c.body}
-          {me.admin && (
-            <button
-              type="button"
-              className="comment-del"
-              aria-label={c.nickname + " 님의 댓글 삭제"}
-              onClick={() => removeComment(c)}
-            >
-              삭제
-            </button>
-          )}
+          <span className="comment-actions">
+            {!c.mine && (
+              <button
+                type="button"
+                className="comment-report"
+                aria-label={c.nickname + " 님의 댓글 신고"}
+                onClick={() =>
+                  openReport({
+                    type: "comment",
+                    id: c.id,
+                    label: `${c.nickname} 님의 댓글`,
+                  })
+                }
+              >
+                신고
+              </button>
+            )}
+            {(me.admin || c.mine) && (
+              <button
+                type="button"
+                className="comment-del"
+                aria-label={c.nickname + " 님의 댓글 삭제"}
+                onClick={() => removeComment(c)}
+              >
+                삭제
+              </button>
+            )}
+          </span>
         </p>
       ))}
       <form

@@ -26,6 +26,8 @@ import {
 import Art, { Character, characterUrl } from "./Art";
 import LoginModal from "./LoginModal";
 import NotificationsModal from "./NotificationsModal";
+import AccountPanel from "./AccountPanel";
+import ReportsModal from "./ReportsModal";
 import Scene from "./Scene";
 import Crossing, { calm, COVER, REVEAL, warm } from "./Crossing";
 import { useSky } from "./sky";
@@ -981,8 +983,8 @@ function Village({ initialId, change, travel }) {
             <label className="search">
               <Search />
               <input
-                aria-label="지역 검색"
-                placeholder="지역 검색"
+                aria-label="지역·이름·소개 검색"
+                placeholder="지역·이름·소개 검색"
                 value={area}
                 onChange={(e) => search(e.target.value)}
               />
@@ -1003,6 +1005,21 @@ function Village({ initialId, change, travel }) {
               기록 저장·가입
             </button>
           </div>
+        )}
+        {page === 3 && me.name && (
+          <AccountPanel
+            me={me}
+            onUpdated={() => {
+              clearFeedCache();
+              refresh((v) => v + 1);
+            }}
+            onWithdrawn={() => {
+              clearFeedCache();
+              history.replaceState(null, "", "/");
+              location.reload();
+            }}
+            onOpenReports={() => show({ reports: true })}
+          />
         )}
         {page === 3 && me.myStats && (
           <section
@@ -1360,6 +1377,14 @@ function Village({ initialId, change, travel }) {
                 setBoardPostId(bid);
                 pushUrl(buildTabUrl(4, bid));
                 window.scrollTo(0, 0);
+              }}
+            />
+          ) : modal.reports ? (
+            <ReportsModal
+              onOpenPost={(id) => open(id)}
+              onChanged={() => {
+                clearFeedCache();
+                refresh((v) => v + 1);
               }}
             />
           ) : modal.login ? (

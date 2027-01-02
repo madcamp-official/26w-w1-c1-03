@@ -5,6 +5,7 @@ import { handlePhotoGet } from "./routes/photos.mjs";
 import { handleSharesGet, handleSharesWrite } from "./routes/shares.mjs";
 import { handleBoardGet, handleBoardWrite } from "./routes/board.mjs";
 import { handlePostsGet, handlePostsWrite } from "./routes/posts.mjs";
+import { handleReportsGet, handleReportsWrite } from "./routes/reports.mjs";
 
 export async function handleApi(req) {
   try {
@@ -49,6 +50,7 @@ export async function handleApi(req) {
         (await handlePhotoGet(ctx)) ??
         (await handleSharesGet(ctx)) ??
         (await handleBoardGet(ctx)) ??
+        (await handleReportsGet(ctx)) ??
         (await handlePostsGet(ctx));
       if (res) return res;
     } else {
@@ -59,6 +61,10 @@ export async function handleApi(req) {
         checkRateLimit("local-login", req, 10, 600000);
       } else if (method === "POST" && path === "auth/register") {
         checkRateLimit("local-register", req, 6, 600000);
+      } else if (method === "POST" && path === "me/password") {
+        checkRateLimit("pw-change", req, 8, 600000);
+      } else if (method === "POST" && path === "reports") {
+        checkRateLimit("reports", req, 10, 600000);
       } else if (method === "POST" && path === "shares") {
         checkRateLimit("shares-min", req, 8, 60000);
         checkRateLimit("shares-hr", req, 30, 3600000);
@@ -69,6 +75,7 @@ export async function handleApi(req) {
         (await handleAuthWrite(ctx)) ??
         (await handleSharesWrite(ctx)) ??
         (await handleBoardWrite(ctx)) ??
+        (await handleReportsWrite(ctx)) ??
         (await handlePostsWrite(ctx));
       if (res) return res;
     }
