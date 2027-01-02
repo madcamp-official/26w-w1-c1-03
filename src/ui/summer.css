@@ -523,9 +523,25 @@ body:has(.crossing) header .logo {
   color: #1f6f8c;
 }
 [data-season="summer"] .map .map-festival {
+  min-width: 36px;
+  height: 36px;
+  padding: 0 6px;
   background: #b8f1dc;
   color: var(--ink);
   border-color: var(--ink);
+}
+[data-season="summer"] .map .map-festival .festival-icon-img {
+  display: block;
+  width: 24px;
+  height: 24px;
+  aspect-ratio: 1 / 1;
+  object-fit: contain;
+  background: none;
+  border-radius: 0;
+  flex: none;
+}
+[data-season="summer"] .map .map-festival.expanded {
+  padding: 0 11px 0 8px;
 }
 [data-season="summer"] .map .map-festival span {
   color: var(--ink);

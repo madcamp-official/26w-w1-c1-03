@@ -55,17 +55,10 @@ const festivals = () =>
   activeFestivals(summer() ? SUMMER_FESTIVALS : WINTER_FESTIVALS);
 const festivalsIn = (box) =>
   visibleFestivals(box, summer() ? SUMMER_FESTIVALS : WINTER_FESTIVALS);
-const FESTIVAL_ICONS = {
-  // 겨울 축제: 크리스마스 트리
-  winter:
-    '<path d="M12 3.2 7.5 8.8h2.3L6.2 13.7h2.5L4.8 18.6h14.4l-3.9-4.9h2.5l-3.6-4.9h2.3L12 3.2Z" fill="#2d7a4b" stroke="#1b1a1c" stroke-width="1.6" stroke-linejoin="round"/>' +
-    '<rect x="10.4" y="18.6" width="3.2" height="3" rx="0.6" fill="#8b5a34" stroke="#1b1a1c" stroke-width="1.4"/>' +
-    '<circle cx="12" cy="2.8" r="1.45" fill="#f7c948" stroke="#1b1a1c" stroke-width="1"/>',
-  // 여름 축제: 부채꼴 가리비 조개
-  summer:
-    '<path d="M9.2 19.6 L8.6 17.8 L2.8 11.4 Q2.4 9.2 4.6 8.4 Q5.6 5.9 8.2 6.0 Q9.9 3.9 12 3.9 Q14.1 3.9 15.8 6.0 Q18.4 5.9 19.4 8.4 Q21.6 9.2 21.2 11.4 L15.4 17.8 L14.8 19.6 Z" fill="#fff4e0" stroke="#1b1a1c" stroke-width="1.65" stroke-linejoin="round"/>' +
-    '<path d="M12 18.4 L12 4.8 M12 18.4 L8.4 6.6 M12 18.4 L15.6 6.6 M12 18.4 L5.0 9.2 M12 18.4 L19.0 9.2" fill="none" stroke="#1b1a1c" stroke-width="1.2" stroke-linecap="round"/>',
-};
+const FESTIVAL_TREE_ICON =
+  '<path d="M12 3.2 7.5 8.8h2.3L6.2 13.7h2.5L4.8 18.6h14.4l-3.9-4.9h2.5l-3.6-4.9h2.3L12 3.2Z" fill="#2d7a4b" stroke="#1b1a1c" stroke-width="1.6" stroke-linejoin="round"/>' +
+  '<rect x="10.4" y="18.6" width="3.2" height="3" rx="0.6" fill="#8b5a34" stroke="#1b1a1c" stroke-width="1.4"/>' +
+  '<circle cx="12" cy="2.8" r="1.45" fill="#f7c948" stroke="#1b1a1c" stroke-width="1"/>';
 const SPOT_ICONS = {
   // 붕어빵과 따뜻한 잔
   snack:
@@ -281,10 +274,11 @@ export default function SnowMap({
       "aria-label",
       `${f.name} · ${summer() ? "여름" : "겨울"} 축제 보기`,
     );
-    const icon =
-      '<svg viewBox="0 0 24 24" aria-hidden="true">' +
-      (summer() ? FESTIVAL_ICONS.summer : FESTIVAL_ICONS.winter) +
-      "</svg>";
+    const icon = summer()
+      ? '<img class="festival-icon-img" src="/sand/festival-shell.png" alt="" />'
+      : '<svg viewBox="0 0 24 24" aria-hidden="true">' +
+        FESTIVAL_TREE_ICON +
+        "</svg>";
     el.innerHTML = near
       ? icon + `<span>${f.shortName}</span>`
       : icon;
