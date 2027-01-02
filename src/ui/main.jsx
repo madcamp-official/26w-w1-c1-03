@@ -30,7 +30,14 @@ import Scene from "./Scene";
 import Crossing, { calm, COVER, REVEAL, warm } from "./Crossing";
 import { useSky } from "./sky";
 import { toast, ToastHost } from "./toast";
-import { prefetchJson } from "./prefetch";
+import {
+  clearFeedCache,
+  getCachedFeed,
+  getInFlightFeed,
+  prefetchFeed,
+  prefetchJson,
+  setCachedFeed,
+} from "./prefetch";
 import { warmMapTiles } from "./winter.mjs";
 import { Beach, Tideline } from "./Sand";
 import { tideBadge } from "./Tide";
@@ -58,10 +65,35 @@ const Detail = lazy(loadDetail);
 const Editor = lazy(loadEditor);
 const Board = lazy(loadBoard);
 
-function prefetchTab(id) {
+function rankingDefaultPath() {
+  return seasonal(
+    "/posts?" +
+      new URLSearchParams({
+        area: "",
+        sort: "popular",
+        period: "now",
+        filter: "",
+      }),
+  );
+}
+
+function prefetchTab(id, loggedIn = false) {
   if (id === 1) {
     loadMap();
     warmMapTiles();
+  } else if (id === 2) {
+    prefetchFeed(rankingDefaultPath());
+  } else if (id === 3 && loggedIn) {
+    prefetchFeed(
+      seasonal(
+        "/posts?" +
+          new URLSearchParams({
+            area: "",
+            sort: "recent",
+            filter: "mine",
+          }),
+      ),
+    );
   } else if (id === 4) {
     loadBoard();
     prefetchJson("/board");
@@ -528,6 +560,7 @@ function Village({ initialId, change, travel }) {
     [queryArea, setQueryArea] = useState(""),
     [rows, set] = useState([]),
     [loadedPath, setLoadedPath] = useState(""),
+    [slowLoad, setSlowLoad] = useState(false),
     [more, next] = useState(false),
     [rev, refresh] = useState(0),
     [modal, show] = useState(() => {
@@ -623,13 +656,14 @@ function Village({ initialId, change, travel }) {
     : 0;
   useEffect(() => {
     warmLocation();
-    // 첫 화면이 안정된 유휴 시간에 상세·게시판·지도 청크와 TileJSON을 미리 받아둡니다.
+    // 첫 화면이 안정된 유휴 시간에 상세·게시판·지도 청크와 인기 순위 목록을 미리 받아둡니다.
     const idle = () => {
       if (navigator.connection?.saveData) return;
       loadDetail();
       loadBoard();
       loadMap();
       warmMapTiles();
+      prefetchFeed(rankingDefaultPath());
     };
     const idleId =
       typeof requestIdleCallback === "function"
@@ -708,40 +742,70 @@ function Village({ initialId, change, travel }) {
     let live = true;
     const request = { path, ready: false, loading: false, offset: 0 };
     feedRequest.current = request;
-    if (page !== 1 && page !== 4)
-      api(path)
-        .then((a) => {
-          if (live) {
-            request.ready = true;
-            request.offset = a.length;
-            setLoadingMore(false);
-            setLoadedPath(path);
-            fail("");
-            set(a);
-            next(a.length === 24);
-          }
-        })
-        .catch((e) => {
-          if (live) {
-            setLoadingMore(false);
-            setLoadedPath(path);
-            next(false);
-            set([]);
-            fail(e.message);
-          }
-        });
+    if (page === 1 || page === 4) {
+      return () => {
+        live = false;
+        feedRequest.current = null;
+      };
+    }
+    const cached = rev === 0 ? getCachedFeed(path) : null;
+    const slowTimer = cached
+      ? null
+      : setTimeout(() => {
+          if (live) setSlowLoad(true);
+        }, 160);
+    const inFlight = rev === 0 ? getInFlightFeed(path) : null;
+    const req = inFlight
+      ? inFlight.then((d) => d ?? api(path))
+      : api(path);
+    req
+      .then((a) => {
+        if (live) {
+          clearTimeout(slowTimer);
+          setCachedFeed(path, a);
+          request.ready = true;
+          request.offset = a.length;
+          setLoadingMore(false);
+          setSlowLoad(false);
+          setLoadedPath(path);
+          fail("");
+          set(a);
+          next(a.length === 24);
+        }
+      })
+      .catch((e) => {
+        if (live) {
+          clearTimeout(slowTimer);
+          setLoadingMore(false);
+          setSlowLoad(false);
+          setLoadedPath(path);
+          next(false);
+          set([]);
+          fail(e.message);
+        }
+      });
     return () => {
       live = false;
+      clearTimeout(slowTimer);
       feedRequest.current = null;
     };
   }, [path, rev, page, me.name]);
-  const feedLoading = page !== 1 && page !== 4 && loadedPath !== path;
+  const cachedRows = page !== 1 && page !== 4 ? getCachedFeed(path) : null;
+  const displayRows =
+    loadedPath === path ? rows : (cachedRows ?? rows);
+  const pathPending = page !== 1 && page !== 4 && loadedPath !== path;
+  const feedLoading =
+    pathPending && !cachedRows && (displayRows.length === 0 || slowLoad);
+  const feedRefreshing = pathPending && !feedLoading && !cachedRows;
   const open = useCallback(
     (id, dirty = false) => {
       markCamera(false);
       pushUrl("/post/" + id);
       show({ id });
-      if (dirty) refresh((v) => v + 1);
+      if (dirty) {
+        clearFeedCache();
+        refresh((v) => v + 1);
+      }
     },
     [pushUrl],
   );
@@ -752,14 +816,16 @@ function Village({ initialId, change, travel }) {
       history.replaceState(null, "", target);
     }
     show(null);
-    if (dirty) refresh((v) => v + 1);
+    if (dirty) {
+      clearFeedCache();
+      refresh((v) => v + 1);
+    }
   };
   function login(mode = "login") {
     show({ login: true, mode });
   }
   function navigate(i) {
     if (i === 3 && !me.name) return login();
-    if (i === 0) setSeed((x) => x + 1);
     if (i === 1) setMapVisited(true);
     go(i);
     if (i !== 4) setBoardPostId(null);
@@ -806,8 +872,8 @@ function Village({ initialId, change, travel }) {
               <button
                 key={id}
                 className={id === page ? "active" : ""}
-                onPointerEnter={() => prefetchTab(id)}
-                onTouchStart={() => prefetchTab(id)}
+                onPointerEnter={() => prefetchTab(id, Boolean(me.name))}
+                onTouchStart={() => prefetchTab(id, Boolean(me.name))}
                 onClick={() => navigate(id)}
               >
                 <I />
@@ -986,6 +1052,31 @@ function Village({ initialId, change, travel }) {
                     ? "selected"
                     : ""
                 }
+                onPointerEnter={() => {
+                  if (page === 3) {
+                    prefetchFeed(
+                      seasonal(
+                        "/posts?" +
+                          new URLSearchParams({
+                            area: queryArea,
+                            sort: "recent",
+                            filter: k,
+                          }),
+                      ),
+                    );
+                  } else if (k === "urgent" || k === "recent" || k === "popular") {
+                    prefetchFeed(
+                      seasonal(
+                        "/posts?" +
+                          new URLSearchParams({
+                            area: k === "popular" ? "" : queryArea,
+                            sort: k,
+                            filter: "",
+                          }),
+                      ),
+                    );
+                  }
+                }}
                 onClick={() => {
                   if (k === "mix") setSeed((x) => x + 1);
                   if (k === "archive")
@@ -1078,6 +1169,19 @@ function Village({ initialId, change, travel }) {
               <button
                 key={k}
                 className={rankPeriod === k ? "selected" : ""}
+                onPointerEnter={() =>
+                  prefetchFeed(
+                    seasonal(
+                      "/posts?" +
+                        new URLSearchParams({
+                          area: "",
+                          sort: "popular",
+                          period: k,
+                          filter: "",
+                        }),
+                    ),
+                  )
+                }
                 onClick={() => setRankPeriod(k)}
               >
                 {t}
@@ -1145,8 +1249,11 @@ function Village({ initialId, change, travel }) {
         ) : (
           <>
             <div
-              className={page === 2 ? "grid ranking" : "grid"}
-              aria-busy={feedLoading || undefined}
+              className={
+                (page === 2 ? "grid ranking" : "grid") +
+                (feedRefreshing ? " refreshing" : "")
+              }
+              aria-busy={feedLoading || feedRefreshing || undefined}
             >
               {feedLoading
                 ? Array.from({ length: 6 }, (_, i) => (
@@ -1161,7 +1268,7 @@ function Village({ initialId, change, travel }) {
                       </div>
                     </div>
                   ))
-                : rows.map((p, i) => (
+                : displayRows.map((p, i) => (
                     <PolaroidCard
                       key={p.id}
                       p={p}
@@ -1176,7 +1283,7 @@ function Village({ initialId, change, travel }) {
                     />
                   ))}
             </div>
-            {!feedLoading && !rows.length && (
+            {!feedLoading && !displayRows.length && (
               <div className="empty">
                 {summer() ? (
                   <svg viewBox="0 0 100 100" aria-hidden="true">
@@ -1249,6 +1356,7 @@ function Village({ initialId, change, travel }) {
               resumed={modal.resumed}
               initialMode={modal.mode || "login"}
               onSuccess={() => {
+                clearFeedCache();
                 show(null);
                 refresh((v) => v + 1);
               }}
@@ -1267,7 +1375,7 @@ function Village({ initialId, change, travel }) {
               <Detail
                 key={modal.id}
                 id={modal.id}
-                preview={rows.find((r) => r.id === modal.id) || null}
+                preview={displayRows.find((r) => r.id === modal.id) || null}
                 me={me}
                 close={close}
                 login={login}

@@ -1,6 +1,11 @@
 const cache = new Map();
 const MAX_ENTRIES = 16;
 
+const feedCache = new Map();
+const feedInFlight = new Map();
+const MAX_FEED_ENTRIES = 16;
+const FEED_TTL_MS = 90000;
+
 function saveDataOn() {
   return Boolean(
     typeof navigator !== "undefined" && navigator.connection?.saveData,
@@ -50,4 +55,67 @@ export function invalidatePrefetch(prefix) {
   for (const key of Array.from(cache.keys())) {
     if (key.startsWith(prefix)) cache.delete(key);
   }
+}
+
+/**
+ * 피드·인기순위 목록 SWR 캐시: 탭/필터를 오갈 때 스켈레톤 없이 즉시 카드를 표시합니다.
+ */
+export function getCachedFeed(path) {
+  const hit = feedCache.get(path);
+  if (!hit) return null;
+  if (Date.now() > hit.exp) {
+    feedCache.delete(path);
+    return null;
+  }
+  return hit.data;
+}
+
+export function setCachedFeed(path, data) {
+  if (!Array.isArray(data)) return;
+  if (feedCache.has(path)) feedCache.delete(path);
+  else if (feedCache.size >= MAX_FEED_ENTRIES) {
+    feedCache.delete(feedCache.keys().next().value);
+  }
+  feedCache.set(path, { data, exp: Date.now() + FEED_TTL_MS });
+}
+
+export function clearFeedCache() {
+  feedCache.clear();
+  feedInFlight.clear();
+}
+
+export function getInFlightFeed(path) {
+  return feedInFlight.get(path) || null;
+}
+
+function warmThumbImages(rows) {
+  if (typeof window === "undefined" || saveDataOn() || !Array.isArray(rows))
+    return;
+  // 인기순위/피드 상위 4장의 일러스트 이미지를 브라우저 캐시에 미리 예열합니다.
+  for (const p of rows.slice(0, 4)) {
+    if (p?.image && !p?.traits && p?.id) {
+      const img = new Image();
+      img.src = "/api/photo/art/" + p.id + "?v=" + p.observed;
+    }
+  }
+}
+
+export function prefetchFeed(path) {
+  if (typeof window === "undefined" || saveDataOn()) return;
+  if (getCachedFeed(path) || feedInFlight.has(path)) return;
+
+  const p = fetch("/api" + path)
+    .then(async (r) => {
+      if (!r.ok) throw new Error("feed prefetch failed");
+      const data = await r.json();
+      setCachedFeed(path, data);
+      warmThumbImages(data);
+      return data;
+    })
+    .catch(() => null)
+    .finally(() => {
+      feedInFlight.delete(path);
+    });
+
+  feedInFlight.set(path, p);
 }
