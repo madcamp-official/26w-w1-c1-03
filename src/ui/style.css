@@ -111,6 +111,23 @@ svg.liked {
   color: var(--blush);
 }
 
+@media (prefers-reduced-motion: no-preference) {
+  svg.heart-pop {
+    animation: heart-pop 0.24s cubic-bezier(0.22, 1.6, 0.45, 1);
+  }
+  @keyframes heart-pop {
+    0% {
+      transform: scale(0.82);
+    }
+    48% {
+      transform: scale(1.32);
+    }
+    100% {
+      transform: scale(1);
+    }
+  }
+}
+
 svg.visited {
   color: var(--carrot);
 }
