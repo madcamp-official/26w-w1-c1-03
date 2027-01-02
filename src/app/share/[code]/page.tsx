@@ -1,9 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { db } from "../../../lib/db";
+import ShareActions from "./ShareActions";
 
 type Props = {
   params: Promise<{ code: string }>;
+  searchParams?: Promise<{ via?: string }>;
 };
 
 async function findShare(code: string) {
@@ -58,8 +60,10 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   };
 }
 
-export default async function SharePage({ params }: Props) {
+export default async function SharePage({ params, searchParams }: Props) {
   const { code } = await params;
+  const sp = searchParams ? await searchParams : {};
+  const viaInstagram = sp?.via === "ig";
   const row = await findShare(code);
 
   if (!row) {
@@ -239,53 +243,19 @@ export default async function SharePage({ params }: Props) {
               </p>
             </div>
 
-            <div
-              style={{
-                display: "grid",
-                gridTemplateColumns: "1.2fr 1fr",
-                gap: 8,
-              }}
-            >
-              <a
-                href={downloadSrc}
-                download={downloadName}
-                style={{
-                  display: "inline-flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  padding: "12px 14px",
-                  background: accent,
-                  color: "#1b1a1c",
-                  border: "2px solid #1b1a1c",
-                  borderRadius: 14,
-                  boxShadow: "0 3px 0 #1b1a1c",
-                  fontSize: 14,
-                  fontWeight: 800,
-                  textDecoration: "none",
-                }}
-              >
-                사진 저장하기
-              </a>
-              <Link
-                href={`/post/${row.snowman_id}`}
-                style={{
-                  display: "inline-flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  padding: "12px 14px",
-                  background: isSummer ? "#fbe6b0" : "#ffe58a",
-                  color: "#1b1a1c",
-                  border: "2px solid #1b1a1c",
-                  borderRadius: 14,
-                  boxShadow: "0 3px 0 #1b1a1c",
-                  fontSize: 14,
-                  fontWeight: 800,
-                  textDecoration: "none",
-                }}
-              >
-                {isSummer ? "모래성 보기" : "눈사람 보기"}
-              </Link>
-            </div>
+            <ShareActions
+              code={row.code}
+              postId={row.snowman_id}
+              name={row.name}
+              subtitle={subtitle}
+              brand={brand}
+              isSummer={isSummer}
+              accent={accent}
+              imgSrc={imgSrc}
+              downloadSrc={downloadSrc}
+              downloadName={downloadName}
+              viaInstagram={viaInstagram}
+            />
             <p
               style={{
                 margin: 0,
@@ -294,7 +264,7 @@ export default async function SharePage({ params }: Props) {
                 textAlign: "center",
               }}
             >
-              모바일에서는 위 폴라로이드 사진을 길게 눌러 바로 저장할 수도 있어요.
+              안드로이드·아이폰 기본 브라우저(크롬·사파리)에서 누르면 인스타그램 스토리·DM으로 사진이 바로 열려요.
             </p>
           </div>
         </section>

@@ -4,7 +4,7 @@ import { Preview } from "./Melt";
 import { locate, warmLocation } from "./locate";
 import SnowPhoto, { Logo } from "./Photo";
 import Traits from "./Traits";
-import React, { Suspense, lazy, useEffect, useState, useRef } from "react";
+import React, { Suspense, lazy, memo, useCallback, useEffect, useState, useRef } from "react";
 
 import {
   Heart,
@@ -286,6 +286,147 @@ export default function App({ initialId = null, initialSeason = null }) {
     </>
   );
 }
+function Hero({ add, navigate, travel }) {
+  const [heroTalk, setHeroTalk] = useState(null);
+  const heroTalkTimer = useRef(null);
+  useEffect(() => () => clearTimeout(heroTalkTimer.current), []);
+  function sayHero(msg) {
+    setHeroTalk(msg);
+    clearTimeout(heroTalkTimer.current);
+    heroTalkTimer.current = setTimeout(() => {
+      setHeroTalk((cur) => (cur?.id === msg.id ? null : cur));
+    }, 2600);
+  }
+  return (
+    <section className="hero">
+      <div className="shell">
+        <div className="hero-card">
+          {summer() && <Beach />}
+          <div className="hero-copy">
+            <span className="hero-sticker">
+              {summer() ? "바닷가 여름 도감" : "동네 겨울 도감"}
+            </span>
+            <h1>
+              {say("우리 동네 눈사람,")}
+              <br />
+              {summer() ? "파도 오기 전에 모아봐요" : "녹기 전에 모아봐요"}
+            </h1>
+            <p>
+              {summer()
+                ? "바닷가에서 만난 모래성을 찍어두면, 물때와 모래의 물기를 보고 언제쯤 파도가 닿을지 알려줘요."
+                : "길에서 만난 눈사람 사진과 위치를 콕 찍어두면, 동네 날씨에 맞춰 언제쯤 녹을지도 함께 계산해 줘요."}
+            </p>
+            <div className="hero-btns">
+              <button className="primary" onClick={add}>
+                <Plus />
+                {say("눈사람 등록하기")}
+              </button>
+              <button className="secondary" onClick={() => navigate(1)}>
+                <Map />
+                지도 구경하기
+              </button>
+            </div>
+          </div>
+          <div className="hero-art">
+            <button
+              key={heroTalk ? `talk-${heroTalk.id}` : "talk-default"}
+              type="button"
+              className={
+                "hero-tip" +
+                (heroTalk ? ` tip-pop from-${heroTalk.from}` : "") +
+                (heroTalk?.party ? " tip-party" : "")
+              }
+              onClick={() =>
+                travel(
+                  summer() ? "winter" : "summer",
+                  document.querySelector("header .logo"),
+                )
+              }
+            >
+              {heroTalk ? (
+                <>
+                  {heroTalk.text}
+                  {heroTalk.sub && (
+                    <>
+                      <br />
+                      {heroTalk.sub}
+                    </>
+                  )}
+                </>
+              ) : (
+                <>
+                  맨 위 {brand()} 로고를 눌러봐!
+                  <br />
+                  {summer()
+                    ? "눈 오는 마을로 놀러 갈 수 있어"
+                    : "여름 바다로 놀러 갈 수 있어"}
+                </>
+              )}
+            </button>
+            <Scene onSay={sayHero} />
+          </div>
+          {summer() && <Tideline />}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+const PolaroidCard = memo(function PolaroidCard({
+  p,
+  index,
+  page,
+  sort,
+  filter,
+  artMode,
+  countdown,
+  now,
+  onOpen,
+}) {
+  return (
+    <div className="pin-slot">
+      <button
+        className={p.status === "사라짐" ? "card gone" : "card"}
+        onClick={() => onOpen(p.id)}
+      >
+        <div className="cover">
+          <Picture p={p} art={artMode} />
+          <Badge p={p} countdown={countdown} now={now} />
+          {page === 2 && (
+            <strong className="rank">
+              {index + 1}
+              <small>위</small>
+            </strong>
+          )}
+        </div>
+        <div className="caption">
+          <h3>
+            {p.name}
+            {page === 2 && <span>{p.popularity}점</span>}
+            {page === 0 && sort === "mix" && p.reason && (
+              <span>{reason(p)}</span>
+            )}
+            {page === 3 && filter === "visited" && p.visited_at && (
+              <span>방문 {shortDay(p.visited_at)}</span>
+            )}
+          </h3>
+          <MeltTime p={p} now={now} />
+          <div className="meta">
+            <MapPin />
+            <span>{p.area}</span>
+            <Footprints className={p.visited ? "visited" : ""} />
+            {p.visits ?? 0}
+            <Heart className={p.liked ? "liked" : ""} />
+            {p.hearts}
+            <MessageCircle />
+            {p.replies}
+          </div>
+        </div>
+      </button>
+    </div>
+  );
+});
+
 function Village({ initialId, change, travel }) {
   const [me, user] = useState({}),
     [seed, setSeed] = useState(() => {
@@ -305,23 +446,14 @@ function Village({ initialId, change, travel }) {
     [center, near] = useState(null),
     [filter, choose] = useState("mine"),
     [area, search] = useState(""),
+    [queryArea, setQueryArea] = useState(""),
     [rows, set] = useState([]),
     [more, next] = useState(false),
     [rev, refresh] = useState(0),
     [modal, show] = useState(() => (initialId ? { id: +initialId } : null)),
     [error, fail] = useState(""),
     [artMode, setArtMode] = useState(true),
-    [heroTalk, setHeroTalk] = useState(null),
     [now, setNow] = useState(() => Date.now());
-  const heroTalkTimer = useRef(null);
-  useEffect(() => () => clearTimeout(heroTalkTimer.current), []);
-  function sayHero(msg) {
-    setHeroTalk(msg);
-    clearTimeout(heroTalkTimer.current);
-    heroTalkTimer.current = setTimeout(() => {
-      setHeroTalk((cur) => (cur?.id === msg.id ? null : cur));
-    }, 2600);
-  }
   useEffect(() => {
     try {
       sessionStorage.setItem("snowlog:mix", String(seed));
@@ -381,10 +513,15 @@ function Village({ initialId, change, travel }) {
       window.removeEventListener("popstate", follow);
     };
   }, [initialId]);
+  useEffect(() => {
+    const q = area.trim();
+    const t = setTimeout(() => setQueryArea(q), q ? 180 : 0);
+    return () => clearTimeout(t);
+  }, [area]);
   const path = seasonal(
     "/posts?" +
       new URLSearchParams({
-        area,
+        area: queryArea,
         ...(page === 0 && sort === "mix" ? { seed } : {}),
         ...(page === 0 && filter === "archive" ? { seed: archiveSeed } : {}),
         sort: page === 2 ? "popular" : sort,
@@ -454,17 +591,17 @@ function Village({ initialId, change, travel }) {
       feedRequest.current = null;
     };
   }, [path, rev, page, me.name]);
-  const open = (id) => {
+  const open = useCallback((id, dirty = false) => {
     markCamera(false);
     history.replaceState(null, "", "/post/" + id);
     show({ id });
-    refresh((v) => v + 1);
-  };
-  const close = () => {
+    if (dirty) refresh((v) => v + 1);
+  }, []);
+  const close = (dirty = true) => {
     markCamera(false);
     history.replaceState(null, "", "/");
     show(null);
-    refresh((v) => v + 1);
+    if (dirty) refresh((v) => v + 1);
   };
   function login() {
     show({ login: true });
@@ -537,79 +674,7 @@ function Village({ initialId, change, travel }) {
           </button>
         </div>
       </header>
-      {page === 0 && (
-        <section className="hero">
-          <div className="shell">
-            <div className="hero-card">
-              {summer() && <Beach />}
-              <div className="hero-copy">
-                <span className="hero-sticker">
-                  {summer() ? "바닷가 여름 도감" : "동네 겨울 도감"}
-                </span>
-                <h1>
-                  {say("우리 동네 눈사람,")}
-                  <br />
-                  {summer() ? "파도 오기 전에 모아봐요" : "녹기 전에 모아봐요"}
-                </h1>
-                <p>
-                  {summer()
-                    ? "바닷가에서 만난 모래성을 찍어두면, 물때와 모래의 물기를 보고 언제쯤 파도가 닿을지 알려줘요."
-                    : "길에서 만난 눈사람 사진과 위치를 콕 찍어두면, 동네 날씨에 맞춰 언제쯤 녹을지도 함께 계산해 줘요."}
-                </p>
-                <div className="hero-btns">
-                  <button className="primary" onClick={add}>
-                    <Plus />
-                    {say("눈사람 등록하기")}
-                  </button>
-                  <button className="secondary" onClick={() => navigate(1)}>
-                    <Map />
-                    지도 구경하기
-                  </button>
-                </div>
-              </div>
-              <div className="hero-art">
-                <button
-                  key={heroTalk ? `talk-${heroTalk.id}` : "talk-default"}
-                  type="button"
-                  className={
-                    "hero-tip" +
-                    (heroTalk ? ` tip-pop from-${heroTalk.from}` : "") +
-                    (heroTalk?.party ? " tip-party" : "")
-                  }
-                  onClick={() =>
-                    travel(
-                      summer() ? "winter" : "summer",
-                      document.querySelector("header .logo"),
-                    )
-                  }
-                >
-                  {heroTalk ? (
-                    <>
-                      {heroTalk.text}
-                      {heroTalk.sub && (
-                        <>
-                          <br />
-                          {heroTalk.sub}
-                        </>
-                      )}
-                    </>
-                  ) : (
-                    <>
-                      맨 위 {brand()} 로고를 눌러봐!
-                      <br />
-                      {summer()
-                        ? "눈 오는 마을로 놀러 갈 수 있어"
-                        : "여름 바다로 놀러 갈 수 있어"}
-                    </>
-                  )}
-                </button>
-                <Scene onSay={sayHero} />
-              </div>
-              {summer() && <Tideline />}
-            </div>
-          </div>
-        </section>
-      )}
+      {page === 0 && <Hero add={add} navigate={navigate} travel={travel} />}
       <main className="shell">
         <div className={"line" + (page === 3 ? " mypage" : "")}>
           <h2>
@@ -834,46 +899,18 @@ function Village({ initialId, change, travel }) {
           <>
             <div className={page === 2 ? "grid ranking" : "grid"}>
               {rows.map((p, i) => (
-                <div className="pin-slot" key={p.id}>
-                  <button
-                    className={p.status === "사라짐" ? "card gone" : "card"}
-                    onClick={() => open(p.id)}
-                  >
-                    <div className="cover">
-                      <Picture p={p} art={artMode} />
-                      <Badge p={p} countdown={countdowns[p.id]} now={now} />
-                      {page === 2 && (
-                        <strong className="rank">
-                          {i + 1}
-                          <small>위</small>
-                        </strong>
-                      )}
-                    </div>
-                    <div className="caption">
-                      <h3>
-                        {p.name}
-                        {page === 2 && <span>{p.popularity}점</span>}
-                        {page === 0 && sort === "mix" && p.reason && (
-                          <span>{reason(p)}</span>
-                        )}
-                        {page === 3 && filter === "visited" && p.visited_at && (
-                          <span>방문 {shortDay(p.visited_at)}</span>
-                        )}
-                      </h3>
-                      <MeltTime p={p} now={now} />
-                      <div className="meta">
-                        <MapPin />
-                        <span>{p.area}</span>
-                        <Footprints className={p.visited ? "visited" : ""} />
-                        {p.visits ?? 0}
-                        <Heart className={p.liked ? "liked" : ""} />
-                        {p.hearts}
-                        <MessageCircle />
-                        {p.replies}
-                      </div>
-                    </div>
-                  </button>
-                </div>
+                <PolaroidCard
+                  key={p.id}
+                  p={p}
+                  index={i}
+                  page={page}
+                  sort={sort}
+                  filter={filter}
+                  artMode={artMode}
+                  countdown={countdowns[p.id]}
+                  now={now}
+                  onOpen={open}
+                />
               ))}
             </div>
             {!rows.length && (
@@ -926,7 +963,7 @@ function Village({ initialId, change, travel }) {
                 apply={(c) => {
                   near(c);
                   search("");
-                  close();
+                  close(false);
                 }}
               />
             </Suspense>
@@ -960,7 +997,7 @@ function Village({ initialId, change, travel }) {
               resumed={modal.resumed}
               me={me}
               p={modal.edit}
-              open={open}
+              open={(id) => open(id, true)}
             />
           ) : (
             <Suspense fallback={<p className="lazy-note">불러오는 중…</p>}>

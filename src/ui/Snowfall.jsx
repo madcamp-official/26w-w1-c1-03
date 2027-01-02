@@ -5,11 +5,13 @@ export default function Snowfall() {
   const layer = useRef(null);
   useEffect(() => {
     const node = layer.current;
+    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
     const resize = new ResizeObserver(() => {
       const w = node.clientWidth,
         h = node.clientHeight;
       if (!w || !h) return;
-      const total = Math.min(155, Math.ceil((w * h) / 4300));
+      const cap = w <= 700 ? 32 : 70;
+      const total = Math.min(cap, Math.ceil((w * h) / 9000));
       const flakes = Array.from({ length: total }, () => {
         const el = document.createElement("i");
         const depth = Math.random(),
