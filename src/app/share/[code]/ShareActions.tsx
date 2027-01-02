@@ -76,8 +76,10 @@ export default function ShareActions({
     setStatus("");
     setShowIgOpen(false);
     try {
-      // 1. 이미 준비된 이미지 파일이 있으면 await 없이 OS 공유 시트를 즉시 호출해 사용자 제스처를 유지합니다.
-      if (readyFile && navigator.canShare?.({ files: [readyFile] })) {
+      const mobile = isMobileDevice();
+
+      // 1. 모바일에서 이미 준비된 이미지 파일이 있으면 await 없이 OS 공유 시트를 즉시 호출해 사용자 제스처를 유지합니다.
+      if (mobile && readyFile && navigator.canShare?.({ files: [readyFile] })) {
         await navigator.share({ files: [readyFile] });
         return;
       }
@@ -105,13 +107,13 @@ export default function ShareActions({
         }
       }
 
-      if (file && navigator.canShare?.({ files: [file] })) {
+      if (mobile && file && navigator.canShare?.({ files: [file] })) {
         await navigator.share({ files: [file] });
         return;
       }
 
       // 4. 파일 공유 미지원 모바일 브라우저: 링크 공유 시트라도 열어 DM/카톡 전송 지원
-      if (isMobileDevice() && navigator.share) {
+      if (mobile && navigator.share) {
         await navigator.share({
           title: `${name} · ${brand}`,
           text: subtitle,
@@ -147,13 +149,9 @@ export default function ShareActions({
         }
       }
 
-      const a = document.createElement("a");
-      a.href = downloadSrc;
-      a.download = downloadName;
-      a.click();
       setShowIgOpen(true);
       setStatus(
-        "폴라로이드 사진을 저장했어요! 인스타그램 스토리나 DM에서 사진첩을 열어 올려보세요.",
+        "PC에서는 인스타그램 웹 정책상 자동 전송이 지원되지 않아요. 아래 ‘사진 저장하기’ 후 인스타그램에서 올려주세요.",
       );
     } catch (e: unknown) {
       if ((e as { name?: string })?.name !== "AbortError") {

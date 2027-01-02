@@ -54,6 +54,7 @@ export default function Detail({
     [deleting, setDeleting] = useState(false),
     [confirmCommentId, setConfirmCommentId] = useState(null),
     [visitOpen, setVisitOpen] = useState(false),
+    [pendingVisitPhoto, setPendingVisitPhoto] = useState(null),
     [shareOpen, setShareOpen] = useState(false),
     [shareSvg, setShareSvg] = useState(""),
     [verifying, setVerifying] = useState(""),
@@ -162,28 +163,26 @@ export default function Detail({
       setVerifying("");
     }
   }
-  async function verifyPhoto(e) {
+  function pickVisitPhoto(e) {
     const file = e.target.files?.[0];
     e.target.value = "";
     if (!file) return;
     if (!me.name) return login();
-    if (
-      !confirm(
-        say(
-          "등록 사진과 인증 사진을 Google Gemini에 전송해 같은 눈사람인지 비교할까요? Snowlog는 인증 사진을 저장하지 않아요.",
-        ),
-      )
-    )
-      return;
+    setPendingVisitPhoto(file);
+  }
+  async function confirmVisitPhoto() {
+    if (!pendingVisitPhoto) return;
+    if (!me.name) return login();
     setVerifying("photo");
     try {
-      const photo = await read(file);
-      await act("visit", {
+      const photo = await read(pendingVisitPhoto);
+      const ok = await act("visit", {
         visited: true,
         method: "photo",
         photo,
         consent: true,
       });
+      if (ok) setPendingVisitPhoto(null);
     } catch (err) {
       notify(err);
     } finally {
@@ -417,7 +416,10 @@ export default function Detail({
               disabled={!!verifying}
               className="visit-close"
               aria-label="닫기"
-              onClick={() => setVisitOpen(false)}
+              onClick={() => {
+                setPendingVisitPhoto(null);
+                setVisitOpen(false);
+              }}
             >
               ×
             </button>
@@ -445,11 +447,37 @@ export default function Detail({
                   type="file"
                   accept="image/*"
                   disabled={!!verifying}
-                  onChange={verifyPhoto}
+                  onChange={pickVisitPhoto}
                 />
               </label>
             )}
           </div>
+          {pendingVisitPhoto && (
+            <div className="confirm-bar" role="region" aria-label="방문 사진 전송 동의">
+              <span>
+                {say(
+                  "등록 사진과 방금 고른 사진을 Google Gemini에 전송해 같은 눈사람인지 비교할까요? 인증 사진은 저장하지 않아요.",
+                )}
+              </span>
+              <div className="confirm-btns">
+                <button
+                  type="button"
+                  className="primary"
+                  disabled={!!verifying}
+                  onClick={confirmVisitPhoto}
+                >
+                  {verifying === "photo" ? "확인 중…" : "동의하고 인증"}
+                </button>
+                <button
+                  type="button"
+                  disabled={!!verifying}
+                  onClick={() => setPendingVisitPhoto(null)}
+                >
+                  취소
+                </button>
+              </div>
+            </div>
+          )}
           {(!me.ai || !p.image) && (
             <small>
               {!p.image

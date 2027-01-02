@@ -39,6 +39,16 @@ import { skies } from "../../src/lib/sky.mjs";
 import { snowCover } from "../../src/lib/snowcover.mjs";
 import { randomSnowmanName, randomSandcastleName } from "../../src/lib/names.mjs";
 
+const MAX_ALIVE_AGE_MS = {
+  winter: 30 * 86400000,
+  summer: 7 * 86400000,
+};
+
+function isTooOldToBeAlive(takenMs, season, now = Date.now()) {
+  const limit = MAX_ALIVE_AGE_MS[season === "summer" ? "summer" : "winter"];
+  return Number.isFinite(takenMs) && now - takenMs > limit;
+}
+
 async function sandForecast(p, id) {
   const tide = await readTide(+p.lat, +p.lng, +p.taken);
   const value = predictSand(p, tide);
@@ -156,7 +166,7 @@ async function listPosts(params, uid) {
     "조회 범위를 벗어났어요.",
   );
 
-  if (sort === "mix" && !bounds && filter !== "archive" && !area.trim()) {
+  if (sort === "mix" && !bounds && !personal && !area.trim()) {
     const located = params.lat != null && params.lng != null;
     const lat = Number(params.lat),
       lng = Number(params.lng);
@@ -256,7 +266,7 @@ async function mutatePost(id, uid, b, action, admin = false) {
         : "작성자만 변경할 수 있습니다",
       anyOwner ? 404 : 403,
     );
-    if (action === "history" && old && old.user_id !== uid) {
+    if (action === "history" && old && String(old.user_id) !== String(uid)) {
       check(
         photoBytes,
         "다른 사람의 눈사람 상태를 제보하려면 현장 사진이 필요해요.",
@@ -327,6 +337,12 @@ async function mutatePost(id, uid, b, action, admin = false) {
         const [sido, sigungu] = clean(b.area, 60).split(/\s+/);
         const fields =
           "user_id,name,description,is_maker,source,instagram_url,latitude,longitude,location_source,location_visibility,address,sido,sigungu,height_cm,snow_hardness,status,made_at,sun,shape,gone_at,diameter_cm,site,season,shore";
+        const tooOld = isTooOldToBeAlive(+b.taken, season);
+        const finalStatus = tooOld ? "gone" : st;
+        const goneAt =
+          finalStatus === "gone"
+            ? old?.gone_at || (tooOld ? new Date(+b.taken) : new Date())
+            : null;
         const args = [
           uid,
           name,
@@ -343,11 +359,11 @@ async function mutatePost(id, uid, b, action, admin = false) {
           sigungu,
           +b.size,
           +b.density > 1 ? "hard" : +b.density < 1 ? "soft" : "normal",
-          st,
+          finalStatus,
           new Date(+b.taken),
           +b.sun,
           clean(b.shape, 15),
-          st === "gone" ? old?.gone_at || new Date() : null,
+          goneAt,
           b.diameter ? +b.diameter : null,
           JSON.stringify(siteOptions(b.site)),
           season,
@@ -364,12 +380,12 @@ async function mutatePost(id, uid, b, action, admin = false) {
             ...args,
             id,
           );
-          if (st !== old.status) {
+          if (finalStatus !== old.status) {
             await run(
               "insert into status_logs(snowman_id,user_id,status) values($1,$2,$3)",
               id,
               uid,
-              st,
+              finalStatus,
             );
           }
         } else {
