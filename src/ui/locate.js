@@ -51,7 +51,31 @@ export function warmLocation() {
     .catch(() => {});
 }
 
-export function locate({ visit = false, force = visit, timeout = 3500 } = {}) {
+export function watchLocationPermission(onGranted) {
+  if (typeof navigator === "undefined" || !navigator.permissions?.query)
+    return () => {};
+  let active = true;
+  let permStatus = null;
+  const onChange = () => {
+    if (active && permStatus?.state === "granted") {
+      onGranted();
+    }
+  };
+  navigator.permissions
+    .query({ name: "geolocation" })
+    .then((status) => {
+      if (!active) return;
+      permStatus = status;
+      status.addEventListener("change", onChange);
+    })
+    .catch(() => {});
+  return () => {
+    active = false;
+    permStatus?.removeEventListener("change", onChange);
+  };
+}
+
+export function locate({ visit = false, force = visit, timeout = 5000 } = {}) {
   if (!force) {
     const cached = readCache();
     if (cached) return Promise.resolve(cached);
@@ -66,7 +90,7 @@ export function locate({ visit = false, force = visit, timeout = 3500 } = {}) {
         ),
       );
     if (!navigator.geolocation) return unavailable();
-    const request = () =>
+    const request = (effectiveTimeout = timeout) =>
       navigator.geolocation.getCurrentPosition(
         ({ coords }) => {
           const xy = [coords.latitude, coords.longitude];
@@ -75,7 +99,7 @@ export function locate({ visit = false, force = visit, timeout = 3500 } = {}) {
         },
         unavailable,
         {
-          timeout,
+          timeout: effectiveTimeout,
           enableHighAccuracy: visit,
           maximumAge: force ? 0 : 300000,
         },
@@ -85,11 +109,13 @@ export function locate({ visit = false, force = visit, timeout = 3500 } = {}) {
         .query({ name: "geolocation" })
         .then((status) => {
           if (status.state === "denied") unavailable();
-          else request();
+          // 권한 팝업이 떠 있는 동안(prompt) 사용자가 '허용'을 누르기 전에 타임아웃되지 않도록 넉넉히 기다립니다.
+          else if (status.state === "prompt") request(Math.max(timeout, 20000));
+          else request(timeout);
         })
-        .catch(request);
+        .catch(() => request(Math.max(timeout, 10000)));
     } else {
-      request();
+      request(Math.max(timeout, 10000));
     }
   });
 }
