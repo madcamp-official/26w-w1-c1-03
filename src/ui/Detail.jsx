@@ -106,7 +106,7 @@ export default function Detail({
   async function act(action, data) {
     if (!me.name) return login();
     try {
-      await api(path + "/" + action, data);
+      const res = await api(path + "/" + action, data);
       invalidatePrefetch(path);
       if (action === "comment") {
         type("");
@@ -114,13 +114,14 @@ export default function Detail({
       }
       if (action === "visit") {
         setVisitOpen(false);
+        const cancelled = res?.visited === false || data.visited === false;
         toast(
-          data.visited === false
+          cancelled
             ? "방문 표시를 취소했어요."
             : data.method === "gps"
               ? "GPS 위치 인증으로 방문 도장을 찍었어요!"
               : "사진 인증으로 방문 도장을 찍었어요!",
-          data.visited === false ? "info" : "ok",
+          cancelled ? "info" : "ok",
         );
       }
       reload((x) => x + 1);
@@ -154,7 +155,7 @@ export default function Detail({
     setVerifying("gps");
     try {
       const [lat, lng] = await locate({ visit: true, timeout: 12000 });
-      await act("visit", { method: "gps", lat, lng });
+      await act("visit", { visited: true, method: "gps", lat, lng });
     } catch (e) {
       notify(e);
     } finally {
@@ -177,7 +178,12 @@ export default function Detail({
     setVerifying("photo");
     try {
       const photo = await read(file);
-      await act("visit", { method: "photo", photo, consent: true });
+      await act("visit", {
+        visited: true,
+        method: "photo",
+        photo,
+        consent: true,
+      });
     } catch (err) {
       notify(err);
     } finally {
