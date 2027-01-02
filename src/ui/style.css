@@ -4289,11 +4289,13 @@ form.line button {
   .line {
     margin: 18px 0 12px;
   }
-  .search {
-    width: 156px;
+  /* 안내 글이 다 보이는 폭을 지키고, 제목 옆에 자리가 모자라면 다음 줄로 내려간다 */
+  .line .search {
+    flex: 1 1 216px;
+    width: auto;
   }
   .mypage .search {
-    width: 100%;
+    flex-basis: 100%;
   }
   .mypage h2 {
     flex: 1;
