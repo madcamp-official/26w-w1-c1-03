@@ -4765,6 +4765,11 @@ form.line button {
 }
 
 /* 필터/검색 전환 시 폴라로이드 로딩 스켈레톤 */
+.grid.refreshing {
+  opacity: 0.72;
+  transition: opacity 0.14s ease;
+}
+
 .card.skeleton {
   pointer-events: none;
 }
