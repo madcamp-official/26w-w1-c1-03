@@ -1,5 +1,5 @@
 import Snowfall from "./Snowfall";
-import { locate, cachedLocation } from "./locate";
+import { locate, cachedLocation, watchLocationPermission } from "./locate";
 import { decorate } from "./storybook.mjs";
 import SnowPhoto from "./Photo";
 import { mood, traitsPin } from "./Art";
@@ -182,6 +182,7 @@ export default function SnowMap({
   useEffect(() => {
     let dead = false,
       cleanup,
+      stopPermWatch,
       serial = 0;
     const { pos, pick, open } = current.current,
       container = ref.current;
@@ -201,11 +202,13 @@ export default function SnowMap({
         try {
           const xy = await locate({
             force: !auto,
-            timeout: auto ? 2500 : 4500,
+            timeout: auto ? 5000 : 7000,
           });
           if (dead || id !== version) return;
           last = xy;
+          container.classList.remove("far-view");
           focus(xy, globe);
+          reload.current?.();
           note("");
         } catch {
           if (!dead && id === version) {
@@ -223,6 +226,10 @@ export default function SnowMap({
           }
         }
       }
+      stopPermWatch?.();
+      stopPermWatch = watchLocationPermission(() => {
+        if (!dead) here(false);
+      });
       controls.current = {
         here: () => here(false),
         all: () => {
@@ -317,13 +324,21 @@ export default function SnowMap({
           }).addTo(m);
           if (!current.current.pos) m.setView(xy, 14);
         };
-        if (last) showPickMine(last);
-        else
-          locate({ timeout: 2500 })
+        const locatePickMine = (force = false) =>
+          locate({ force, timeout: 5000 })
             .then((xy) => {
-              if (!dead) showPickMine(xy);
+              if (!dead) {
+                last = xy;
+                showPickMine(xy);
+              }
             })
             .catch(() => {});
+        stopPermWatch?.();
+        stopPermWatch = watchLocationPermission(() => {
+          if (!dead) locatePickMine(true);
+        });
+        if (last) showPickMine(last);
+        else locatePickMine(false);
       }
       if (pos) active.current(pos);
       else
@@ -521,13 +536,21 @@ export default function SnowMap({
             .addTo(m);
           if (!current.current.pos) m.jumpTo({ center: [lng, lat], zoom: 14 });
         };
-        if (last) showPickMine(last);
-        else
-          locate({ timeout: 2500 })
+        const locatePickMine = (force = false) =>
+          locate({ force, timeout: 5000 })
             .then((xy) => {
-              if (!dead) showPickMine(xy);
+              if (!dead) {
+                last = xy;
+                showPickMine(xy);
+              }
             })
             .catch(() => {});
+        stopPermWatch?.();
+        stopPermWatch = watchLocationPermission(() => {
+          if (!dead) locatePickMine(true);
+        });
+        if (last) showPickMine(last);
+        else locatePickMine(false);
       }
       if (open) {
         let mine;
@@ -602,6 +625,7 @@ export default function SnowMap({
       controls.current = null;
       reload.current = null;
       dead = true;
+      stopPermWatch?.();
       cleanup?.();
       active.current = null;
       container?.replaceChildren();
