@@ -7,6 +7,13 @@ import { skyOf } from "./sky";
 import { groups } from "./groups.mjs";
 import { COOL_SPOTS } from "./coolSpots.mjs";
 import { WARM_SPOTS, visibleSpots, spotMapUrl } from "./warmSpots.mjs";
+import {
+  WINTER_FESTIVALS,
+  SUMMER_FESTIVALS,
+  visibleFestivals,
+  festivalMapUrl,
+  festivalSearchUrl,
+} from "./festivals.mjs";
 import React, { useEffect, useRef, useState } from "react";
 
 function iconUrl(p, weather) {
@@ -40,9 +47,13 @@ import { noseOf } from "../lib/noses.mjs";
 import { ripple, seaside } from "./seaside.mjs";
 import { say, seasonal, summer } from "./season";
 
-// 겨울에는 몸 녹일 곳, 여름에는 더위 식힐 곳을 둡니다.
+// 겨울에는 몸 녹일 곳·겨울 축제, 여름에는 더위 식힐 곳·여름 축제를 둡니다.
 const spots = () => (summer() ? COOL_SPOTS : WARM_SPOTS);
 const spotsIn = (box, near) => visibleSpots(box, near, "", spots());
+const festivals = () => (summer() ? SUMMER_FESTIVALS : WINTER_FESTIVALS);
+const festivalsIn = (box) => visibleFestivals(box, festivals());
+const FESTIVAL_ICON =
+  '<path d="M12 3l2.1 5.1L19.5 10l-4.2 3.4 1.4 5.3L12 15.8 7.3 18.7l1.4-5.3L4.5 10l5.4-1.9L12 3Z"/>';
 const SPOT_ICONS = {
   // 붕어빵과 따뜻한 잔
   snack:
@@ -85,6 +96,22 @@ export default function SnowMap({
   const [notice, note] = useState(
     open && !cachedLocation() ? "내 위치를 찾는 중…" : "",
   );
+  const [stack, setStack] = useState([]);
+  const [spot, setSpot] = useState(null);
+  const [festival, setFestival] = useState(null);
+  const [showFestivals, setShowFestivals] = useState(true);
+  const showFestivalsRef = useRef(true);
+  const [visibleRows, setVisibleRows] = useState([]);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [statusFilter, setStatusFilter] = useState("alive_all");
+  const statusFilterRef = useRef("alive_all");
+  const lastFetchedRef = useRef({ rows: [], includeGone: false, render: null });
+  const ref = useRef(),
+    active = useRef(),
+    current = useRef();
+  useEffect(() => {
+    showFestivalsRef.current = showFestivals;
+  }, [showFestivals]);
   useEffect(() => {
     if (isActive) reload.current?.();
   }, [version, isActive]);
@@ -113,6 +140,26 @@ export default function SnowMap({
           controls.current?.focusArea?.(rows.map((p) => [p.lat, p.lng]));
           return;
         }
+        const matchedFestivals = festivals().filter(
+          (f) =>
+            f.area.includes(q) ||
+            f.address.includes(q) ||
+            f.name.includes(q) ||
+            f.highlights.includes(q),
+        );
+        if (matchedFestivals.length > 0) {
+          note("");
+          setShowFestivals(true);
+          controls.current?.focusArea?.(
+            matchedFestivals.map((f) => [f.lat, f.lng]),
+          );
+          if (matchedFestivals.length === 1) {
+            setSpot(null);
+            setStack([]);
+            setFestival(matchedFestivals[0]);
+          }
+          return;
+        }
         const matchedSpots = spots().filter(
           (s) =>
             s.area.includes(q) || s.address.includes(q) || s.name.includes(q),
@@ -134,19 +181,16 @@ export default function SnowMap({
       clearTimeout(t);
     };
   }, [area, open]);
-  const ref = useRef(),
-    active = useRef(),
-    current = useRef();
   useEffect(() => {
     current.current = { pick, open, pos, mark };
   }, [pick, open, pos, mark]);
-  const [stack, setStack] = useState([]);
-  const [spot, setSpot] = useState(null);
-  const [visibleRows, setVisibleRows] = useState([]);
-  const [drawerOpen, setDrawerOpen] = useState(false);
-  const [statusFilter, setStatusFilter] = useState("alive_all");
-  const statusFilterRef = useRef("alive_all");
-  const lastFetchedRef = useRef({ rows: [], includeGone: false, render: null });
+  function toggleFestivals() {
+    const next = !showFestivals;
+    showFestivalsRef.current = next;
+    setShowFestivals(next);
+    if (!next) setFestival(null);
+    reload.current?.();
+  }
   function selectStatusFilter(next) {
     const prevIncludeGone = statusFilterRef.current === "사라짐";
     const nextIncludeGone = next === "사라짐";
@@ -182,7 +226,33 @@ export default function SnowMap({
     el.onclick = (e) => {
       e.stopPropagation();
       setStack([]);
+      setFestival(null);
       setSpot(s);
+    };
+    return el;
+  }
+  function festivalButton(f, near) {
+    const el = document.createElement("button");
+    el.type = "button";
+    el.className = "map-festival" + (near ? " expanded" : "");
+    el.title = `${f.name} (${f.period})`;
+    el.setAttribute(
+      "aria-label",
+      `${f.name} · ${summer() ? "여름" : "겨울"} 축제 보기`,
+    );
+    const icon =
+      '<svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round">' +
+      FESTIVAL_ICON +
+      "</svg>";
+    el.innerHTML = near
+      ? icon + `<span>${f.shortName}</span>`
+      : icon;
+    el.onclick = (e) => {
+      e.stopPropagation();
+      setStack([]);
+      setSpot(null);
+      setDrawerOpen(false);
+      setFestival(f);
     };
     return el;
   }
@@ -212,6 +282,7 @@ export default function SnowMap({
     el.onclick = (e) => {
       e.stopPropagation();
       setSpot(null);
+      setFestival(null);
       if (!near) zoom();
       else if (rows.length > 1) setStack(rows);
       else current.current.open(p.id);
@@ -460,6 +531,23 @@ export default function SnowMap({
                 }),
               );
             }
+            if (showFestivalsRef.current) {
+              for (const f of festivalsIn(box)) {
+                const el = festivalButton(f, near);
+                L.DomEvent.disableClickPropagation(el);
+                group.addLayer(
+                  L.marker([f.lat, f.lng], {
+                    keyboard: false,
+                    zIndexOffset: 50,
+                    icon: L.divIcon({
+                      html: el,
+                      className: "festival-host",
+                      iconSize: near ? [120, 30] : [30, 30],
+                    }),
+                  }),
+                );
+              }
+            }
             for (const g of groups(
               rows,
               (p) => m.latLngToContainerPoint([p.lat, p.lng]),
@@ -490,6 +578,7 @@ export default function SnowMap({
         };
         m.on("click", () => {
           setSpot(null);
+          setFestival(null);
           setStack([]);
           setDrawerOpen(false);
         });
@@ -547,6 +636,7 @@ export default function SnowMap({
       let pin,
         marks = [],
         spotMarks = [],
+        festivalMarks = [],
         failed = false,
         moveTimer = null;
       m.once("load", () =>
@@ -656,12 +746,20 @@ export default function SnowMap({
             if (failed) return;
             marks.forEach((pin) => pin.remove());
             spotMarks.forEach((pin) => pin.remove());
+            festivalMarks.forEach((pin) => pin.remove());
             const near = m.getZoom() >= 11;
             spotMarks = spotsIn(box, near).map((s) =>
               new Marker({ element: spotButton(s) })
                 .setLngLat([s.lng, s.lat])
                 .addTo(m),
             );
+            festivalMarks = showFestivalsRef.current
+              ? festivalsIn(box).map((f) =>
+                  new Marker({ element: festivalButton(f, near) })
+                    .setLngLat([f.lng, f.lat])
+                    .addTo(m),
+                )
+              : [];
             marks = groups(rows, (p) => m.project([p.lng, p.lat]), near).map(
               (g) => {
                 const p = g.rows[0],
@@ -680,6 +778,7 @@ export default function SnowMap({
         };
         m.on("click", () => {
           setSpot(null);
+          setFestival(null);
           setStack([]);
           setDrawerOpen(false);
         });
@@ -735,6 +834,7 @@ export default function SnowMap({
               onClick={() => {
                 setStack([]);
                 setSpot(null);
+                setFestival(null);
                 setDrawerOpen(false);
                 controls.current?.here();
               }}
@@ -746,14 +846,23 @@ export default function SnowMap({
               onClick={() => {
                 setStack([]);
                 setSpot(null);
+                setFestival(null);
                 setDrawerOpen(false);
                 controls.current?.all();
               }}
             >
               전국 보기
             </button>
+            <button
+              type="button"
+              className={"fest-toggle" + (showFestivals ? " on" : "")}
+              aria-pressed={showFestivals}
+              onClick={toggleFestivals}
+            >
+              {summer() ? "여름 축제" : "겨울 축제"}
+            </button>
           </div>
-          {!spot && !stack.length && (
+          {!spot && !festival && !stack.length && (
             <div className={"map-drawer" + (drawerOpen ? " open" : "")}>
               <button
                 type="button"
@@ -805,6 +914,38 @@ export default function SnowMap({
             </div>
           )}
         </>
+      )}
+      {festival && (
+        <aside className="spot-card festival-card" aria-label={festival.name}>
+          <div className="spot-top">
+            <span className="spot-label festival-label">
+              {summer() ? "여름 축제" : "겨울 축제"}
+              <em className="festival-period">{festival.period}</em>
+            </span>
+            <button
+              type="button"
+              className="spot-close"
+              aria-label="닫기"
+              onClick={() => setFestival(null)}
+            >
+              ×
+            </button>
+          </div>
+          <strong>{festival.name}</strong>
+          <p className="festival-highlights">{festival.highlights}</p>
+          <p className="spot-menu">{festival.summary}</p>
+          <div className="spot-foot">
+            <span>{festival.address}</span>
+            <span className="festival-links">
+              <a href={festivalMapUrl(festival)} target="_blank" rel="noreferrer">
+                지도 ↗
+              </a>
+              <a href={festivalSearchUrl(festival)} target="_blank" rel="noreferrer">
+                일정 검색 ↗
+              </a>
+            </span>
+          </div>
+        </aside>
       )}
       {spot && (
         <aside className="spot-card" aria-label={spot.name}>
