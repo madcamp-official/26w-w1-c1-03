@@ -20,15 +20,22 @@ export async function handleSharesGet({ kind, id }) {
 export async function handleSharesWrite({ req, method, path }) {
   if (method !== "POST" || path !== "shares") return null;
   check(
-    Number(req.headers.get("content-length")) < 9000000,
+    Number(req.headers.get("content-length") || 0) < 9000000,
     "파일이 너무 큽니다",
+    413,
   );
   const b = await req.json();
+  check(
+    typeof b?.image === "string" && b.image.length <= 4500000,
+    "공유 이미지 크기가 너무 큽니다",
+    413,
+  );
   const postId = Number(b.postId);
   check(Number.isSafeInteger(postId) && postId > 0);
   const exists = await one("select id from snowmen where id=$1", postId);
   check(exists, "존재하지 않는 게시물입니다", 404);
   const bytes = await photo(b.image);
+  check(bytes.length <= 2 * 1024 * 1024, "공유 이미지 크기가 너무 큽니다", 413);
   const fileId = randomUUID();
   const imageUrl = "/api/photo/" + fileId;
   await mkdir(".uploads", { recursive: true });

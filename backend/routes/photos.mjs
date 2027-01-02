@@ -4,6 +4,7 @@ import { check, filename, one } from "../core.mjs";
 import { illustrate, marker, thumbnail } from "../../src/lib/illustrate.mjs";
 
 const sampleThumbCache = (globalThis.__snowlogSampleThumbs ??= new Map());
+const thumbMemCache = (globalThis.__snowlogThumbMem ??= new Map());
 
 async function getSampleThumb(file, variant) {
   const key = `${variant}:${file}`;
@@ -15,6 +16,26 @@ async function getSampleThumb(file, variant) {
     sampleThumbCache.delete(sampleThumbCache.keys().next().value);
   }
   sampleThumbCache.set(key, body);
+  return body;
+}
+
+async function getCachedThumb(file, variant) {
+  const key = `${variant}:${file}`;
+  const hit = thumbMemCache.get(key);
+  if (hit) {
+    // LRU 갱신
+    thumbMemCache.delete(key);
+    thumbMemCache.set(key, hit);
+    return hit;
+  }
+  const body = await thumbnail(file, variant);
+  // 256KB 이하 작은 썸네일만 최대 48개까지 메모리에 캐시해 디스크 I/O 절감
+  if (body.length <= 262144) {
+    if (thumbMemCache.size >= 48) {
+      thumbMemCache.delete(thumbMemCache.keys().next().value);
+    }
+    thumbMemCache.set(key, body);
+  }
   return body;
 }
 
@@ -79,7 +100,7 @@ export async function handlePhotoGet({ req, kind, id, action, params }) {
     const file = filename(p.image_url);
     const body = p.image_url.startsWith("/samples/")
       ? await getSampleThumb(file, id)
-      : await thumbnail(file, id);
+      : await getCachedThumb(file, id);
     return respondImage(req, body, {
       "Content-Type": id === "art" ? "image/jpeg" : "image/png",
       "Cache-Control": cacheControl,
