@@ -1,14 +1,10 @@
 import type { NextRequest } from "next/server";
+import { forwardToBackend } from "@/lib/backend-client";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const MAX_BODY_BYTES = 10 * 1024 * 1024;
-
-const BACKEND_URL = (
-  process.env.BACKEND_URL ||
-  `http://${process.env.API_HOST || "127.0.0.1"}:${process.env.API_PORT || 4000}`
-).replace(/\/$/, "");
 
 const FORWARD_HEADERS = [
   "accept",
@@ -24,7 +20,9 @@ const FORWARD_HEADERS = [
   "x-forwarded-for",
 ];
 
-async function readBoundedBody(req: NextRequest): Promise<Uint8Array | undefined> {
+async function readBoundedBody(
+  req: NextRequest,
+): Promise<Uint8Array | undefined> {
   const declared = Number(req.headers.get("content-length"));
   if (Number.isFinite(declared) && declared > MAX_BODY_BYTES) {
     throw Object.assign(new Error("파일이 너무 큽니다"), { status: 413 });
@@ -59,7 +57,6 @@ async function readBoundedBody(req: NextRequest): Promise<Uint8Array | undefined
 }
 
 async function proxy(req: NextRequest) {
-  const target = `${BACKEND_URL}${req.nextUrl.pathname}${req.nextUrl.search}`;
   const headers = new Headers();
   for (const name of FORWARD_HEADERS) {
     const value = req.headers.get(name);
@@ -84,56 +81,11 @@ async function proxy(req: NextRequest) {
     }
   }
 
-  try {
-    const upstream = await fetch(target, {
-      method: req.method,
-      headers,
-      body: body ? Buffer.from(body) : undefined,
-      redirect: "manual",
-      cache: "no-store",
-    });
-
-    const outHeaders = new Headers();
-    const setCookies =
-      typeof upstream.headers.getSetCookie === "function"
-        ? upstream.headers.getSetCookie()
-        : [];
-    upstream.headers.forEach((value, key) => {
-      const lower = key.toLowerCase();
-      if (
-        lower === "set-cookie" ||
-        lower === "transfer-encoding" ||
-        lower === "connection" ||
-        lower === "content-encoding"
-      ) {
-        return;
-      }
-      outHeaders.set(key, value);
-    });
-    for (const cookie of setCookies) {
-      outHeaders.append("set-cookie", cookie);
-    }
-
-    return new Response(upstream.body, {
-      status: upstream.status,
-      statusText: upstream.statusText,
-      headers: outHeaders,
-    });
-  } catch (e) {
-    console.error("[proxy] 백엔드 API 연결 실패:", e);
-    return new Response(
-      JSON.stringify({
-        error: "백엔드 API 서버에 연결할 수 없습니다. 잠시 후 다시 시도해 주세요.",
-      }),
-      {
-        status: 502,
-        headers: {
-          "Content-Type": "application/json; charset=utf-8",
-          "Cache-Control": "no-store",
-        },
-      },
-    );
-  }
+  return forwardToBackend(req.nextUrl.pathname, req.nextUrl.search, {
+    method: req.method,
+    headers,
+    body,
+  });
 }
 
 export {
