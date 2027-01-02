@@ -239,34 +239,55 @@ export const DRIFT = picture(
   110,
   42,
   `<path d="M3 39Q0 24 15 20Q24 7 38 15Q48 6 58 14Q70 6 78 15Q92 9 97 21Q110 25 107 39Z" fill="#fff" ${K}/><path d="M22 28q5-4 10 0M78 27q5-4 10 0M50 31q4-3 8 0" fill="none" stroke="#a9c4d4" stroke-width="2.5" stroke-linecap="round"/>`,
+  ' preserveAspectRatio="none"',
 );
-// 눈사람 그림 위에 그대로 겹치는 기둥과 두 팔. 기둥은 위쪽이 오른쪽으로 기울고(LEAN도),
-// 왼팔은 몸 앞을 가로질러 아래를, 오른팔은 굽혀 위를 감싸 쥡니다.
+// 눈사람 그림의 둥근 밑을 잘라 바닥에 납작하게 앉힙니다. 그림 높이는 너비의 0.88배가 됩니다.
+const seats = new Map();
+export function seated(url) {
+  if (!seats.has(url)) {
+    const svg = decodeURIComponent(url.slice(url.indexOf(",") + 1))
+      .replace('viewBox="-15 -15 430 430"', 'viewBox="-15 -15 430 378"')
+      .replace(
+        /^(<svg[^>]*>)([\s\S]*)<\/svg>$/,
+        (_, open, body) =>
+          `${open}<clipPath id="seat"><path d="M-15 -15H415V358H-15Z"/></clipPath><g clip-path="url(#seat)">${body}</g><path d="M93 358H307" stroke="#1b1a1c" stroke-width="9" stroke-linecap="round"/></svg>`,
+      );
+    seats.set(
+      url,
+      "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg),
+    );
+  }
+  return seats.get(url);
+}
+// 눈사람 그림 위에 그대로 겹치는 기둥과 두 팔. 기둥은 위쪽이 오른쪽으로 기울고 끝이 같은 바닥에 닿습니다.
+// 왼팔은 몸 앞을 가로질러 아래를, 오른팔은 기둥 뒤에서 살짝 나와 위를 쥡니다. 손은 동그란 주먹입니다.
 const INK = 'stroke="#1b1a1c" stroke-linejoin="round" stroke-linecap="round"';
-const LEAN = 10;
-const poleX = (y) => 64 + (97 - y) * Math.tan((LEAN * Math.PI) / 180);
-const fist = (y, side, mitten) =>
-  `<g transform="translate(${poleX(y)} ${y}) rotate(${LEAN}) scale(${side} 1)"><path d="M-10 -5.5Q-3 -8 5 -7.5Q10 -7 9.8 -3.5Q11 0 9.8 3.5Q10 7.5 5 7.5Q-3 8 -10 5.500Z" fill="${mitten}" ${INK} stroke-width="2.8"/><path d="M9.5 -2.500H3.500M9.5 2.500H3.5" ${INK} stroke-width="2"/><path d="M-8 -5Q-5 -10.5 1 -9.5Q4 -8 1 -5.5Q-3 -4 -6 -2" fill="${mitten}" ${INK} stroke-width="2.4"/><rect x="-14" y="-6.5" width="5" height="13" rx="2.2" fill="#fff" ${INK} stroke-width="2.4"/></g>`;
+const GROUND = 86.7;
+const poleX = (y) => 65.5 + (GROUND - y) * Math.tan(Math.PI / 18);
+const fist = (y) =>
+  `<circle cx="${poleX(y)}" cy="${y}" r="7.6" fill="#fff" ${INK} stroke-width="2.8"/>`;
 // 어깨 쪽 끝은 테두리를 남기지 않아 몸에서 이어져 나온 것처럼 보입니다.
-const arm = (d, from, sleeve) =>
-  `<path d="${d}" fill="none" ${INK} stroke-width="13"/><path d="${d}" fill="none" stroke="${sleeve}" stroke-width="7.5" stroke-linecap="round"/><circle cx="${from[0]}" cy="${from[1]}" r="5.8" fill="${sleeve}"/>`;
+const arm = (d, [x, y], sleeve) =>
+  `<path d="${d}" fill="none" ${INK} stroke-width="12"/><path d="${d}" fill="none" stroke="${sleeve}" stroke-width="6.6" stroke-linecap="round"/><circle cx="${x}" cy="${y}" r="5.2" fill="${sleeve}"/>`;
 const grips = new Map();
-export function grip(mitten, sleeve = "#fff") {
-  const key = mitten + sleeve;
-  if (!grips.has(key))
+export function grip(sleeve = "#fff") {
+  if (!grips.has(sleeve)) {
+    const side = (dx) =>
+      `${poleX(-20) + dx} -20L${poleX(GROUND) + dx} ${GROUND}`;
     grips.set(
-      key,
+      sleeve,
       picture(
         100,
-        100,
-        arm("M73 73Q88 79 88 70Q87 62 80 61", [72, 73], sleeve) +
-          `<g transform="rotate(${LEAN} 64 97)"><path d="M58.5 -20H69.500V97H58.500Z" fill="#b57c48" ${INK} stroke-width="3"/><path d="M66 -20V95" stroke="#94622f" stroke-width="2.6"/><path d="M61.5 22v12M61.5 88v6" stroke="#94622f" stroke-width="1.5"/></g>` +
-          fist(61, -1, mitten) +
-          arm("M31 74Q38 88 54 82", [31, 73], sleeve) +
-          fist(80, 1, mitten),
+        88,
+        arm("M73 67Q79 64 75 57", [72, 67], sleeve) +
+          `<path d="M${side(-5.5)}H${poleX(GROUND) + 5.5}L${poleX(-20) + 5.5} -20Z" fill="#b57c48" ${INK} stroke-width="3"/><path d="M${side(2)}" stroke="#94622f" stroke-width="2.4"/>` +
+          fist(54) +
+          arm("M31 70Q41 81 59 73", [31, 69], sleeve) +
+          fist(71),
       ),
     );
-  return grips.get(key);
+  }
+  return grips.get(sleeve);
 }
 // 나무판 두 장을 이어 못을 박은 표지판. 글자 길이에 맞춰 늘어납니다.
 const V = 'vector-effect="non-scaling-stroke"';
@@ -299,8 +320,8 @@ const SHAKES = [
     [18, 28, 2],
     [114, 26, 3],
     [123, 32, 2],
-    [25, 78, 1],
-    [116, 76, 1],
+    [24, 66, 1],
+    [117, 68, 1],
   ],
 ];
 export const BRR = SHAKES.map((lines) => {
