@@ -84,7 +84,7 @@ function applyStatusFilter(rows, statusFilter) {
 }
 
 // 휴대폰에서 아래쪽 색 설명이 제주도를 가리지 않게 비워 두는 높이
-const snowKeySpace = () => (innerWidth <= 600 ? 160 : undefined);
+const snowKeySpace = () => (innerWidth <= 600 ? 222 : undefined);
 const plainPin = () =>
   summer() ? "/sand/pins/hello-pebble.png" : "/pins/hello.png";
 export default function SnowMap({

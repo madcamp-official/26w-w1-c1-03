@@ -6020,30 +6020,50 @@ form.line button {
   font-size: 12.5px;
   font-weight: 650;
 }
-.snow-cover-key ul {
-  display: grid;
-  gap: 3px;
-  margin: 0 0 5px;
-  padding: 0;
-  list-style: none;
+.snow-cover-key {
+  width: 232px;
 }
-.snow-cover-key li {
+.snow-days {
   display: flex;
-  align-items: center;
-  gap: 7px;
+  gap: 3px;
+  margin-bottom: 7px;
 }
-.snow-cover-key i {
-  width: 18px;
-  height: 12px;
-  border: 1.5px solid #8f3f2a;
-  border-radius: 4px;
+.snow-days button {
+  flex: 1;
+  min-width: 0;
+  min-height: 32px;
+  padding: 4px 2px;
+  border: 1.5px solid transparent;
+  border-radius: 10px;
+  background: #f4e9d6;
+  color: var(--ink);
+  font-size: 12.5px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.snow-days button[aria-pressed="true"] {
+  border-color: var(--ink);
+  background: #fbd88c;
 }
 .snow-cover-key p {
-  margin: 0;
+  margin: 0 0 6px;
+}
+.snow-bar i {
+  display: block;
+  height: 11px;
+  border: 1.5px solid #8f3f2a;
+  border-radius: 5px;
+}
+.snow-bar span {
+  display: flex;
+  justify-content: space-between;
+  margin: 2px 0 4px;
+  font-size: 11.5px;
 }
 .snow-cover-key small {
   display: block;
   font-size: 11px;
+  line-height: 1.35;
 }
 @media (max-width: 600px) {
   .snow-cover {
@@ -6070,18 +6090,6 @@ form.line button {
     z-index: 3;
     padding: 6px 10px;
     font-size: 11.5px;
-  }
-  .snow-cover-key ul {
-    display: flex;
-    gap: 9px;
-    margin-bottom: 3px;
-  }
-  .snow-cover-key li {
-    gap: 4px;
-    white-space: nowrap;
-  }
-  .snow-cover-key i {
-    width: 13px;
   }
 }
 .snow-view .map-status-filters,

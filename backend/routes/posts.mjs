@@ -464,7 +464,7 @@ export async function handlePostsGet({ path, kind, id, params, session }) {
   }
 
   if (path === "snow-cover") {
-    return json((await snowCover()) ?? { at: null, depths: null });
+    return json((await snowCover()) ?? { at: null });
   }
 
   if (path === "countdown") {
