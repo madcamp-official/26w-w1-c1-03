@@ -6327,12 +6327,10 @@ form.line button {
   line-height: 1.05;
   color: var(--ink);
 }
-/* --body는 눈사람 그림 크기. 표지판 아래로 몸과 기둥이 이만큼 내려옵니다. */
+/* --body는 눈사람 그림 크기. 표지판 아래로 몸과 기둥이 이만큼 내려옵니다.
+   --grow는 전국 보기에서 0, 시·군이 보이는 단계부터 1로, 확대하는 동안 이어서 바뀝니다. */
 .map .snow-holder {
-  --body: 78px;
-}
-.map .snow-holder.far {
-  --body: 58px;
+  --body: calc(58px + 20px * var(--grow, 1));
 }
 .snow-holder .holder {
   position: absolute;
@@ -6491,23 +6489,24 @@ form.line button {
   }
 }
 @media (max-width: 600px) {
-  .map .snow-holder.far {
-    --body: 39px;
+  .map .snow-holder {
+    --body: calc(39px + 39px * var(--grow, 1));
   }
-  .snow-holder.far .board {
-    min-width: 44px;
-    padding: 5px 6px 5px;
+  .snow-holder .board {
+    min-width: calc(44px + 22px * var(--grow, 1));
+    padding: calc(5px + 2px * var(--grow, 1)) calc(6px + 5px * var(--grow, 1))
+      calc(5px + 3px * var(--grow, 1));
   }
-  .snow-holder.far small {
+  .snow-holder small {
     margin-bottom: 3px;
-    font-size: 10px;
+    font-size: calc(10px + 1.5px * var(--grow, 1));
   }
   /* 좁은 화면의 전국 보기에서는 "얼마나"만 크게 적습니다. */
   .snow-holder.far b i {
     display: none;
   }
-  .snow-holder.far b {
-    font-size: 14px;
+  .snow-holder b {
+    font-size: calc(14px + 1px * var(--grow, 1));
   }
   .snow-cover-key p {
     margin-bottom: 2px;
