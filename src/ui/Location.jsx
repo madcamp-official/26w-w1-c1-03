@@ -1,6 +1,7 @@
 import React, { useRef, useState } from "react";
 import { LocateFixed, MapPin } from "lucide-react";
 import SnowMap from "./Map";
+import PlaceSearch from "./PlaceSearch";
 
 import { locate } from "./locate";
 import { say } from "./season";
@@ -35,6 +36,14 @@ export function FeedLocation({ center, apply }) {
         <LocateFixed />
         현재 위치 사용
       </button>
+      <PlaceSearch
+        onPick={(item) => {
+          seq.current++;
+          source(false);
+          select([item.lat, item.lng]);
+          note(`선택한 위치: ${item.name}`);
+        }}
+      />
       <SnowMap
         pos={point}
         pick={(xy) => {

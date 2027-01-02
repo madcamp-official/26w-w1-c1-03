@@ -11,6 +11,7 @@ import { say, summer } from "./season";
 import { toast } from "./toast";
 import { EraseToggle, MaskBrush } from "./Retouch.jsx";
 import { eraseMask, erasePeople, rememberErase, wantsErase } from "./retouch.js";
+import PlaceSearch from "./PlaceSearch";
 import { api, Picture, read, notify } from "./main";
 
 const SnowMap = lazy(() => import("./Map"));
@@ -416,6 +417,9 @@ export default function Editor({ me, p, open, resumed }) {
           지도에서 선택
         </button>
       </div>
+      <PlaceSearch
+        onPick={(item) => position([item.lat, item.lng], false)}
+      />
       <Suspense fallback={<p className="lazy-note">지도를 불러오는 중…</p>}>
         <SnowMap
           pick={(x) => position(x)}

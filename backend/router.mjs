@@ -34,6 +34,8 @@ export async function handleApi(req) {
     if (method === "GET") {
       if (path === "area") {
         checkRateLimit("area", req, 30, 60000);
+      } else if (path === "places") {
+        checkRateLimit("places", req, 30, 60000);
       } else if (path === "notifications") {
         checkRateLimit("notif", req, 60, 60000);
       }

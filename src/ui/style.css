@@ -4198,7 +4198,8 @@ form.line button {
   .search input,
   .share-url-input,
   .guest-form input,
-  .local-auth-form input {
+  .local-auth-form input,
+  .place-search-field input {
     font-size: 16px;
   }
   .studio-memo {
@@ -4829,6 +4830,139 @@ form.line button {
 }
 
 /* 지도 하단 '이 화면 눈사람 목록' 접이식 드로어 */
+.place-search {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0 0 10px;
+}
+
+.place-search-row {
+  display: flex;
+  align-items: stretch;
+  gap: 6px;
+}
+
+.place-search-field {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 10px;
+  background: var(--surface);
+  border: 2px solid var(--ink);
+  border-radius: 12px;
+}
+
+.place-search-field:focus-within {
+  border-color: var(--carrot);
+  box-shadow: 0 0 0 3px rgba(242, 112, 61, 0.2);
+}
+
+.place-search-field > svg.lucide {
+  color: var(--muted);
+  width: 16px;
+  height: 16px;
+}
+
+.place-search-field input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  padding: 9px 0;
+  margin: 0;
+  font-size: 14px;
+  box-shadow: none;
+}
+
+.place-search-field input:focus {
+  box-shadow: none;
+}
+
+.place-search-clear {
+  flex: none;
+  padding: 4px;
+  min-width: 26px;
+  min-height: 26px;
+  border-radius: 999px;
+  color: var(--muted);
+}
+
+.place-search-btn {
+  flex: none;
+  padding: 8px 14px;
+  border-radius: 12px;
+  font-size: 13.5px;
+  white-space: nowrap;
+}
+
+.place-search-list {
+  list-style: none;
+  margin: 0;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  background: var(--surface);
+  border: 2px solid var(--ink);
+  border-radius: 14px;
+  box-shadow: 0 4px 0 var(--ink);
+  max-height: 210px;
+  overflow-y: auto;
+}
+
+.place-search-item {
+  width: 100%;
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-start;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  text-align: left;
+  white-space: normal;
+}
+
+.place-search-item:hover {
+  background: var(--butter);
+}
+
+.place-search-item > svg.lucide {
+  margin-top: 2px;
+  width: 15px;
+  height: 15px;
+  color: var(--carrot);
+}
+
+.place-search-item > span {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.place-search-item strong {
+  font-size: 13.5px;
+  font-weight: 750;
+  color: var(--ink);
+}
+
+.place-search-item small {
+  margin: 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.place-search-empty {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--muted);
+  font-weight: 600;
+}
+
 .map-drawer {
   position: absolute;
   left: 12px;
