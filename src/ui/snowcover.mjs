@@ -1,11 +1,11 @@
 // 눈 쌓인 시·군을 깊이에 따라 네 단계로 칠합니다.
 export const SNOW_LEVELS = [
-  { from: 1, color: "#fbd88c", label: "1~4" },
-  { from: 5, color: "#f4a95c", label: "5~9" },
-  { from: 10, color: "#dd6a3c", label: "10~19" },
-  { from: 20, color: "#a02c36", label: "20cm 이상" },
+  { from: 1, color: "#fdeaae", label: "1~4" },
+  { from: 5, color: "#fbcf7a", label: "5~9" },
+  { from: 10, color: "#f5aa4c", label: "10~19" },
+  { from: 20, color: "#e67e22", label: "20cm 이상" },
 ];
-const LINE = "#8f3f2a";
+const LINE = "#9a5a1e";
 export const snowLevel = (cm) =>
   SNOW_LEVELS.findLast((l) => cm >= l.from) ?? null;
 
@@ -95,7 +95,7 @@ export function atlasSnow(map) {
         "symbol-sort-key": ["-", 0, ["get", "cm"]],
       },
       paint: {
-        "text-color": "#5e1f17",
+        "text-color": "#5a3410",
         "text-halo-color": "#ffffff",
         "text-halo-width": 2.2,
       },
