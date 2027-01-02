@@ -1,7 +1,7 @@
 import { emoticonUrl } from "./emoticon.mjs";
-import { DRIFT, HELP, iconOf, LOCALS } from "./snowLocals.mjs";
+import { BRR, DRIFT, HELP, iconOf, LOCALS } from "./snowLocals.mjs";
 
-// 눈 지도에서 cm 판넬을 들고 서 있는 눈사람들. 차림과 소품은 지역마다 다릅니다.
+// 눈 지도에서 나무 표지판을 들고 서 있는 눈사람들. 차림과 소품은 지역마다 다릅니다.
 const MITTENS = ["#d9534f", "#3f8f5f", "#f2b63c", "#4c86c6", "#8a63b5"];
 // 기상청 대설경보 기준(20cm)만큼 쌓이면 눈사람도 파묻힙니다.
 export const BURIED = 20;
@@ -18,7 +18,7 @@ const hash = (text) => {
   for (const c of text) n = (Math.imul(n, 31) + c.codePointAt(0)) >>> 0;
   return n;
 };
-function look(group, n, cm) {
+function look({ group, look: n, cm, air }) {
   const { looks } = LOCALS[group];
   const moods = MOODS.find(([from]) => cm >= from)[1];
   return emoticonUrl({
@@ -26,38 +26,52 @@ function look(group, n, cm) {
     mood: moods[n % moods.length],
     leftArm: "none",
     rightArm: "none",
-    ...(isBuried(cm) && { brows: "worried" }),
+    // 몹시 추우면 이를 딱딱 부딪칩니다.
+    ...(shiver(air) > 2 && { mood: "calm", mouth: "teeth", brows: "worried" }),
+    ...(isBuried(cm) && {
+      mood: moods[n % moods.length],
+      mouth: undefined,
+      brows: "worried",
+    }),
   });
 }
-export const speech = ({ name, group, cm }, plus) =>
-  isBuried(cm)
-    ? HELP[hash(name) % HELP.length]
-    : LOCALS[group].say[plus ? 2 : cm >= 10 ? 1 : 0];
+// 표지판 글: [얼마나, 왔어요]. 눈 깊이는 네 단계로만 말합니다(5cm는 대설주의보 기준).
+const STEPS = [5, 10, BURIED];
+export function phrase({ group, cm }, later) {
+  const { amount, came, coming } = LOCALS[group];
+  const step = STEPS.filter((from) => Math.round(cm) >= from).length;
+  return [amount[step], later ? coming : came];
+}
+// 추울수록 더 떱니다: 영하, 영하 5도, 한파주의보(-12도)와 한파경보(-15도) 기준.
+const COLD = [0, -5, -12, -15];
+export const shiver = (air) =>
+  air == null ? 0 : COLD.filter((from) => Math.round(air) <= from).length;
+const help = (name) => HELP[hash(name) % HELP.length];
 
-// 도처럼 큰 지역은 정해 둔 자리에 세우고, 그 안에서 가장 깊은 곳의 값을 듭니다.
+// 도처럼 큰 지역은 정해 둔 자리에 세우고, 그 안에서 눈이 가장 깊은 곳을 말합니다.
 const GROUPS = {
-  수도권: [37.5, 126.95],
+  수도권: [37.5, 126.9],
   강원: [37.85, 128.4],
   충북: [36.8, 127.75],
-  충남: [36.6, 126.45],
+  충남: [36.6, 126.35],
   전북: [35.68, 127.2],
   전남: [34.8, 126.55],
-  경북: [36.5, 129.1],
-  경남: [35.3, 128.6],
+  경북: [36.45, 129.3],
+  경남: [35.3, 128.75],
   제주: [33.3, 126.55],
   울릉: [37.5, 130.86],
 };
-export function groupSpots(regions, field) {
+export function groupSpots(regions, field, chill) {
   const best = new Map();
   for (const { properties: p } of regions) {
     const cm = field(p.lat, p.lng);
-    if (cm != null && !(best.get(p.group) >= cm)) best.set(p.group, cm);
+    if (cm != null && !(best.get(p.group)?.cm >= cm))
+      best.set(p.group, { cm, air: chill?.(p.lat, p.lng) ?? null });
   }
-  return [...best].map(([name, cm]) => ({
+  return [...best].map(([name, value]) => ({
     name,
     group: name,
-    note: name === "울릉" ? "" : " 최대",
-    cm,
+    ...value,
     lat: GROUPS[name][0],
     lng: GROUPS[name][1],
   }));
@@ -118,18 +132,24 @@ export function pickSpots(
   return chosen;
 }
 
-export function crewElement(spot, { plus, size, zoom }) {
+export function crewElement(spot, { later, size, zoom }) {
   const el = document.createElement("button");
   el.type = "button";
   const buried = isBuried(spot.cm);
   el.className = `snow-holder ${size}${buried ? " buried" : ""}`;
-  const cm = (plus ? "+" : "") + Math.round(spot.cm) + "cm",
+  const [amount, ending] = phrase(spot, later),
     { icons } = LOCALS[spot.group],
     seed = hash(spot.name);
   el.setAttribute(
     "aria-label",
-    `${spot.name}${spot.note ?? ""} ${cm}${buried ? ", 눈에 파묻힘" : ""}${zoom ? ", 확대하기" : ""}`,
+    `${spot.name}, 눈이 ${amount} ${ending}${buried ? ", 눈에 파묻힘" : ""}${zoom ? ", 확대하기" : ""}`,
   );
+  const shake = shiver(spot.air);
+  if (shake) {
+    el.classList.add("cold-" + shake);
+    el.style.setProperty("--start", -(seed % 90) / 100 + "s");
+  }
+  el.style.setProperty("--lean", (seed % 5) - 2 + "deg");
   el.style.setProperty("--mitten", MITTENS[seed % MITTENS.length]);
   const make = (tag, text, className) => {
     const node = document.createElement(tag);
@@ -144,24 +164,29 @@ export function crewElement(spot, { plus, size, zoom }) {
     return img;
   };
   const board = make("span", "", "board"),
-    name = make("small", spot.name);
-  if (spot.note) name.append(make("i", spot.note));
+    words = make("b", amount);
+  words.append(make("i", " " + ending));
   board.append(
-    name,
-    make("b", cm),
+    make("small", spot.name),
+    words,
     picture(
       iconOf(icons[size === "far" ? 0 : seed % icons.length]),
       "souvenir",
     ),
   );
-  const bubble = make("em", speech(spot, plus));
-  bubble.setAttribute("aria-hidden", "true");
   el.append(
-    picture(look(spot.group, spot.look, spot.cm), "holder"),
+    picture(look(spot), "holder"),
+    ...(shake > 2 ? [picture(BRR, "brr")] : []),
     ...(buried ? [picture(DRIFT, "drift")] : []),
+    make("span", "", "post"),
     board,
-    bubble,
   );
+  // 표지판에 할 말이 적혀 있으니 말풍선은 파묻힌 눈사람만 띄웁니다.
+  if (buried) {
+    const bubble = make("em", help(spot.name));
+    bubble.setAttribute("aria-hidden", "true");
+    el.append(bubble);
+  }
   if (zoom)
     el.onclick = (e) => {
       e.stopPropagation();

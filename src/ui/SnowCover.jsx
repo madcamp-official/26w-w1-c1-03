@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { Snowflake } from "lucide-react";
-import { loadSnowCover, snowColor, snowScene } from "./snowcover.mjs";
+import { loadSnowCover, snowScene } from "./snowcover.mjs";
 
 const minute = 60000;
 const korean = (options) => {
@@ -16,13 +16,7 @@ const clock = korean({ month: "long", day: "numeric", hour: "numeric" }),
 const today = () =>
   new Date(Date.now() + 9 * 60 * minute).toISOString().slice(0, 10);
 const noon = (day) => new Date(day + "T12:00:00+09:00");
-// 색 막대에 cm 눈금을 같은 간격으로 적습니다.
-const TICKS = [1, 5, 10, 20];
-const BAR = `linear-gradient(90deg, ${[...TICKS, 40]
-  .map((cm, i) => `rgb(${snowColor(cm)}) ${i * 25}%`)
-  .join(", ")})`;
-
-// 눈 쌓인 곳 지도로 바꾸는 단추와 날짜 고르기, 색 설명
+// 눈 쌓인 곳 지도로 바꾸는 단추와 날짜 고르기
 export default function SnowCover({ on, toggle, active, show }) {
   const [cover, setCover] = useState(null);
   const [failed, setFailed] = useState(false);
@@ -112,19 +106,9 @@ export default function SnowCover({ on, toggle, active, show }) {
                 {scene.empty &&
                   (picked ? " · 1cm 이상 예보 없음" : " · 1cm 넘는 곳 없음")}
               </p>
-              <div className="snow-bar" aria-hidden="true">
-                <i style={{ background: BAR }} />
-                <span>
-                  {TICKS.map((cm) => (
-                    <b key={cm}>{cm}</b>
-                  ))}
-                  <b>cm+</b>
-                </span>
-              </div>
               <small>
                 {clock(cover.at)} 기준 · 9km 간격 {picked ? "예보" : "추정"}
-                <br />
-                도는 그 안에서 가장 깊은 값이에요
+                <br />도 표지판은 눈이 가장 많은 곳 기준이에요
               </small>
             </>
           ) : (

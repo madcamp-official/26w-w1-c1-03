@@ -14,25 +14,31 @@ const FILE = ".uploads/snow-cover.json";
 export const koreanDay = (t) =>
   new Date(t + 9 * hour).toISOString().slice(0, 10);
 
-// 지금 깊이와, 오늘(남은 시간)부터 닷새 동안 날마다 새로 올 눈. 모두 mm 정수이고 모르면 null입니다.
+// 지금과, 오늘(남은 시간)부터 닷새 동안 날마다의 눈과 기온. 모르면 null입니다.
+// snow는 지금 깊이와 그날 새로 올 눈(mm), cold는 지금 기온과 그날 최저 기온(0.1도)입니다.
 export function readCell(body, now) {
-  const depth = body.current?.snow_depth,
-    { time = [], snowfall = [] } = body.hourly ?? {};
-  const days = Array.from({ length: DAYS }, (_, d) => {
+  const { snow_depth: depth, temperature_2m: air } = body.current ?? {},
+    { time = [], snowfall = [], temperature_2m: airs = [] } = body.hourly ?? {};
+  const snow = [Number.isFinite(depth) ? Math.round(depth * 1000) : null],
+    cold = [Number.isFinite(air) ? Math.round(air * 10) : null];
+  for (let d = 0; d < DAYS; d++) {
     const day = koreanDay(now + d * 24 * hour);
     let cm = 0,
-      hours = 0;
+      hours = 0,
+      low = Infinity;
     time.forEach((s, i) => {
       // 시간별 강설은 그 시각까지 한 시간 동안 온 양입니다.
       const end = s * 1000;
       if (end <= now || koreanDay(end - 1) !== day) return;
+      if (Number.isFinite(airs[i])) low = Math.min(low, airs[i]);
       if (!Number.isFinite(snowfall[i])) return;
       cm += snowfall[i];
       hours++;
     });
-    return hours ? Math.round(cm * 10) : null;
-  });
-  return [Number.isFinite(depth) ? Math.round(depth * 1000) : null, ...days];
+    snow.push(hours ? Math.round(cm * 10) : null);
+    cold.push(low < Infinity ? Math.round(low * 10) : null);
+  }
+  return { snow, cold };
 }
 
 export function snowCoverReader({
@@ -53,8 +59,8 @@ export function snowCoverReader({
         latitude: part.map((n) => cells[n][2]).join(),
         longitude: part.map((n) => cells[n][3]).join(),
         models: "ecmwf_ifs",
-        current: "snow_depth",
-        hourly: "snowfall",
+        current: "snow_depth,temperature_2m",
+        hourly: "snowfall,temperature_2m",
         forecast_days: DAYS + 1,
         timeformat: "unixtime",
       });
@@ -71,10 +77,12 @@ export function snowCoverReader({
   const pack = (values, now, partial) => ({
     at: now,
     partial,
-    now: values.map((v) => v?.[0] ?? null),
+    now: values.map((v) => v?.snow[0] ?? null),
+    cold: values.map((v) => v?.cold[0] ?? null),
     days: Array.from({ length: DAYS }, (_, d) => ({
       day: koreanDay(now + d * 24 * hour),
-      snow: values.map((v) => v?.[d + 1] ?? null),
+      snow: values.map((v) => v?.snow[d + 1] ?? null),
+      cold: values.map((v) => v?.cold[d + 1] ?? null),
     })),
   });
   async function read(request, now, first) {
@@ -82,7 +90,7 @@ export function snowCoverReader({
       half = (odd) =>
         cells.flatMap(([x, y], n) => ((x + y) % 2 === odd ? [n] : []));
     await ask(half(0), values, request, now);
-    if (values.every((v) => v?.[0] == null)) throw Error("no snow data");
+    if (values.every((v) => v?.snow[0] == null)) throw Error("no snow data");
     // 처음에는 절반만으로 먼저 보여 주고, 지난 값이 있으면 다 받은 뒤에 바꿉니다.
     if (!usable(now)) saved = pack(values, now, true);
     first();
@@ -101,7 +109,7 @@ export function snowCoverReader({
       await (loading ??= readFile(file, "utf8")
         .then((text) => {
           const kept = JSON.parse(text);
-          if (kept.now?.length === cells.length) saved = kept;
+          if (kept.cold?.length === cells.length) saved = kept;
         })
         .catch(() => {})); // 처음이면 파일이 없습니다.
     const stale = !saved || saved.partial || now - saved.at >= fresh;

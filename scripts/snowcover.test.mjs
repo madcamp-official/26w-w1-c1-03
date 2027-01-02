@@ -3,11 +3,11 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { SNOW_CELLS, GRID } from "../src/lib/snowGrid.mjs";
 import { readCell, snowCoverReader } from "../src/lib/snowcover.mjs";
-import { groupSpots, pickSpots, speech } from "../src/ui/snowCrew.mjs";
+import { groupSpots, phrase, pickSpots, shiver } from "../src/ui/snowCrew.mjs";
 import { SWIMMERS } from "../src/ui/snowSea.mjs";
-import { HELP, iconOf, LOCALS } from "../src/ui/snowLocals.mjs";
+import { iconOf, LOCALS } from "../src/ui/snowLocals.mjs";
 import { normalize } from "../src/lib/snowmoji.mjs";
-import { snowColor, snowField, snowyAreas } from "../src/ui/snowcover.mjs";
+import { snowField, snowScene } from "../src/ui/snowcover.mjs";
 
 const read = (path) =>
   JSON.parse(readFileSync(new URL("../public/" + path, import.meta.url)));
@@ -43,33 +43,32 @@ test("격자 사이는 부드럽게 이어지고, 1cm 미만과 모르는 곳은
   assert(Math.abs(field(lat, lng) - 10) < 0.01);
   assert(Math.abs(field(lat, lng + GRID.dx / 2) - 15) < 0.01);
   assert.equal(snowField(SNOW_CELLS.map(() => null))(lat, lng), null);
-  const spot = (name, lat, lng) => ({ properties: { name, lat, lng } });
-  const { fills, labels } = snowyAreas(
-    [spot("가동", lat, lng), spot("나동", 33.4, 126.5)],
-    field,
-    true,
-  );
-  assert.equal(fills.features.length, 1);
-  assert.equal(labels.features[0].properties.text, "가동 +10cm");
-  assert.notDeepEqual(snowColor(1), snowColor(3));
-  for (const cm of [0, 1, 7, 20, 90])
-    assert(snowColor(cm).every(Number.isInteger));
+  const regions = [{ properties: { name: "가동", lat, lng } }],
+    nothing = SNOW_CELLS.map(() => 4);
+  const cover = { regions, now: mm, days: [{ day: "내일", snow: nothing }] };
+  assert.equal(snowScene(cover, null).empty, false);
+  assert.equal(snowScene(cover, "내일").empty, true);
 });
 test("눈 예보는 한국 날짜로 더하고, 오늘은 남은 시간만 셈", () => {
   const time = Array.from(
     { length: 144 },
     (_, i) => Date.UTC(2027, 0, 2, i) / 1000,
   );
-  const [depth, ...days] = readCell(
+  const { snow, cold } = readCell(
     {
-      current: { snow_depth: 0.07 },
-      hourly: { time, snowfall: time.map(() => 0.1) },
+      current: { snow_depth: 0.07, temperature_2m: -3.24 },
+      hourly: {
+        time,
+        snowfall: time.map(() => 0.1),
+        temperature_2m: time.map((_, i) => -i / 10),
+      },
     },
     night,
   );
-  assert.equal(depth, 70);
-  assert.deepEqual(days, [3, 24, 24, 24, 24]);
-  assert.deepEqual(readCell({}, night), [null, null, null, null, null, null]);
+  assert.deepEqual(snow, [70, 3, 24, 24, 24, 24]);
+  assert.deepEqual(cold, [-32, -15, -39, -63, -87, -111]);
+  const unknown = Array(6).fill(null);
+  assert.deepEqual(readCell({}, night), { snow: unknown, cold: unknown });
 });
 test("반씩 나눠 묻고 6시간 기억하며, 실패하면 하루까지 지난 값을 씀", async () => {
   const cells = Array.from({ length: 220 }, (_, i) => [i, 0, 37, 127]);
@@ -81,7 +80,9 @@ test("반씩 나눠 묻고 6시간 기억하며, 실패하면 하루까지 지�
     return {
       ok: true,
       json: async () =>
-        Array.from({ length: n }, () => ({ current: { snow_depth: 0.05 } })),
+        Array.from({ length: n }, () => ({
+          current: { snow_depth: 0.05, temperature_2m: -7 },
+        })),
     };
   };
   const fail = async () => {
@@ -100,6 +101,7 @@ test("반씩 나눠 묻고 6시간 기억하며, 실패하면 하루까지 지�
   assert.equal(calls, 4);
   const full = await snowCover({ request: ok, now: night + 5 * hour });
   assert.equal(full.partial, false);
+  assert(full.cold.every((v) => v === -70));
   assert(full.now.every((v) => v === 50));
   assert.equal(full.days[1].day, "2027-01-03");
   assert.equal(calls, 4);
@@ -124,8 +126,9 @@ test("눈사람은 겹치지 않게 깊은 곳부터 서고, 모든 지역에 �
   const { features } = read("snow-regions.json");
   const groups = new Set(features.map((f) => f.properties.group));
   for (const group of groups) {
-    const { icons, looks, say } = LOCALS[group];
-    assert(icons.length && icons.every(iconOf) && say.length === 3, group);
+    const { icons, looks, amount, came, coming } = LOCALS[group];
+    assert(icons.length && icons.every(iconOf) && amount.length === 4, group);
+    assert(came && coming, group);
     // 철자가 틀린 차림은 normalize가 기본값으로 되돌리므로 그대로인지 봅니다.
     for (const look of looks) {
       const same = normalize(look);
@@ -151,11 +154,18 @@ test("눈사람은 겹치지 않게 깊은 곳부터 서고, 모든 지역에 �
     ["깊음", "멂"],
   );
   assert.notEqual(chosen[0].look, chosen[1].look);
-  const say = (cm) => speech({ name: "제주", group: "제주", cm }, false);
-  assert.equal(say(12), "눈 하영 왓수다!");
-  assert(!HELP.includes(say(19.4)) && HELP.includes(say(19.5)));
+  const say = (group, cm, later) => phrase({ group, cm }, later).join(" ");
+  assert.deepEqual(
+    [3, 0, -6, -12, -20, null].map((air) => shiver(air)),
+    [0, 1, 2, 3, 4, 0],
+  );
+  assert.equal(say("제주", 12, false), "하영 왓수다");
+  assert.deepEqual(
+    [1, 4.6, 9.6, 19.6].map((cm) => say("전북", cm, true)),
+    ["조깨 온대요", "솔찬히 온대요", "많이 온대요", "겁나게 온대요"],
+  );
 });
-test("헤엄치는 범고래와 눈사람은 모두 바다 위에 있음", () => {
+test("헤엄치는 해달, 물개, 눈사람은 모두 바다 위에 있음", () => {
   const inside = ([x, y], ring) => {
     let hit = false;
     ring.forEach(([ax, ay], i) => {

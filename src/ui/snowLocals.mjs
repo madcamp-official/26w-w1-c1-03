@@ -62,18 +62,20 @@ const url = new Map(
 );
 export const iconOf = (name) => url.get(name);
 
-// looks: 그 지역 눈사람들이 돌려 입는 차림. say: [눈이 왔을 때, 10cm 넘게 왔을 때, 올 예정일 때]
+// looks: 그 지역 눈사람들이 돌려 입는 차림. 표지판에는
+// "얼마나(amount: 조금·꽤·많이·엄청) + 왔어요(came)/온대요(coming)"를 그 지역 말로 적습니다.
 // 사투리는 국립국어원 자료 등에서 쓰임을 확인한 말만 넣고, 마땅치 않은 곳은 표준어로 둡니다.
 const scarf = (scarfColor, scarf = "long", scarfPattern = "solid") => ({
   scarf,
   scarfColor,
   scarfPattern,
 });
-const PLAIN = ["눈이 왔어요!", "눈이 많이 왔어요!", "눈이 온대요!"];
 export const LOCALS = {
   수도권: {
     icons: ["탑", "기와"],
-    say: PLAIN,
+    amount: ["조금", "꽤", "많이", "엄청"],
+    came: "왔어요",
+    coming: "온대요",
     looks: [
       { hat: "gat", outfit: "hanbok", outfitColor: "pink" },
       { hat: "headphones", hatColor: "navy", ...scarf("blue") },
@@ -84,7 +86,9 @@ export const LOCALS = {
   },
   강원: {
     icons: ["스노보드", "소나무"],
-    say: [PLAIN[0], "마카 눈이에요!", PLAIN[2]],
+    amount: ["쪼매", "꽤", "많이", "엄청"],
+    came: "왔어요",
+    coming: "온대요",
     looks: [
       { hat: "trapper", hatColor: "brown", ...scarf("green") },
       { kind: "bear", ...scarf("yellow", "short") },
@@ -100,7 +104,9 @@ export const LOCALS = {
   },
   충북: {
     icons: ["포도", "대추"],
-    say: ["눈이 쪼매 왔어요!", "눈이 마이 왔어요!", PLAIN[2]],
+    amount: ["쪼매", "꽤", "마이", "엄청"],
+    came: "왔어요",
+    coming: "온대요",
     looks: [
       { hat: "beanie", hatColor: "purple", ...scarf("green", "short") },
       { kind: "rabbit", ...scarf("purple", "long", "stripe") },
@@ -110,7 +116,9 @@ export const LOCALS = {
   },
   충남: {
     icons: ["밤", "인삼"],
-    say: PLAIN,
+    amount: ["쪼그매", "꽤", "많이", "엄청"],
+    came: "왔어요",
+    coming: "온대요",
     looks: [
       { hat: "crown", hatColor: "yellow", ...scarf("blue", "short") },
       { hat: "beanie", hatColor: "brown", ...scarf("yellow", "long", "check") },
@@ -125,7 +133,9 @@ export const LOCALS = {
   },
   전북: {
     icons: ["비빔밥", "부채"],
-    say: [PLAIN[0], "눈이 겁나게 왔어요!", PLAIN[2]],
+    amount: ["조깨", "솔찬히", "많이", "겁나게"],
+    came: "왔어요",
+    coming: "온대요",
     looks: [
       { hat: "chef", ...scarf("green", "bowtie") },
       { hat: "gat", outfit: "hanbok", outfitColor: "blue" },
@@ -135,7 +145,9 @@ export const LOCALS = {
   },
   전남: {
     icons: ["찻잎", "유자"],
-    say: [PLAIN[0], "눈이 겁나게 왔어요!", PLAIN[2]],
+    amount: ["쪼매", "솔찬히", "많이", "겁나게"],
+    came: "왔어요",
+    coming: "온대요",
     looks: [
       {
         hat: "beret",
@@ -150,7 +162,9 @@ export const LOCALS = {
   },
   경북: {
     icons: ["사과", "대게"],
-    say: ["눈이 왔니더!", "눈이 많이 왔니더!", PLAIN[2]],
+    amount: ["쪼매", "꽤", "마이", "억수로"],
+    came: "왔니더",
+    coming: "오니더",
     looks: [
       { hat: "top_hat", hatDecoration: "flower", ...scarf("red", "short") },
       { hat: "beanie", hatColor: "red", ...scarf("green", "short") },
@@ -160,7 +174,9 @@ export const LOCALS = {
   },
   경남: {
     icons: ["동백", "갈매기"],
-    say: ["눈이 왔어예!", "눈이 많이 왔어예!", PLAIN[2]],
+    amount: ["쪼매", "꽤", "마이", "억수로"],
+    came: "왔어예",
+    coming: "온대예",
     looks: [
       { kind: "penguin", hat: "beanie", hatColor: "blue" },
       { hat: "cap", hatColor: "navy", ...scarf("red", "short", "stripe") },
@@ -175,7 +191,9 @@ export const LOCALS = {
   },
   제주: {
     icons: ["한라산", "유채꽃"],
-    say: ["눈 왓수다!", "눈 하영 왓수다!", PLAIN[2]],
+    amount: ["조꼼", "제벱", "하영", "하영"],
+    came: "왓수다",
+    coming: "오쿠다",
     looks: [
       {
         hat: "beanie",
@@ -193,7 +211,9 @@ export const LOCALS = {
   },
   울릉: {
     icons: ["섬"],
-    say: PLAIN,
+    amount: ["조금", "꽤", "많이", "엄청"],
+    came: "왔어요",
+    coming: "온대요",
     looks: [{ kind: "penguin", hat: "trapper", hatColor: "orange" }],
   },
 };
@@ -210,4 +230,10 @@ export const DRIFT =
   "data:image/svg+xml;charset=utf-8," +
   encodeURIComponent(
     `<svg xmlns="http://www.w3.org/2000/svg" width="116" height="64" viewBox="-3 0 116 64"><path d="M18 42L12 16M92 42L98 16" fill="none" stroke="#1b1a1c" stroke-width="4" stroke-linecap="round"/><g stroke="#1b1a1c" stroke-width="2.5"><circle cx="11" cy="12" r="7.5" fill="#d9534f"/><circle cx="99" cy="12" r="7.5" fill="#d9534f"/></g><path d="M2 58Q0 42 14 38Q22 27 36 34Q46 27 56 33Q68 26 76 34Q90 28 96 39Q110 43 108 58Z" ${SNOW}/><path d="M22 46q5-4 10 0M78 45q5-4 10 0" fill="none" stroke="#a9c4d4" stroke-width="2.5" stroke-linecap="round"/></svg>`,
+  );
+// 몹시 추운 곳의 눈사람 양옆에 붙는 떨림 표시
+export const BRR =
+  "data:image/svg+xml;charset=utf-8," +
+  encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="100" height="40" viewBox="0 0 100 40"><path d="M18 5l-7 6 7 5-7 6 7 5-6 5M7 11l-5 5 5 5-5 5M82 5l7 6-7 5 7 6-7 5 6 5M93 11l5 5-5 5 5 5" fill="none" stroke="#fff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/><path d="M18 5l-7 6 7 5-7 6 7 5-6 5M7 11l-5 5 5 5-5 5M82 5l7 6-7 5 7 6-7 5 6 5M93 11l5 5-5 5 5 5" fill="none" stroke="#3f8fc9" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
   );
