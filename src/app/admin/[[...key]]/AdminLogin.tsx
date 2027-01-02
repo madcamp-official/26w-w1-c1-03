@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
-import "../../ui/style.css";
+import "../../../ui/style.css";
 
 type Me = { name?: string; admin?: boolean };
 
@@ -16,7 +16,7 @@ async function send(path: string, body: object) {
   if (!r.ok) throw new Error(data.error);
 }
 
-export default function AdminLogin() {
+export default function AdminLogin({ addressKey }: { addressKey: string }) {
   const router = useRouter();
   const [me, setMe] = useState<Me | null>(null);
   const [error, setError] = useState("");
@@ -44,7 +44,7 @@ export default function AdminLogin() {
   function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const password = new FormData(e.currentTarget).get("password");
-    run("/admin/login", { password });
+    run("/admin/login", { password, key: addressKey });
   }
 
   return (

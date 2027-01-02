@@ -50,6 +50,9 @@ export function adminPasswordOk(input) {
   );
 }
 
+// 주소 열쇠를 정했다면 로그인 요청에도 같은 값이 있어야 합니다.
+export const adminAddressOk = (key) => (key ?? "") === (env.ADMIN_PATH || "");
+
 const rateBuckets = (globalThis.__snowlogRate ??= new Map());
 
 export function clientIp(req) {

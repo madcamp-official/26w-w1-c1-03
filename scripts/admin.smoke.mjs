@@ -4,6 +4,7 @@ import sharp from "sharp";
 
 const base = process.env.BASE_URL || "http://localhost:3000";
 const password = process.env.ADMIN_PASSWORD;
+const key = process.env.ADMIN_PATH || "";
 assert(password, "ADMIN_PASSWORD가 필요합니다");
 
 async function call(cookie, method, path, body, expected = 200, origin = base) {
@@ -24,10 +25,15 @@ async function call(cookie, method, path, body, expected = 200, origin = base) {
 const user = (await call("", "POST", "/demo", undefined, 303)).cookie;
 const other = (await call("", "POST", "/demo", undefined, 303)).cookie;
 const login = "/admin/login";
-await call("", "POST", login, { password: password + "x" }, 401);
-await call("", "POST", login, { password: [password] }, 401);
-await call("", "POST", login, { password }, 403, "https://example.com");
-const admin = (await call("", "POST", login, { password })).cookie;
+await call("", "POST", login, { password: password + "x", key }, 401);
+await call("", "POST", login, { password: [password], key }, 401);
+await call("", "POST", login, { password, key }, 403, "https://example.com");
+const admin = (await call("", "POST", login, { password, key })).cookie;
+// 주소 열쇠가 틀리면 로그인 화면도 로그인 요청도 없는 것처럼 답해야 합니다.
+const page = async (path) => (await fetch(base + path)).status;
+assert.equal(await page("/admin" + (key && "/" + key)), 200);
+assert.equal(await page("/admin/wrong"), 404);
+if (key) assert.equal(await page("/admin"), 404);
 const me = (await call(admin, "GET", "/me")).data;
 assert.equal(me.admin, true);
 assert.equal(me.name, "Snowlog 운영팀");
@@ -90,7 +96,7 @@ await call(admin, "DELETE", post, {}, 404);
 await call(admin, "POST", "/logout", {});
 assert.equal((await call(admin, "GET", "/me")).data.admin, false);
 // 비밀번호를 계속 틀리면 잠시 막습니다. 위에서 이미 세 번 시도했습니다.
-await call("", "POST", login, { password: "x" }, 401);
-await call("", "POST", login, { password: "x" }, 401);
-await call("", "POST", login, { password }, 429);
+await call("", "POST", login, { password: "x", key }, 401);
+await call("", "POST", login, { password, key: key + "x" }, 404);
+await call("", "POST", login, { password, key }, 429);
 console.log("Admin smoke test passed");
