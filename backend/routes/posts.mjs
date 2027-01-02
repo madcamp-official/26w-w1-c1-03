@@ -38,6 +38,16 @@ import { readTide, predictSand, rainAhead } from "../../src/lib/tide.mjs";
 import { skies } from "../../src/lib/sky.mjs";
 import { randomSnowmanName, randomSandcastleName } from "../../src/lib/names.mjs";
 
+const MAX_ALIVE_AGE_MS = {
+  winter: 30 * 86400000,
+  summer: 7 * 86400000,
+};
+
+function isTooOldToBeAlive(takenMs, season, now = Date.now()) {
+  const limit = MAX_ALIVE_AGE_MS[season === "summer" ? "summer" : "winter"];
+  return Number.isFinite(takenMs) && now - takenMs > limit;
+}
+
 async function sandForecast(p, id) {
   const tide = await readTide(+p.lat, +p.lng, +p.taken);
   const value = predictSand(p, tide);
@@ -326,6 +336,12 @@ async function mutatePost(id, uid, b, action, admin = false) {
         const [sido, sigungu] = clean(b.area, 60).split(/\s+/);
         const fields =
           "user_id,name,description,is_maker,source,instagram_url,latitude,longitude,location_source,location_visibility,address,sido,sigungu,height_cm,snow_hardness,status,made_at,sun,shape,gone_at,diameter_cm,site,season,shore";
+        const tooOld = isTooOldToBeAlive(+b.taken, season);
+        const finalStatus = tooOld ? "gone" : st;
+        const goneAt =
+          finalStatus === "gone"
+            ? old?.gone_at || (tooOld ? new Date(+b.taken) : new Date())
+            : null;
         const args = [
           uid,
           name,
@@ -342,11 +358,11 @@ async function mutatePost(id, uid, b, action, admin = false) {
           sigungu,
           +b.size,
           +b.density > 1 ? "hard" : +b.density < 1 ? "soft" : "normal",
-          st,
+          finalStatus,
           new Date(+b.taken),
           +b.sun,
           clean(b.shape, 15),
-          st === "gone" ? old?.gone_at || new Date() : null,
+          goneAt,
           b.diameter ? +b.diameter : null,
           JSON.stringify(siteOptions(b.site)),
           season,
@@ -363,12 +379,12 @@ async function mutatePost(id, uid, b, action, admin = false) {
             ...args,
             id,
           );
-          if (st !== old.status) {
+          if (finalStatus !== old.status) {
             await run(
               "insert into status_logs(snowman_id,user_id,status) values($1,$2,$3)",
               id,
               uid,
-              st,
+              finalStatus,
             );
           }
         } else {

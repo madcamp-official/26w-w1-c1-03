@@ -17,6 +17,9 @@ import { api, Picture, read, notify } from "./main";
 const SnowMap = lazy(() => import("./Map"));
 
 const stamp = () => Date.now();
+const MAX_ALIVE_DAYS = () => (summer() ? 7 : 30);
+const isOldShot = (taken) =>
+  Number.isFinite(+taken) && stamp() - +taken > MAX_ALIVE_DAYS() * 86400000;
 const local = (t) =>
   new Date(+t - new Date(+t).getTimezoneOffset() * 60000)
     .toISOString()
@@ -41,14 +44,23 @@ export default function Editor({ me, p, open, resumed }) {
   async function acceptPhoto(photo, camera, shot, spot) {
     cancelCamera();
     setFeedback("");
+    const nextTaken =
+      shot > 0 && shot <= stamp() ? shot : camera ? stamp() : b.taken;
+    const oldShot = isOldShot(nextTaken);
     patch({
       analysis: null,
       traits: {},
       source: camera ? "camera" : "upload",
       photo,
       instagram: "",
-      taken: shot > 0 && shot <= stamp() ? shot : camera ? stamp() : b.taken,
+      taken: nextTaken,
+      ...(oldShot ? { status: "사라짐" } : {}),
     });
+    if (oldShot) {
+      toast(
+        `촬영한 지 ${MAX_ALIVE_DAYS()}일이 지난 사진이라 자동으로 '${say("사라짐")}(추억관)'으로 등록돼요.`,
+      );
+    }
     setAi("");
     setVerifiedPhoto("");
     if (camera) gps();
@@ -209,11 +221,17 @@ export default function Editor({ me, p, open, resumed }) {
       set((v) => ({
         ...v,
         size: analysis.size,
-        status: analysis.status,
+        status: isOldShot(v.taken) ? "사라짐" : analysis.status,
         analysis,
         shore: { ...v.shore, wet: analysis.wet ?? v.shore?.wet },
       }));
-    else patch({ ...analysis, analysis });
+    else
+      set((v) => ({
+        ...v,
+        ...analysis,
+        status: isOldShot(v.taken) ? "사라짐" : analysis.status,
+        analysis,
+      }));
     if (photo) setVerifiedPhoto(photo);
     setAi("done");
   }
@@ -555,12 +573,22 @@ export default function Editor({ me, p, open, resumed }) {
               required
               type="datetime-local"
               value={local(b.taken)}
-              onChange={(e) =>
-                e.target.value &&
-                patch({ taken: new Date(e.target.value).getTime() })
-              }
+              onChange={(e) => {
+                if (!e.target.value) return;
+                const nextTaken = new Date(e.target.value).getTime();
+                patch({
+                  taken: nextTaken,
+                  ...(isOldShot(nextTaken) ? { status: "사라짐" } : {}),
+                });
+              }}
             />
           </label>
+          {isOldShot(b.taken) && (
+            <small>
+              촬영한 지 {MAX_ALIVE_DAYS()}일이 지난 사진은 자동으로{" "}
+              <b>{say("사라짐")}</b>(추억관) 상태로 저장돼요.
+            </small>
+          )}
           <div className="size-field">
             <span className="field-label">
               {say("눈사람 크기")} <small>약 {b.size}cm</small>
@@ -623,18 +651,25 @@ export default function Editor({ me, p, open, resumed }) {
                 <div className="choice-row" key={k}>
                   <span className="field-label">{title}</span>
                   <div className="choice-group" role="group" aria-label={title}>
-                    {opts.map(([val, label]) => (
-                      <button
-                        key={String(val)}
-                        type="button"
-                        className={
-                          String(b[k]) === String(val) ? "selected" : ""
-                        }
-                        onClick={() => patch({ [k]: val })}
-                      >
-                        {label}
-                      </button>
-                    ))}
+                    {opts.map(([val, label]) => {
+                      const locked =
+                        k === "status" &&
+                        isOldShot(b.taken) &&
+                        val !== "사라짐";
+                      return (
+                        <button
+                          key={String(val)}
+                          type="button"
+                          disabled={locked}
+                          className={
+                            String(b[k]) === String(val) ? "selected" : ""
+                          }
+                          onClick={() => patch({ [k]: val })}
+                        >
+                          {label}
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
               ))}
