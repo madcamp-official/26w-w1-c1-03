@@ -268,6 +268,7 @@ const RESERVED_USERNAMES = new Set([
   "staff",
   "official",
   "support",
+  "twinkle",
 ]);
 
 function isReservedUsername(username) {
