@@ -2968,6 +2968,22 @@ form.board-reply-form > .primary {
   gap: 8px;
 }
 
+.board-pin-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.board-pin-check input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--carrot);
+}
+
 @media (max-width: 700px) {
   .board-actions {
     width: 100%;
