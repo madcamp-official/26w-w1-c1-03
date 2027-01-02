@@ -241,52 +241,48 @@ export const DRIFT = picture(
   `<path d="M3 39Q0 24 15 20Q24 7 38 15Q48 6 58 14Q70 6 78 15Q92 9 97 21Q110 25 107 39Z" fill="#fff" ${K}/><path d="M22 28q5-4 10 0M78 27q5-4 10 0M50 31q4-3 8 0" fill="none" stroke="#a9c4d4" stroke-width="2.5" stroke-linecap="round"/>`,
   ' preserveAspectRatio="none"',
 );
-// 눈사람 그림의 둥근 밑을 잘라 바닥에 납작하게 앉힙니다. 그림 높이는 너비의 0.88배가 됩니다.
-const seats = new Map();
+// 몸통 밑을 공처럼 둥글게 다듬고, 그 밑이 바닥에 바로 닿도록 아래 여백을 잘라 냅니다.
+// 그림 높이는 너비의 0.94배가 됩니다. 팔에 가려 조각만 남는 꼬리도 함께 잘립니다.
+const BOTTOM = "M81 300C76 356 126 384 198 384C271 384 321 356 316 300";
 export function seated(url) {
-  if (!seats.has(url)) {
-    const svg = decodeURIComponent(url.slice(url.indexOf(",") + 1))
-      .replace('viewBox="-15 -15 430 430"', 'viewBox="-15 -15 430 378"')
-      .replace(
-        /^(<svg[^>]*>)([\s\S]*)<\/svg>$/,
-        (_, open, body) =>
-          `${open}<clipPath id="seat"><path d="M-15 -15H415V358H-15Z"/></clipPath><g clip-path="url(#seat)">${body}</g><path d="M93 358H307" stroke="#1b1a1c" stroke-width="9" stroke-linecap="round"/></svg>`,
-      );
-    seats.set(
-      url,
-      "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg),
-    );
-  }
-  return seats.get(url);
+  const comma = url.indexOf(",") + 1;
+  const svg = decodeURIComponent(url.slice(comma));
+  const start = svg.indexOf(">") + 1;
+  const end = svg.lastIndexOf("</svg>");
+  return (
+    url.slice(0, comma) +
+    encodeURIComponent(
+      svg.slice(0, start).replace("-15 -15 430 430", "-15 -15 430 404") +
+        `<clipPath id="seat"><path d="${BOTTOM}V268H415V-15H-15V300H81Z"/></clipPath>` +
+        `<g clip-path="url(#seat)">${svg.slice(start, end)}</g>` +
+        `<path d="${BOTTOM}" fill="none" stroke="#1b1a1c" stroke-width="12" stroke-linecap="round"/></svg>`,
+    )
+  );
 }
-// 눈사람 그림 위에 그대로 겹치는 기둥과 두 팔. 기둥은 위쪽이 오른쪽으로 기울고 끝이 같은 바닥에 닿습니다.
-// 왼팔은 몸 앞을 가로질러 아래를, 오른팔은 기둥 뒤에서 살짝 나와 위를 쥡니다. 손은 동그란 주먹입니다.
+// 눈사람 그림 위에 그대로 겹치는 기둥과 두 팔. 기둥은 몸 앞에 세우고 위쪽이 오른쪽으로 기웁니다.
+// 어깨에서 나온 통통한 두 팔이 양쪽에서 기둥을 껴안고, 손끝은 동그랗습니다.
 const INK = 'stroke="#1b1a1c" stroke-linejoin="round" stroke-linecap="round"';
-const GROUND = 86.7;
-const poleX = (y) => 65.5 + (GROUND - y) * Math.tan(Math.PI / 18);
-const fist = (y) =>
-  `<circle cx="${poleX(y)}" cy="${y}" r="7.6" fill="#fff" ${INK} stroke-width="2.8"/>`;
-// 어깨 쪽 끝은 테두리를 남기지 않아 몸에서 이어져 나온 것처럼 보입니다.
-const arm = (d, [x, y], sleeve) =>
-  `<path d="${d}" fill="none" ${INK} stroke-width="12"/><path d="${d}" fill="none" stroke="${sleeve}" stroke-width="6.6" stroke-linecap="round"/><circle cx="${x}" cy="${y}" r="5.2" fill="${sleeve}"/>`;
+const arm = (d, sleeve) =>
+  `<path d="${d}" fill="${sleeve}" ${INK} stroke-width="2.9"/>`;
 const grips = new Map();
 export function grip(sleeve = "#fff") {
-  if (!grips.has(sleeve)) {
-    const side = (dx) =>
-      `${poleX(-20) + dx} -20L${poleX(GROUND) + dx} ${GROUND}`;
+  if (!grips.has(sleeve))
     grips.set(
       sleeve,
       picture(
         100,
-        88,
-        arm("M73 67Q79 64 75 57", [72, 67], sleeve) +
-          `<path d="M${side(-5.5)}H${poleX(GROUND) + 5.5}L${poleX(-20) + 5.5} -20Z" fill="#b57c48" ${INK} stroke-width="3"/><path d="M${side(2)}" stroke="#94622f" stroke-width="2.4"/>` +
-          fist(54) +
-          arm("M31 70Q41 81 59 73", [31, 69], sleeve) +
-          fist(71),
+        94,
+        `<g transform="rotate(9 60 88)"><path d="M56 -20H65.5V86Q61 89.5 56 86Z" fill="#b57c48" ${INK} stroke-width="3"/><path d="M62.6 -20V84" stroke="#94622f" stroke-width="2.4"/></g>` +
+          arm(
+            "M74 60C84 64 86 76 77 81C70 84 62 84 57 82C51 79 53 72 59 72.5C66 73 71 72 73 69",
+            sleeve,
+          ) +
+          arm(
+            "M30 59C19 63 19 77 29 79C40 80 54 76 65 71C71 67.5 68 60.5 61 62C52 65 43 68 35 67",
+            sleeve,
+          ),
       ),
     );
-  }
   return grips.get(sleeve);
 }
 // 나무판 두 장을 이어 못을 박은 표지판. 글자 길이에 맞춰 늘어납니다.

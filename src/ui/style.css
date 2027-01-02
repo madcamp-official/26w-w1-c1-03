@@ -6295,31 +6295,31 @@ form.line button {
   bottom: 0;
   left: calc(50% - var(--body) * 0.77);
   width: var(--body);
-  height: calc(var(--body) * 0.88);
+  height: calc(var(--body) * 0.94);
 }
-/* 발밑 그림자 */
+/* 바닥에 닿은 둥근 몸통 바로 밑의 그림자 */
 .snow-holder::before {
   content: "";
   position: absolute;
-  bottom: -2px;
-  left: calc(50% - var(--body) * 0.62);
-  width: calc(var(--body) * 0.75);
-  height: calc(var(--body) * 0.07);
+  bottom: calc(var(--body) * -0.035);
+  left: calc(50% - var(--body) * 0.6);
+  width: calc(var(--body) * 0.68);
+  height: calc(var(--body) * 0.1);
   border-radius: 50%;
-  background: #35505f2e;
+  background: #35505f45;
 }
 /* 기둥과 두 팔은 눈사람 그림에 꼭 맞게 겹치고, 표지판은 기둥 끝에 기울여 답니다. */
 .snow-holder .picket {
   display: block;
   position: relative;
-  padding-bottom: calc(var(--body) * 0.72);
+  padding-bottom: calc(var(--body) * 0.78);
 }
 .snow-holder .grip {
   position: absolute;
   bottom: 0;
   left: calc(50% - var(--body) * 0.77);
   width: var(--body);
-  height: calc(var(--body) * 0.88);
+  height: calc(var(--body) * 0.94);
 }
 .snow-holder .board {
   position: relative;
@@ -6361,7 +6361,7 @@ form.line button {
 /* 추위는 몸을 흔들지 않고 둘레의 떨림 표시로만 보입니다. */
 .snow-holder .brr {
   position: absolute;
-  bottom: calc(var(--body) * -0.12);
+  bottom: calc(var(--body) * -0.06);
   left: calc(50% - var(--body) * 0.91);
   width: calc(var(--body) * 1.28);
   height: var(--body);
