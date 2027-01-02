@@ -8,6 +8,7 @@ export default function ReportsModal({ onOpenPost, onChanged }) {
   const [loading, setLoading] = useState(true);
   const [tab, setTab] = useState("open");
   const [busyId, setBusyId] = useState(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState(null);
   const [rev, reload] = useState(0);
 
   useEffect(() => {
@@ -28,16 +29,6 @@ export default function ReportsModal({ onOpenPost, onChanged }) {
   }, [rev]);
 
   async function handleAction(r, { status, deleteTarget = false }) {
-    if (
-      deleteTarget &&
-      !confirm(
-        r.target_type === "post"
-          ? "신고된 게시물과 관련 기록을 영구 삭제하고 처리 완료할까요?"
-          : "신고된 댓글을 삭제하고 처리 완료할까요?",
-      )
-    ) {
-      return;
-    }
     setBusyId(r.id);
     try {
       await api(
@@ -45,6 +36,7 @@ export default function ReportsModal({ onOpenPost, onChanged }) {
         { status, deleteTarget },
         "PATCH",
       );
+      setConfirmDeleteId(null);
       toast(
         deleteTarget
           ? "대상을 삭제하고 신고를 처리했어요."
@@ -146,35 +138,54 @@ export default function ReportsModal({ onOpenPost, onChanged }) {
                       <ExternalLink /> 글 보기
                     </button>
                   )}
-                  {r.status === "open" && (
-                    <>
-                      <button
-                        type="button"
-                        className="danger"
-                        disabled={busyId === r.id}
-                        onClick={() =>
-                          handleAction(r, {
-                            status: "resolved",
-                            deleteTarget: true,
-                          })
-                        }
-                      >
-                        <Trash2 /> 대상 삭제
-                      </button>
-                      <button
-                        type="button"
-                        disabled={busyId === r.id}
-                        onClick={() =>
-                          handleAction(r, {
-                            status: "dismissed",
-                            deleteTarget: false,
-                          })
-                        }
-                      >
-                        <CheckCircle2 /> 기각
-                      </button>
-                    </>
-                  )}
+                  {r.status === "open" &&
+                    (confirmDeleteId === r.id ? (
+                      <>
+                        <button
+                          type="button"
+                          className="danger"
+                          disabled={busyId === r.id}
+                          onClick={() =>
+                            handleAction(r, {
+                              status: "resolved",
+                              deleteTarget: true,
+                            })
+                          }
+                        >
+                          <Trash2 /> 정말 삭제
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busyId === r.id}
+                          onClick={() => setConfirmDeleteId(null)}
+                        >
+                          취소
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        <button
+                          type="button"
+                          className="danger"
+                          disabled={busyId === r.id}
+                          onClick={() => setConfirmDeleteId(r.id)}
+                        >
+                          <Trash2 /> 대상 삭제
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busyId === r.id}
+                          onClick={() =>
+                            handleAction(r, {
+                              status: "dismissed",
+                              deleteTarget: false,
+                            })
+                          }
+                        >
+                          <CheckCircle2 /> 기각
+                        </button>
+                      </>
+                    ))}
                 </div>
               </div>
             </li>
