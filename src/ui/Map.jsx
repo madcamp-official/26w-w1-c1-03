@@ -55,8 +55,17 @@ const festivals = () =>
   activeFestivals(summer() ? SUMMER_FESTIVALS : WINTER_FESTIVALS);
 const festivalsIn = (box) =>
   visibleFestivals(box, summer() ? SUMMER_FESTIVALS : WINTER_FESTIVALS);
-const FESTIVAL_ICON =
-  '<path d="M12 3l2.1 5.1L19.5 10l-4.2 3.4 1.4 5.3L12 15.8 7.3 18.7l1.4-5.3L4.5 10l5.4-1.9L12 3Z"/>';
+const FESTIVAL_ICONS = {
+  // 겨울 축제: 크리스마스 트리
+  winter:
+    '<path d="M12 3.2 7.5 8.8h2.3L6.2 13.7h2.5L4.8 18.6h14.4l-3.9-4.9h2.5l-3.6-4.9h2.3L12 3.2Z" fill="#2d7a4b" stroke="#1b1a1c" stroke-width="1.6" stroke-linejoin="round"/>' +
+    '<rect x="10.4" y="18.6" width="3.2" height="3" rx="0.6" fill="#8b5a34" stroke="#1b1a1c" stroke-width="1.4"/>' +
+    '<circle cx="12" cy="2.8" r="1.45" fill="#f7c948" stroke="#1b1a1c" stroke-width="1"/>',
+  // 여름 축제: 가리비 조개
+  summer:
+    '<path d="M12 4.2c4.8 0 8.6 3.5 8.6 8 0 2.7-1.4 4.8-3.8 6l-1.5 1.8H8.7l-1.5-1.8c-2.4-1.2-3.8-3.3-3.8-6 0-4.5 3.8-8 8.6-8Z" fill="#fff8eb" stroke="#1b1a1c" stroke-width="1.7" stroke-linejoin="round"/>' +
+    '<path d="M12 4.8v13.2M12 18 7.5 7.4M12 18l4.5-10.6M12 18 5.2 11.4M12 18l6.8-6.6" fill="none" stroke="#1b1a1c" stroke-width="1.35" stroke-linecap="round"/>',
+};
 const SPOT_ICONS = {
   // 붕어빵과 따뜻한 잔
   snack:
@@ -269,8 +278,8 @@ export default function SnowMap({
       `${f.name} · ${summer() ? "여름" : "겨울"} 축제 보기`,
     );
     const icon =
-      '<svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round">' +
-      FESTIVAL_ICON +
+      '<svg viewBox="0 0 24 24" aria-hidden="true">' +
+      (summer() ? FESTIVAL_ICONS.summer : FESTIVAL_ICONS.winter) +
       "</svg>";
     el.innerHTML = near
       ? icon + `<span>${f.shortName}</span>`
