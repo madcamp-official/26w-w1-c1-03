@@ -225,12 +225,53 @@ export const HELP = [
   "저 여기 있어요!",
   "꺼내 주세요!",
 ];
-const SNOW = `fill="#fff" ${K}`;
-export const DRIFT =
+const picture = (width, height, body, rest = "") =>
   "data:image/svg+xml;charset=utf-8," +
   encodeURIComponent(
-    `<svg xmlns="http://www.w3.org/2000/svg" width="116" height="64" viewBox="-3 0 116 64"><path d="M18 42L12 16M92 42L98 16" fill="none" stroke="#1b1a1c" stroke-width="4" stroke-linecap="round"/><g stroke="#1b1a1c" stroke-width="2.5"><circle cx="11" cy="12" r="7.5" fill="#d9534f"/><circle cx="99" cy="12" r="7.5" fill="#d9534f"/></g><path d="M2 58Q0 42 14 38Q22 27 36 34Q46 27 56 33Q68 26 76 34Q90 28 96 39Q110 43 108 58Z" ${SNOW}/><path d="M22 46q5-4 10 0M78 45q5-4 10 0" fill="none" stroke="#a9c4d4" stroke-width="2.5" stroke-linecap="round"/></svg>`,
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}"${rest}>${body}</svg>`,
   );
+// 눈사람 앞을 덮는 눈더미
+export const DRIFT = picture(
+  110,
+  42,
+  `<path d="M3 39Q0 24 15 20Q24 7 38 15Q48 6 58 14Q70 6 78 15Q92 9 97 21Q110 25 107 39Z" fill="#fff" ${K}/><path d="M22 28q5-4 10 0M78 27q5-4 10 0M50 31q4-3 8 0" fill="none" stroke="#a9c4d4" stroke-width="2.5" stroke-linecap="round"/>`,
+);
+// 눈사람 그림(왼쪽) 위에 겹치는 기둥과, 기둥을 위아래로 꽉 감싸 쥔 두 팔
+const INK = 'stroke="#1b1a1c" stroke-linejoin="round" stroke-linecap="round"';
+const grips = new Map();
+// 파묻히면 눈더미 위로 손이 보이게 조금 더 위를 쥡니다.
+export function grip(mitten, buried) {
+  const key = mitten + buried,
+    up = buried ? 15 : 0;
+  if (!grips.has(key)) {
+    const arm = (d) =>
+        `<path d="${d}" fill="none" stroke="#1b1a1c" stroke-width="12" stroke-linecap="round"/><path d="${d}" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round"/>`,
+      hand = (y) =>
+        `<rect x="54" y="${y - 7.5}" width="22" height="15" rx="7.5" fill="${mitten}" ${INK} stroke-width="3.2"/><path d="M69 ${y - 3}h4M69 ${y + 2}h4" ${INK} stroke-width="2.2"/>`;
+    grips.set(
+      key,
+      picture(
+        100,
+        100,
+        // 위쪽 손은 기둥 뒤로 돌아 나오고, 아래쪽 팔은 몸 앞을 가로지릅니다.
+        arm(`M50 ${66 - up}Q56 ${62 - up} 60 ${58 - up}`) +
+          `<path d="M59 0h12v97h-12Z" fill="#b57c48" ${INK} stroke-width="3.5"/><path d="M67 2v93" stroke="#94622f" stroke-width="3"/><path d="M62.5 24v14M62.5 88v6" stroke="#94622f" stroke-width="1.6"/>` +
+          hand(56 - up) +
+          arm(`M27 ${77 - up}Q42 ${86 - up} 57 ${77 - up}`) +
+          hand(76 - up),
+      ),
+    );
+  }
+  return grips.get(key);
+}
+// 나무판 두 장을 이어 못을 박은 표지판. 글자 길이에 맞춰 늘어납니다.
+const V = 'vector-effect="non-scaling-stroke"';
+export const PLANKS = picture(
+  120,
+  44,
+  `<g ${INK} stroke-width="2.5"><path d="M3 4L60 2L116 3L117 11L115 12L118 18L2 19L1 12L4 10Z" fill="#e8b97f" ${V}/><path d="M2 19L118 18L119 27L116 29L118 41L62 43L4 42L2 33L5 31Z" fill="#e0ab6b" ${V}/></g><g fill="none" stroke="#b57a42" stroke-width="1.3" stroke-linecap="round"><path d="M8 7Q22 5 34 7M88 14Q100 12 110 14M8 24Q16 22 24 24M94 38Q104 36 113 38M7 38Q14 36 20 38" ${V}/></g>`,
+  ' preserveAspectRatio="none"',
+);
 // 몹시 추운 곳의 눈사람 양옆에 붙는 떨림 표시
 export const BRR =
   "data:image/svg+xml;charset=utf-8," +

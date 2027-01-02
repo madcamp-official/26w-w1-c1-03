@@ -85,7 +85,7 @@ function applyStatusFilter(rows, statusFilter) {
 }
 
 // 휴대폰에서 아래쪽 색 설명이 제주도를 가리지 않게 비워 두는 높이
-const snowKeySpace = () => (innerWidth <= 600 ? 188 : undefined);
+const snowKeySpace = () => (innerWidth <= 600 ? 172 : undefined);
 const plainPin = () =>
   summer() ? "/sand/pins/hello-pebble.png" : "/pins/hello.png";
 export default function SnowMap({
@@ -678,7 +678,13 @@ export default function SnowMap({
             [129.85, 38.55],
           ],
           {
-            padding: { top: 62, bottom, left: 30, right: 30 },
+            // 휴대폰의 눈 지도에서는 표지판이 단추에 가리지 않게 더 내립니다.
+            padding: {
+              top: bottom > 120 ? 84 : 62,
+              bottom,
+              left: 30,
+              right: 30,
+            },
             duration: 0,
           },
         );

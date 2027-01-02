@@ -103,8 +103,8 @@ const MIDDLE = 7.3,
 // 단계별 눈사람 크기(px)와, 눌렀을 때 확대할 단계
 const SIZES = {
   far: { width: 84, height: 62, zoom: 8 },
-  middle: { width: 92, height: 82, zoom: 10.6 },
-  near: { width: 92, height: 82 },
+  middle: { width: 108, height: 98, zoom: 10.6 },
+  near: { width: 108, height: 98 },
 };
 // 동 경계는 커서 시·군별 파일로 나누고, 화면에 보이는 곳만 받습니다.
 const dongs = new Map();
@@ -227,7 +227,7 @@ export function atlasSnow(map, Marker) {
         .setLngLat([s.lng, s.lat])
         .addTo(map),
     );
-    // 좁은 간격에서는 북쪽 판넬이 남쪽 눈사람 모자보다 앞에 옵니다.
+    // 좁은 간격에서는 남쪽 표지판이 북쪽 눈사람 발치보다 앞에 옵니다.
     for (const m of crew)
       m.getElement().style.zIndex = Math.round(1000 - m.getLngLat().lat * 20);
     talk();
@@ -253,7 +253,10 @@ export function atlasSnow(map, Marker) {
           return el;
         });
       crew.forEach((m) => m.getElement().classList.remove("talking"));
-      if (able.length) able[speaker++ % able.length].classList.add("talking");
+      // 한 번 외치고 한 번 쉬어, 말풍선에 가린 표지판도 읽을 수 있게 합니다.
+      const turn = speaker++;
+      if (able.length && turn % 2 === 0)
+        able[(turn / 2) % able.length].classList.add("talking");
     };
     next();
     if (!matchMedia("(prefers-reduced-motion: reduce)").matches)

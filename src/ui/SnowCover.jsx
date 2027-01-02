@@ -108,7 +108,7 @@ export default function SnowCover({ on, toggle, active, show }) {
               </p>
               <small>
                 {clock(cover.at)} 기준 · 9km 간격 {picked ? "예보" : "추정"}
-                <br />도 표지판은 눈이 가장 많은 곳 기준이에요
+                <span>도 표지판은 눈이 가장 많은 곳 기준이에요</span>
               </small>
             </>
           ) : (
