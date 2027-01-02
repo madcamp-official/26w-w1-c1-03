@@ -1,9 +1,16 @@
+import dns from "node:dns";
 import http from "node:http";
 import { gzip } from "node:zlib";
 import { promisify } from "node:util";
 import { handleApi } from "./router.mjs";
 import { base, env } from "./core.mjs";
 import { db } from "./db.mjs";
+
+try {
+  dns.setDefaultResultOrder("ipv4first");
+} catch {
+  // ignore
+}
 
 const gzipAsync = promisify(gzip);
 
@@ -51,7 +58,10 @@ const server = http.createServer(async (req, res) => {
   applyCors(req, res);
 
   if (req.method === "OPTIONS") {
-    res.setHeader("Access-Control-Allow-Methods", "GET,POST,PUT,DELETE,OPTIONS");
+    res.setHeader(
+      "Access-Control-Allow-Methods",
+      "GET,POST,PUT,PATCH,DELETE,OPTIONS",
+    );
     res.setHeader("Access-Control-Allow-Headers", "Content-Type,Authorization");
     res.setHeader("Access-Control-Max-Age", "600");
     res.statusCode = 204;
