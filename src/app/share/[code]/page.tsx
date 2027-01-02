@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { db } from "../../../lib/db";
 import ShareActions from "./ShareActions";
 
 type Props = {
@@ -8,18 +7,30 @@ type Props = {
   searchParams?: Promise<{ via?: string }>;
 };
 
-async function findShare(code: string) {
+const BACKEND_URL = (
+  process.env.BACKEND_URL ||
+  `http://${process.env.API_HOST || "127.0.0.1"}:${process.env.API_PORT || 4000}`
+).replace(/\/$/, "");
+
+type ShareRow = {
+  code: string;
+  snowman_id: number;
+  memo?: string;
+  name: string;
+  intro?: string;
+  area?: string;
+  status: string;
+  season?: "winter" | "summer";
+};
+
+async function findShare(code: string): Promise<ShareRow | null> {
   if (!/^[a-z0-9]{6,20}$/.test(code)) return null;
   try {
-    const { rows } = await db.query(
-      `select sh.code, sh.snowman_id, sh.memo, f.name, f.intro, f.area, f.status, s.season
-       from shares sh
-       join feed f on f.id = sh.snowman_id
-       join snowmen s on s.id = sh.snowman_id
-       where sh.code = $1`,
-      [code],
-    );
-    return rows[0] ?? null;
+    const r = await fetch(`${BACKEND_URL}/api/shares/${code}`, {
+      cache: "no-store",
+    });
+    if (!r.ok) return null;
+    return (await r.json()) as ShareRow;
   } catch {
     return null;
   }

@@ -1,0 +1,54 @@
+import { base, check, failure, json, readSession } from "./core.mjs";
+import { handleAuthGet, handleAuthWrite } from "./routes/auth.mjs";
+import { handlePhotoGet } from "./routes/photos.mjs";
+import { handleSharesGet, handleSharesWrite } from "./routes/shares.mjs";
+import { handleBoardGet, handleBoardWrite } from "./routes/board.mjs";
+import { handlePostsGet, handlePostsWrite } from "./routes/posts.mjs";
+
+export async function handleApi(req) {
+  try {
+    const url = new URL(req.url);
+    const pathname = url.pathname;
+    const method = req.method;
+
+    if (method === "GET" && pathname === "/health") {
+      return json({
+        ok: true,
+        service: "snowlog-api",
+        uptime: Math.round(process.uptime()),
+      });
+    }
+
+    if (!pathname.startsWith("/api/")) {
+      return failure({ status: 404, message: "경로 없음" });
+    }
+
+    const path = pathname.slice(5);
+    const params = Object.fromEntries(url.searchParams);
+    const [kind, id, action, subId] = path.split("/");
+    const session = await readSession(req);
+    const ctx = { req, method, path, kind, id, action, subId, params, session };
+
+    if (method === "GET") {
+      const res =
+        (await handleAuthGet(ctx)) ??
+        (await handlePhotoGet(ctx)) ??
+        (await handleSharesGet(ctx)) ??
+        (await handleBoardGet(ctx)) ??
+        (await handlePostsGet(ctx));
+      if (res) return res;
+    } else {
+      check(req.headers.get("origin") === base, "BASE_URL을 확인하세요", 403);
+      const res =
+        (await handleAuthWrite(ctx)) ??
+        (await handleSharesWrite(ctx)) ??
+        (await handleBoardWrite(ctx)) ??
+        (await handlePostsWrite(ctx));
+      if (res) return res;
+    }
+
+    return failure({ status: 404, message: "경로 없음" });
+  } catch (e) {
+    return failure(e);
+  }
+}
