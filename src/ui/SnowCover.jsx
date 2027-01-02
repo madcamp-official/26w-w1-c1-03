@@ -123,6 +123,8 @@ export default function SnowCover({ on, toggle, active, show }) {
               </div>
               <small>
                 {clock(cover.at)} 기준 · 9km 간격 {picked ? "예보" : "추정"}
+                <br />
+                도는 그 안에서 가장 깊은 값이에요
               </small>
             </>
           ) : (

@@ -1,0 +1,213 @@
+// 지역마다 다른 눈사람: 차림, 판넬에 붙는 상징물, 그리고 그 지역 말 한마디.
+// 지역을 놀릴 때 쓰이는 것은 넣지 않습니다.
+// - 소품: 감자(감자바우·감자국), 감귤(감귤국), 하르방, 홍어, 과메기 등
+// - 말투: -드래요, -당께, -유, -노 처럼 흉내 내며 놀리는 말끝
+// - 차림·표정: 시골스럽게 과장한 모습, 충청도를 멍하거나 느리게 그리는 표정
+const K =
+  'stroke="#1b1a1c" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"';
+const LEAF = `fill="#5fa657" ${K}`;
+// 모두 48×48 칸에 그립니다.
+const ICONS = {
+  스노보드: `<path d="M8 9Q13 3 19 9L40 33Q45 39 39 43T29 41L8 17Q5 13 8 9Z" fill="#4c86c6" ${K}/><path d="M17 21l7-6M27 33l7-6" stroke="#fff" stroke-width="5"/><path d="M12 14l3-3" stroke="#f2b63c" stroke-width="4"/>`,
+  소나무: `<path d="M21 34h6v10h-6Z" fill="#9a5a33" ${K}/><path d="M24 3L35 16H30L39 27H33L42 37H6L15 27H9L18 16H13Z" ${LEAF}/>`,
+  대추: `<path d="M24 12Q23 6 28 3M26 8Q36 2 40 10Q31 14 26 8Z" ${LEAF}/><ellipse cx="17" cy="28" rx="10" ry="14" fill="#b5443a" ${K}/><ellipse cx="32" cy="31" rx="9" ry="12" fill="#cf5b48" ${K}/>`,
+  한라산: `<path d="M3 41L17 13Q24 17 31 13L45 41Z" fill="#6fae74" ${K}/><path d="M17 13Q24 17 31 13L36 24L30 21L25 27L19 21L12 24Z" fill="#fff" ${K}/>`,
+  유채꽃: `<path d="M24 46V26M24 40Q14 40 12 32Q21 31 24 40Z" ${LEAF}/>${[
+    0, 90, 180, 270,
+  ]
+    .map(
+      (a) =>
+        `<ellipse cx="24" cy="9" rx="7" ry="8" transform="rotate(${a} 24 18)" fill="#f9cf3c" ${K}/>`,
+    )
+    .join("")}<circle cx="24" cy="18" r="4" fill="#e89a2c" ${K}/>`,
+  섬: `<path d="M7 33L17 10L24 20L31 7L42 33Z" fill="#6fae74" ${K}/><path d="M3 34Q9 29 15 34T27 34T39 34L45 34V43H3Z" fill="#6fb3d9" ${K}/>`,
+  탑: `<path d="M21 6h6v9h-6Z" fill="#e9eef2" ${K}/><path d="M24 2v4" ${K}/><path d="M15 15h18l-3 8H18Z" fill="#f2b63c" ${K}/><path d="M21 23h6l3 21H18Z" fill="#e9eef2" ${K}/>`,
+  기와: `<path d="M4 21Q14 18 24 7Q34 18 44 21Q40 25 36 24H12Q8 25 4 21Z" fill="#54698a" ${K}/><path d="M12 24h24v8H12Z" fill="#3f8f5f" ${K}/><path d="M14 32h6v12h-6ZM28 32h6v12h-6Z" fill="#d9634f" ${K}/>`,
+  포도: `<path d="M24 12V4M24 7Q34 1 38 9Q30 14 24 7Z" ${LEAF}/>${[
+    [15, 18],
+    [24, 17],
+    [33, 18],
+    [19, 27],
+    [29, 27],
+    [24, 36],
+  ]
+    .map(([x, y]) => `<circle cx="${x}" cy="${y}" r="6" fill="#8b6fc0" ${K}/>`)
+    .join("")}`,
+  밤: `<path d="M24 5Q44 18 41 31Q36 38 24 38Q12 38 7 31Q4 18 24 5Z" fill="#9a5a33" ${K}/><path d="M7 31Q12 27 24 27T41 31Q38 42 24 42T7 31Z" fill="#e3bd8a" ${K}/>`,
+  인삼: `<path d="M24 12V5M24 9Q15 1 10 8Q17 13 24 9ZM24 9Q33 1 38 8Q31 13 24 9Z" ${LEAF}/><path d="M18 14Q24 9 30 14Q33 22 29 28L35 42L26 33L23 45L20 32L11 40L19 26Q15 20 18 14Z" fill="#f0d5a0" ${K}/>`,
+  비빔밥: `<path d="M5 22h38Q42 42 24 42T5 22Z" fill="#6c5146" ${K}/><ellipse cx="24" cy="21" rx="20" ry="9" fill="#fff8ea" ${K}/><path d="M8 19Q13 13 20 13L22 20Z" fill="#5fa657"/><path d="M40 19Q35 13 28 13L26 20Z" fill="#ee8a35"/><circle cx="24" cy="21" r="5" fill="#f9c83c" ${K}/>`,
+  부채: `<path d="M24 42L5 20Q24 -2 43 20Z" fill="#fdf1d8" ${K}/><path d="M24 42L14 12M24 42V8M24 42L34 12" stroke="#c58d4d" stroke-width="2"/><circle cx="24" cy="21" r="4" fill="#e8799a"/><path d="M24 40v5" ${K}/>`,
+  찻잎: `<path d="M24 44V22" ${K}/><path d="M24 24Q14 14 24 3Q34 14 24 24ZM24 34Q7 34 6 18Q21 18 24 34ZM24 34Q41 34 42 18Q27 18 24 34Z" ${LEAF}/>`,
+  유자: `<circle cx="24" cy="27" r="16" fill="#f6d342" ${K}/><path d="M17 23h.1M28 20h.1M32 30h.1M20 34h.1" ${K} opacity=".55"/><path d="M24 11Q32 1 40 7Q35 15 24 11Z" ${LEAF}/>`,
+  사과: `<path d="M24 15Q34 8 41 18Q44 32 32 42Q24 38 16 42Q4 32 7 18Q14 8 24 15Z" fill="#e2574c" ${K}/><path d="M24 15Q24 8 28 4" fill="none" ${K}/><path d="M28 9Q36 3 40 9Q34 14 28 9Z" ${LEAF}/>`,
+  대게: `<path d="M12 30L4 38M15 33L9 43M36 30L44 38M33 33L39 43M12 23Q3 20 6 9M36 23Q45 20 42 9" fill="none" ${K}/><path d="M2 8Q7 1 11 9Q7 13 2 8ZM46 8Q41 1 37 9Q41 13 46 8Z" fill="#ee7b45" ${K}/><ellipse cx="24" cy="27" rx="14" ry="10" fill="#ee7b45" ${K}/><path d="M19 25h.1M29 25h.1" stroke="#1b1a1c" stroke-width="5" stroke-linecap="round"/>`,
+  동백: `<path d="M9 40Q3 28 14 26Q20 34 9 40ZM39 40Q45 28 34 26Q28 34 39 40Z" ${LEAF}/>${[
+    0, 72, 144, 216, 288,
+  ]
+    .map(
+      (a) =>
+        `<ellipse cx="24" cy="12" rx="8" ry="9" transform="rotate(${a} 24 23)" fill="#e0556a" ${K}/>`,
+    )
+    .join("")}<circle cx="24" cy="23" r="6" fill="#f9c83c" ${K}/>`,
+  갈매기: `<path d="M8 27Q3 14 12 8Q16 20 25 21Q30 12 37 15L45 18L38 21Q38 36 24 36Q13 36 8 27Z" fill="#fff" ${K}/><path d="M37 15L46 18L38 21Z" fill="#f2b63c" ${K}/><path d="M20 36v7M27 36v7" ${K}/><path d="M33 18h.1" stroke="#1b1a1c" stroke-width="4" stroke-linecap="round"/>`,
+};
+const url = new Map(
+  Object.entries(ICONS).map(([name, body]) => [
+    name,
+    "data:image/svg+xml;charset=utf-8," +
+      encodeURIComponent(
+        `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-1 -1 50 50">${body}</svg>`,
+      ),
+  ]),
+);
+export const iconOf = (name) => url.get(name);
+
+// looks: 그 지역 눈사람들이 돌려 입는 차림. say: [눈이 왔을 때, 10cm 넘게 왔을 때, 올 예정일 때]
+// 사투리는 국립국어원 자료 등에서 쓰임을 확인한 말만 넣고, 마땅치 않은 곳은 표준어로 둡니다.
+const scarf = (scarfColor, scarf = "long", scarfPattern = "solid") => ({
+  scarf,
+  scarfColor,
+  scarfPattern,
+});
+const PLAIN = ["눈이 왔어요!", "눈이 많이 왔어요!", "눈이 온대요!"];
+export const LOCALS = {
+  수도권: {
+    icons: ["탑", "기와"],
+    say: PLAIN,
+    looks: [
+      { hat: "gat", outfit: "hanbok", outfitColor: "pink" },
+      { hat: "headphones", hatColor: "navy", ...scarf("blue") },
+      { hat: "top_hat", hatDecoration: "ribbon", ...scarf("red", "bowtie") },
+      { hat: "beret", hatColor: "red", accessory: "glasses" },
+      { kind: "cat", ...scarf("navy", "necktie") },
+    ],
+  },
+  강원: {
+    icons: ["스노보드", "소나무"],
+    say: [PLAIN[0], "마카 눈이에요!", PLAIN[2]],
+    looks: [
+      { hat: "trapper", hatColor: "brown", ...scarf("green") },
+      { kind: "bear", ...scarf("yellow", "short") },
+      {
+        hat: "beanie",
+        hatColor: "blue",
+        accessory: "goggles",
+        accessoryColor: "orange",
+      },
+      { hat: "antlers", ...scarf("red", "long", "check") },
+      { hat: "earmuffs", hatColor: "green", ...scarf("orange", "short") },
+    ],
+  },
+  충북: {
+    icons: ["포도", "대추"],
+    say: ["눈이 쪼매 왔어요!", "눈이 마이 왔어요!", PLAIN[2]],
+    looks: [
+      { hat: "beanie", hatColor: "purple", ...scarf("green", "short") },
+      { kind: "rabbit", ...scarf("purple", "long", "stripe") },
+      { hat: "beret", hatColor: "purple", ...scarf("yellow", "bowtie") },
+      { hat: "earmuffs", hatColor: "green", eyes: "coal" },
+    ],
+  },
+  충남: {
+    icons: ["밤", "인삼"],
+    say: PLAIN,
+    looks: [
+      { hat: "crown", hatColor: "yellow", ...scarf("blue", "short") },
+      { hat: "beanie", hatColor: "brown", ...scarf("yellow", "long", "check") },
+      {
+        kind: "dog",
+        hat: "cap",
+        hatColor: "navy",
+        ...scarf("yellow", "short"),
+      },
+      { hat: "top_hat", hatDecoration: "star", ...scarf("green", "bowtie") },
+    ],
+  },
+  전북: {
+    icons: ["비빔밥", "부채"],
+    say: [PLAIN[0], "눈이 겁나게 왔어요!", PLAIN[2]],
+    looks: [
+      { hat: "chef", ...scarf("green", "bowtie") },
+      { hat: "gat", outfit: "hanbok", outfitColor: "blue" },
+      { kind: "rabbit", ...scarf("orange", "bowtie") },
+      { hat: "bucket", hatColor: "green", ...scarf("yellow", "short") },
+    ],
+  },
+  전남: {
+    icons: ["찻잎", "유자"],
+    say: [PLAIN[0], "눈이 겁나게 왔어요!", PLAIN[2]],
+    looks: [
+      {
+        hat: "beret",
+        hatColor: "green",
+        hatDecoration: "leaf",
+        ...scarf("yellow", "short"),
+      },
+      { hat: "beanie", hatColor: "green", ...scarf("yellow", "long") },
+      { kind: "cat", ...scarf("green", "bell") },
+      { hat: "sprout", ...scarf("yellow", "bowtie"), eyes: "button" },
+    ],
+  },
+  경북: {
+    icons: ["사과", "대게"],
+    say: ["눈이 왔니더!", "눈이 많이 왔니더!", PLAIN[2]],
+    looks: [
+      { hat: "top_hat", hatDecoration: "flower", ...scarf("red", "short") },
+      { hat: "beanie", hatColor: "red", ...scarf("green", "short") },
+      { kind: "bear", ...scarf("red", "long") },
+      { hat: "cap", hatColor: "green", accessory: "glasses" },
+    ],
+  },
+  경남: {
+    icons: ["동백", "갈매기"],
+    say: ["눈이 왔어예!", "눈이 많이 왔어예!", PLAIN[2]],
+    looks: [
+      { kind: "penguin", hat: "beanie", hatColor: "blue" },
+      { hat: "cap", hatColor: "navy", ...scarf("red", "short", "stripe") },
+      { hat: "earmuffs", hatColor: "pink", ...scarf("pink", "bowtie") },
+      {
+        hat: "beret",
+        hatColor: "navy",
+        hatDecoration: "flower",
+        ...scarf("blue"),
+      },
+    ],
+  },
+  제주: {
+    icons: ["한라산", "유채꽃"],
+    say: ["눈 왓수다!", "눈 하영 왓수다!", PLAIN[2]],
+    looks: [
+      {
+        hat: "beanie",
+        hatColor: "yellow",
+        hatDecoration: "flower",
+        ...scarf("green", "short"),
+      },
+      {
+        kind: "rabbit",
+        hat: "earmuffs",
+        hatColor: "yellow",
+        ...scarf("blue", "long"),
+      },
+    ],
+  },
+  울릉: {
+    icons: ["섬"],
+    say: PLAIN,
+    looks: [{ kind: "penguin", hat: "trapper", hatColor: "orange" }],
+  },
+};
+
+// 눈에 파묻힌 눈사람의 말. 급한 상황이라 어느 지역이든 표준어로 씁니다.
+export const HELP = [
+  "살려 주세요!",
+  "눈에 갇혔어요!",
+  "저 여기 있어요!",
+  "꺼내 주세요!",
+];
+const SNOW = `fill="#fff" ${K}`;
+export const DRIFT =
+  "data:image/svg+xml;charset=utf-8," +
+  encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="116" height="64" viewBox="-3 0 116 64"><path d="M18 42L12 16M92 42L98 16" fill="none" stroke="#1b1a1c" stroke-width="4" stroke-linecap="round"/><g stroke="#1b1a1c" stroke-width="2.5"><circle cx="11" cy="12" r="7.5" fill="#d9534f"/><circle cx="99" cy="12" r="7.5" fill="#d9534f"/></g><path d="M2 58Q0 42 14 38Q22 27 36 34Q46 27 56 33Q68 26 76 34Q90 28 96 39Q110 43 108 58Z" ${SNOW}/><path d="M22 46q5-4 10 0M78 45q5-4 10 0" fill="none" stroke="#a9c4d4" stroke-width="2.5" stroke-linecap="round"/></svg>`,
+  );

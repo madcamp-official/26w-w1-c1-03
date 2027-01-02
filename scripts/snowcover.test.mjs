@@ -3,6 +3,9 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { SNOW_CELLS, GRID } from "../src/lib/snowGrid.mjs";
 import { readCell, snowCoverReader } from "../src/lib/snowcover.mjs";
+import { groupSpots, pickSpots, speech } from "../src/ui/snowCrew.mjs";
+import { HELP, iconOf, LOCALS } from "../src/ui/snowLocals.mjs";
+import { normalize } from "../src/lib/snowmoji.mjs";
 import { snowColor, snowField, snowyAreas } from "../src/ui/snowcover.mjs";
 
 const read = (path) =>
@@ -115,4 +118,39 @@ test("반씩 나눠 묻고 6시간 기억하며, 실패하면 하루까지 지�
   } finally {
     console.error = error;
   }
+});
+test("눈사람은 겹치지 않게 깊은 곳부터 서고, 모든 지역에 차림·소품·말이 있음", () => {
+  const { features } = read("snow-regions.json");
+  const groups = new Set(features.map((f) => f.properties.group));
+  for (const group of groups) {
+    const { icons, looks, say } = LOCALS[group];
+    assert(icons.length && icons.every(iconOf) && say.length === 3, group);
+    // 철자가 틀린 차림은 normalize가 기본값으로 되돌리므로 그대로인지 봅니다.
+    for (const look of looks) {
+      const same = normalize(look);
+      for (const [key, value] of Object.entries(look))
+        assert.equal(same[key], value, group + " " + key);
+    }
+  }
+  const spots = groupSpots(features, () => 12);
+  assert.deepEqual(new Set(spots.map((s) => s.name)), groups);
+  const spot = (name, cm, x) => ({ name, group: "강원", cm, x });
+  const chosen = pickSpots(
+    [
+      spot("얕음", 2, 10),
+      spot("깊음", 9, 30),
+      spot("멂", 1, 200),
+      spot("없음", 0.2, 400),
+    ],
+    (s) => ({ x: s.x, y: 50 }),
+    { width: 60, height: 60, view: { width: 500, height: 100 } },
+  );
+  assert.deepEqual(
+    chosen.map((c) => c.name),
+    ["깊음", "멂"],
+  );
+  assert.notEqual(chosen[0].look, chosen[1].look);
+  const say = (cm) => speech({ name: "제주", group: "제주", cm }, false);
+  assert.equal(say(12), "눈 하영 왓수다!");
+  assert(!HELP.includes(say(19.4)) && HELP.includes(say(19.5)));
 });

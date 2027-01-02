@@ -1,4 +1,5 @@
 import { GRID, SNOW_CELLS } from "../lib/snowGrid.mjs";
+import { crewElement, groupSpots, pickSpots } from "./snowCrew.mjs";
 
 // 깊이(cm)에 따라 이어지는 색. 가장 깊은 곳도 빨강이 아니라 주황까지만 갑니다. 1cm보다 얕으면 점점 투명해집니다.
 const RAMP = [
@@ -189,9 +190,15 @@ export function snowScene(cover, day) {
 
 const CREDIT =
   '경계 <a href="https://sgis.kostat.go.kr">통계청 SGIS</a>·<a href="https://github.com/vuski/admdongkor">admdongkor</a> | 눈 <a href="https://open-meteo.com/">Open-Meteo</a>·ECMWF';
-// 이보다 확대하면 그라데이션 대신 동 경계를 보여 줍니다.
-const NEAR = 9.5;
-
+// 멀리서는 도, MIDDLE부터는 시·군, NEAR부터는 동마다 눈사람이 섭니다.
+const MIDDLE = 7.3,
+  NEAR = 9.5;
+// 단계별 눈사람 크기(px)와, 눌렀을 때 확대할 단계
+const SIZES = {
+  far: { width: 72, height: 62, zoom: 8 },
+  middle: { width: 72, height: 74, zoom: 10.6 },
+  near: { width: 72, height: 74 },
+};
 // 동 경계는 커서 시·군별 파일로 나누고, 화면에 보이는 곳만 받습니다.
 const dongs = new Map();
 function dongFile(id) {
@@ -209,98 +216,194 @@ function dongFile(id) {
   return dongs.get(id);
 }
 
-export function atlasSnow(map) {
+// 눈 지도에서는 길을 흐리게 하고 이웃 나라와 나무, 지명을 거둬 눈사람이 잘 보이게 합니다.
+const QUIET = [
+  ["snow", "background-color", "#e6eae7"],
+  ...["lanes", "streets", "roads-edge", "roads"].map((id) => [
+    id,
+    "line-opacity",
+    ["interpolate", ["linear"], ["zoom"], 8, 0, 9.5, 0.3, 12, 0.5],
+  ]),
+];
+const HIDDEN = ["cities", "town-label", "districts", "trees"];
+
+export function atlasSnow(map, Marker) {
   let scene = null,
-    turn = 0;
+    turn = 0,
+    crew = [],
+    before = null;
   const corners = [
     [BOX.west, BOX.north],
     [BOX.east, BOX.north],
     [BOX.east, BOX.south],
     [BOX.west, BOX.south],
   ];
-  const text = (id, source, extra) =>
-    map.addLayer({
-      id,
-      type: "symbol",
-      source,
-      ...extra,
-      layout: {
-        "text-field": ["get", "text"],
-        "text-font": ["Noto Sans Regular"],
-        "text-size": ["interpolate", ["linear"], ["zoom"], 5, 11.5, 9, 15],
-        "text-padding": 4,
-        "symbol-sort-key": ["-", 0, ["get", "cm"]],
-      },
-      paint: {
-        "text-color": "#5f3210",
-        "text-halo-color": "#ffffff",
-        "text-halo-width": 2.2,
-      },
-    });
   function setup() {
     // 출처가 길어져 단추를 가리므로 ⓘ 안으로 접어 둡니다.
     const credit = map.getContainer().querySelector(".maplibregl-ctrl-attrib");
     credit?.classList.remove("maplibregl-compact-show");
     credit?.removeAttribute("open");
+    map.addSource("snow-land", {
+      type: "geojson",
+      data: collect(scene.regions),
+      attribution: CREDIT,
+    });
     map.addSource("snow-shade", {
       type: "image",
       url: scene.image,
       coordinates: corners,
     });
-    map.addSource("snow-dongs", {
-      type: "geojson",
-      data: none,
-      attribution: CREDIT,
+    map.addSource("snow-dongs", { type: "geojson", data: none });
+    const add = (layer) => map.addLayer(layer, "ocean");
+    add({
+      id: "snow-land",
+      type: "fill",
+      source: "snow-land",
+      paint: { "fill-color": "#fffdf8", "fill-antialias": false },
     });
-    for (const id of ["snow-region-names", "snow-dong-names"])
-      map.addSource(id, { type: "geojson", data: none });
-    map.addLayer(
-      {
-        id: "snow-shade",
-        type: "raster",
-        source: "snow-shade",
-        paint: { "raster-opacity": 0.88, "raster-fade-duration": 0 },
-      },
-      "ocean",
+    add({
+      id: "snow-shade",
+      type: "raster",
+      source: "snow-shade",
+      paint: { "raster-opacity": 0.9, "raster-fade-duration": 0 },
+    });
+    add({
+      id: "snow-dongs",
+      type: "fill",
+      source: "snow-dongs",
+      minzoom: NEAR,
+      paint: { "fill-color": ["get", "color"], "fill-opacity": 0.85 },
+    });
+    add({
+      id: "snow-dongs-edge",
+      type: "line",
+      source: "snow-dongs",
+      minzoom: NEAR,
+      paint: { "line-color": "#a5601f", "line-width": 1, "line-opacity": 0.5 },
+    });
+    map.on("moveend", place);
+  }
+  function quiet(on) {
+    if (on === !!before) return;
+    if (on)
+      before = QUIET.map(([id, key]) => map.getPaintProperty(id, key) ?? null);
+    QUIET.forEach(([id, key, value], i) =>
+      map.setPaintProperty(id, key, on ? value : before[i]),
     );
-    map.addLayer(
-      {
-        id: "snow-dongs",
-        type: "fill",
-        source: "snow-dongs",
-        minzoom: NEAR,
-        paint: { "fill-color": ["get", "color"], "fill-opacity": 0.82 },
-      },
-      "ocean",
-    );
-    map.addLayer(
-      {
-        id: "snow-dongs-edge",
-        type: "line",
-        source: "snow-dongs",
-        minzoom: NEAR,
-        paint: {
-          "line-color": "#a5601f",
-          "line-width": 1,
-          "line-opacity": 0.5,
-        },
-      },
-      "ocean",
-    );
-    text("snow-region-names", "snow-region-names", { maxzoom: NEAR });
-    text("snow-dong-names", "snow-dong-names", { minzoom: NEAR });
-    map.on("moveend", near);
+    if (!on) before = null;
+    for (const id of HIDDEN)
+      if (map.getLayer(id))
+        map.setLayoutProperty(id, "visibility", on ? "none" : "visible");
+    for (const id of ["snow-land", "snow-shade"])
+      map.setLayoutProperty(id, "visibility", on ? "visible" : "none");
   }
   // 동 경계를 다 받은 뒤에만 그라데이션을 거둬 빈 화면이 보이지 않게 합니다.
   const shade = (ready) =>
     map.setPaintProperty(
       "snow-shade",
       "raster-opacity",
-      ready ? ["step", ["zoom"], 0.88, NEAR, 0] : 0.88,
+      ready ? ["step", ["zoom"], 0.9, NEAR, 0] : 0.9,
     );
-  async function near() {
+  function stand(spots, size) {
+    const { clientWidth: width, clientHeight: height } = map.getContainer(),
+      { zoom, ...box } = SIZES[size];
+    if (size === "far" && width <= 600)
+      Object.assign(box, { width: 50, height: 41 });
+    const wrap = map.getContainer().closest(".mapbox"),
+      origin = map.getContainer().getBoundingClientRect(),
+      covers =
+        size === "far" || !wrap
+          ? []
+          : [
+              ...wrap.querySelectorAll(
+                ".snow-cover > *, .map-choices, .maplibregl-ctrl-group",
+              ),
+            ].map((node) => {
+              const { left, right, top, bottom } = node.getBoundingClientRect();
+              return {
+                left: left - origin.left,
+                right: right - origin.left,
+                top: top - origin.top,
+                bottom: bottom - origin.top,
+              };
+            });
+    crew.forEach((m) => m.remove());
+    crew = pickSpots(spots, (s) => map.project([s.lng, s.lat]), {
+      ...box,
+      view: { width, height },
+      covers,
+    }).map((s) =>
+      new Marker({
+        element: crewElement(s, {
+          plus: scene.plus,
+          size,
+          zoom:
+            zoom &&
+            (() =>
+              map.flyTo({
+                center: [s.lng, s.lat],
+                zoom: width <= 600 ? Math.min(zoom, 9.9) : zoom,
+                duration: 700,
+                offset: [0, width <= 600 ? -90 : 0],
+              })),
+        }),
+        anchor: "bottom",
+      })
+        .setLngLat([s.lng, s.lat])
+        .addTo(map),
+    );
+    // 좁은 간격에서는 북쪽 판넬이 남쪽 눈사람 모자보다 앞에 옵니다.
+    for (const m of crew)
+      m.getElement().style.zIndex = Math.round(1000 - m.getLngLat().lat * 20);
+    talk();
+  }
+  // 말풍선은 화면이 어지럽지 않게 한 번에 한 명만, 차례로 띄웁니다.
+  let speaker = 0,
+    timer = null;
+  function talk() {
+    clearInterval(timer);
+    timer = null;
+    if (!crew.length) return;
+    const next = () => {
+      const { clientWidth: w } = map.getContainer();
+      const able = crew
+        .map((m) => [m.getElement(), map.project(m.getLngLat())])
+        .filter(([, { x, y }]) => x > 70 && x < w - 70 && y > 60)
+        .map(([el, { y }]) => {
+          // 화면 위쪽에서는 말풍선이 잘리므로 판넬 아래에 띄웁니다.
+          el.classList.toggle("under", y < 130);
+          return el;
+        });
+      crew.forEach((m) => m.getElement().classList.remove("talking"));
+      // 파묻힌 눈사람이 있으면 두 번에 한 번은 도움을 청합니다.
+      const stuck = able.filter((el) => el.classList.contains("buried")),
+        turnOf = speaker % 2 === 0 && stuck.length ? stuck : able;
+      turnOf[Math.floor(speaker++ / 2) % turnOf.length]?.classList.add(
+        "talking",
+      );
+    };
+    next();
+    if (!matchMedia("(prefers-reduced-motion: reduce)").matches)
+      timer = setInterval(next, 3500);
+  }
+  map.on("remove", () => clearInterval(timer));
+  const spotsOf = (features, group) =>
+    features.map(({ properties: { name, lat, lng, group: own } }) => ({
+      name,
+      group: group ?? own,
+      lat,
+      lng,
+      cm: scene.field(lat, lng),
+    }));
+  async function place() {
     const mine = ++turn;
-    if (!scene || map.getZoom() < NEAR) return;
+    if (!scene) return;
+    const zoom = map.getZoom();
+    if (zoom < NEAR) {
+      if (zoom < MIDDLE) stand(groupSpots(scene.regions, scene.field), "far");
+      else stand(spotsOf(scene.regions), "middle");
+      return;
+    }
     const b = map.getBounds(),
       seen = scene.regions.filter(({ properties: { box } }) => {
         const [w, s, e, n] = box;
@@ -313,14 +416,17 @@ export function atlasSnow(map) {
       });
     const files = await Promise.all(seen.map((f) => dongFile(f.properties.id)));
     if (mine !== turn || !scene) return;
-    const { fills, labels } = snowyAreas(
-      files.flatMap((f) => f ?? []),
-      scene.field,
-      scene.plus,
-    );
-    map.getSource("snow-dongs").setData(fills);
-    map.getSource("snow-dong-names").setData(labels);
+    const dongs = files.flatMap((f) => f ?? []);
+    map
+      .getSource("snow-dongs")
+      .setData(snowyAreas(dongs, scene.field, scene.plus).fills);
     shade(files.every(Boolean));
+    if (dongs.length)
+      stand(
+        files.flatMap((f, i) => spotsOf(f ?? [], seen[i].properties.group)),
+        "near",
+      );
+    else stand(spotsOf(scene.regions), "middle");
   }
   return (next) => {
     scene = next;
@@ -329,21 +435,17 @@ export function atlasSnow(map) {
       if (!scene) return;
       setup();
     }
-    if (scene) map.getSource("snow-shade").updateImage({ url: scene.image });
-    shade(false);
-    map.setLayoutProperty(
-      "snow-shade",
-      "visibility",
-      scene ? "visible" : "none",
-    );
-    map.getSource("snow-region-names").setData(scene?.labels ?? none);
+    quiet(!!scene);
     map.getSource("snow-dongs").setData(none);
-    map.getSource("snow-dong-names").setData(none);
-    // 동 이름이 두 번 나오지 않게 지도의 동네 이름은 잠시 숨깁니다.
-    for (const id of ["districts", "town-label"])
-      if (map.getLayer(id))
-        map.setLayoutProperty(id, "visibility", scene ? "none" : "visible");
-    near();
+    if (!scene) {
+      crew.forEach((m) => m.remove());
+      crew = [];
+      talk();
+      return;
+    }
+    map.getSource("snow-shade").updateImage({ url: scene.image });
+    shade(false);
+    place();
   };
 }
 export function leafletSnow(L, map) {
