@@ -1,6 +1,15 @@
-import { check, clean, escapeLike, isAdmin, json, one, q } from "../core.mjs";
+import { check, clean, escapeLike, isAdmin, isManagerAuthor, json, one, q } from "../core.mjs";
 
 const validCat = (c) => ["notice", "qna", "complaint"].includes(c);
+
+function shapeAuthor(row) {
+  if (!row) return row;
+  const { author_role, author_kakao_id, ...rest } = row;
+  return {
+    ...rest,
+    authorManager: isManagerAuthor(author_role, author_kakao_id),
+  };
+}
 
 export async function handleBoardGet({ kind, id, params, session }) {
   if (kind !== "board") return null;
@@ -13,6 +22,8 @@ export async function handleBoardGet({ kind, id, params, session }) {
       `select bp.id, bp.category, bp.title, bp.content, bp.pinned, bp.resolved,
               (extract(epoch from bp.created_at)*1000)::bigint created,
               coalesce(u.nickname, '작성자') author,
+              u.role author_role,
+              u.kakao_id author_kakao_id,
               (bp.user_id is not null and bp.user_id = $1) mine,
               (select count(*)::int from board_replies br where br.post_id = bp.id) replies
        from board_posts bp
@@ -25,14 +36,16 @@ export async function handleBoardGet({ kind, id, params, session }) {
       cat,
       search,
     );
-    return json(rows);
+    return json(rows.map(shapeAuthor));
   }
 
   check(/^\d{1,15}$/.test(id), "게시글 번호가 올바르지 않습니다");
-  const post = await one(
+  const rawPost = await one(
     `select bp.id, bp.category, bp.title, bp.content, bp.pinned, bp.resolved,
             (extract(epoch from bp.created_at)*1000)::bigint created,
             coalesce(u.nickname, '작성자') author,
+            u.role author_role,
+            u.kakao_id author_kakao_id,
             (bp.user_id is not null and bp.user_id = $1) mine
      from board_posts bp
      left join users u on u.id = bp.user_id
@@ -40,11 +53,14 @@ export async function handleBoardGet({ kind, id, params, session }) {
     uid,
     id,
   );
-  check(post, "삭제되었거나 존재하지 않는 게시글입니다", 404);
-  post.replies = await q(
+  check(rawPost, "삭제되었거나 존재하지 않는 게시글입니다", 404);
+  const post = shapeAuthor(rawPost);
+  const rawReplies = await q(
     `select br.id, br.content,
             (extract(epoch from br.created_at)*1000)::bigint created,
             coalesce(u.nickname, '작성자') author,
+            u.role author_role,
+            u.kakao_id author_kakao_id,
             (br.user_id is not null and br.user_id = $1) mine
      from board_replies br
      left join users u on u.id = br.user_id
@@ -53,6 +69,7 @@ export async function handleBoardGet({ kind, id, params, session }) {
     uid,
     id,
   );
+  post.replies = rawReplies.map(shapeAuthor);
   return json(post);
 }
 

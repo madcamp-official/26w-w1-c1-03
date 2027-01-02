@@ -185,7 +185,12 @@ export default function Detail({ id, me, close, login, edit, change }) {
           <p className={"note-intro" + (p.intro ? "" : " placeholder")}>
             {p.intro || `${p.area}에서 만난 ${say("소중한 겨울 눈사람")}`}
           </p>
-          <span className="note-sign">— {p.nickname}</span>
+          <span className="note-sign">
+            — {p.nickname}
+            {p.authorManager && (
+              <span className="manager-badge">매니저</span>
+            )}
+          </span>
         </div>
       </div>
       <div className="note-meta-tags">
@@ -463,7 +468,11 @@ export default function Detail({ id, me, close, login, edit, change }) {
       <h3>댓글 {p.replies}</h3>
       {p.comments.map((c) => (
         <p className="comment" key={c.id}>
-          <b>{c.nickname}</b> {c.body}
+          <b>
+            {c.nickname}
+            {c.manager && <span className="manager-badge">매니저</span>}
+          </b>{" "}
+          {c.body}
           {me.admin && (
             <button
               type="button"

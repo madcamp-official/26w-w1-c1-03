@@ -2,7 +2,6 @@ import sharp from "sharp";
 import {
   randomUUID,
   randomBytes,
-  createHash,
   scryptSync,
   timingSafeEqual,
 } from "node:crypto";
@@ -34,13 +33,21 @@ export const escapeLike = (x) =>
 
 const adminIds = () =>
   new Set(
-    ["system-admin", ...(env.ADMIN_KAKAO_IDS || "").split(",")]
+    ["system-admin", "system-manager", ...(env.ADMIN_KAKAO_IDS || "").split(",")]
       .map((s) => s.trim())
       .filter(Boolean),
   );
 
 export const isAdmin = (user) =>
-  Boolean(user?.kakao_id && adminIds().has(String(user.kakao_id)));
+  Boolean(
+    user?.role === "manager" ||
+      (user?.kakao_id && adminIds().has(String(user.kakao_id))),
+  );
+
+export const isManagerAuthor = (role, kakaoId) =>
+  Boolean(
+    role === "manager" || (kakaoId && adminIds().has(String(kakaoId))),
+  );
 
 export function hashPassword(password) {
   const salt = randomBytes(16).toString("hex");
@@ -86,32 +93,6 @@ export async function issueSessionJson(userId, payload, oldToken = null) {
       clearCookie("state"),
     ],
   });
-}
-
-// 관리자 전용 계정. 비밀번호와 비밀 주소 슬러그는 서버 환경 변수에만 둡니다.
-export const ADMIN_MIN_PASSWORD = 12;
-export const ADMIN_MIN_SLUG = 8;
-export const adminReady = () =>
-  (env.ADMIN_PASSWORD || "").length >= ADMIN_MIN_PASSWORD;
-export const adminSlugConfigured = () =>
-  (env.ADMIN_SLUG || "").trim().length >= ADMIN_MIN_SLUG;
-
-function secretMatches(input, expected) {
-  const digest = (x) => createHash("sha256").update(x).digest();
-  return (
-    typeof input === "string" &&
-    typeof expected === "string" &&
-    timingSafeEqual(digest(input), digest(expected))
-  );
-}
-
-export function adminPasswordOk(input) {
-  return adminReady() && secretMatches(input, env.ADMIN_PASSWORD);
-}
-
-export function adminSlugOk(input) {
-  const expected = (env.ADMIN_SLUG || "").trim();
-  return expected.length >= ADMIN_MIN_SLUG && secretMatches(input, expected);
 }
 
 const rateBuckets = (globalThis.__snowlogRate ??= new Map());
@@ -258,7 +239,7 @@ export async function readSession(req) {
   const user =
     token &&
     (await one(
-      "select kakao_id,nickname,user_id from sessions join users on user_id=id where token::text=$1 and expires>now()",
+      "select kakao_id,nickname,role,user_id from sessions join users on user_id=id where token::text=$1 and expires>now()",
       token,
     ));
   return {
@@ -290,13 +271,6 @@ export async function loginResponse(id, name) {
   return redirect(base, {
     status: 303,
     cookies: await createSession(id, name, 604800),
-  });
-}
-
-// 011_board.sql이 만든 운영팀 계정으로 로그인합니다. 권한이 크므로 하루만 유지합니다.
-export async function adminLoginResponse() {
-  return json(true, {
-    cookies: await createSession("system-admin", "Snowlog 운영팀", 86400),
   });
 }
 

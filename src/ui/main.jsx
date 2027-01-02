@@ -794,6 +794,7 @@ function Village({ initialId, change, travel }) {
             }
           >
             <UserRound />
+            {me.admin && <span className="manager-badge">매니저</span>}
             {accountError
               ? "연결 재시도"
               : me.name || (me.demo === undefined ? "확인 중…" : "로그인")}
@@ -821,6 +822,9 @@ function Village({ initialId, change, travel }) {
                 "소통 게시판",
               ][page]
             }
+            {page === 3 && me.admin && (
+              <span className="manager-badge">매니저</span>
+            )}
           </h2>
           {page === 3 && (
             <button

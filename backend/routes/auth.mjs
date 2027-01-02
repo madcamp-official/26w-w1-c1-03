@@ -1,11 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { db } from "../db.mjs";
 import {
-  adminLoginResponse,
-  adminPasswordOk,
-  adminReady,
-  adminSlugConfigured,
-  adminSlugOk,
   ai,
   check,
   clean,
@@ -290,20 +285,6 @@ export async function handleAuthWrite({ req, method, path, session }) {
       "눈꽃" + Math.floor(Math.random() * 9999),
     );
   }
-  if (method === "POST" && path === "admin/login") {
-    const b = await req.json().catch(() => null);
-    if (adminSlugConfigured()) {
-      check(adminSlugOk(b?.slug), "경로 없음", 404);
-    }
-    check(
-      adminReady(),
-      "관리자 로그인이 꺼져 있어요. 서버의 ADMIN_PASSWORD를 확인해 주세요.",
-      503,
-    );
-    check(adminPasswordOk(b?.password), "비밀번호가 맞지 않아요.", 401);
-    clearRateLimit("admin", req);
-    return await adminLoginResponse();
-  }
   if (method === "POST" && path === "auth/register") {
     const b = await req.json().catch(() => null);
     const username = clean(b?.username, 20).toLowerCase();
@@ -373,7 +354,7 @@ export async function handleAuthWrite({ req, method, path, session }) {
       "아이디와 비밀번호를 모두 입력해 주세요.",
     );
     const row = await one(
-      "select id, nickname, username, password_hash from users where lower(username)=$1",
+      "select id, nickname, username, kakao_id, role, password_hash from users where lower(username)=$1",
       username,
     );
     check(
@@ -381,9 +362,15 @@ export async function handleAuthWrite({ req, method, path, session }) {
       "아이디 또는 비밀번호가 맞지 않아요.",
       401,
     );
+    clearRateLimit("local-login", req);
     return await issueSessionJson(
       row.id,
-      { ok: true, name: row.nickname, username: row.username },
+      {
+        ok: true,
+        name: row.nickname,
+        username: row.username,
+        admin: isAdmin(row),
+      },
       session.token,
     );
   }

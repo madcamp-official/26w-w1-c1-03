@@ -1,11 +1,11 @@
-// 관리자 계정 검사. 개발 서버를 ADMIN_PASSWORD와 함께 켠 뒤 같은 값을 넣고 실행합니다.
+// 매니저 계정 검사. 개발 서버를 켠 뒤 MANAGER_USERNAME, MANAGER_PASSWORD와 함께 실행합니다.
 import assert from "node:assert/strict";
 import sharp from "sharp";
 
 const base = process.env.BASE_URL || "http://localhost:3000";
-const password = process.env.ADMIN_PASSWORD;
-const slug = process.env.ADMIN_SLUG || "";
-assert(password, "ADMIN_PASSWORD가 필요합니다");
+const username = process.env.MANAGER_USERNAME || "twinkle!";
+const password = process.env.MANAGER_PASSWORD || process.env.ADMIN_PASSWORD;
+assert(password, "MANAGER_PASSWORD가 필요합니다");
 
 async function call(cookie, method, path, body, expected = 200, origin = base) {
   const res = await fetch(base + "/api" + path, {
@@ -24,14 +24,14 @@ async function call(cookie, method, path, body, expected = 200, origin = base) {
 
 const user = (await call("", "POST", "/demo", undefined, 303)).cookie;
 const other = (await call("", "POST", "/demo", undefined, 303)).cookie;
-const login = "/admin/login";
-await call("", "POST", login, { password: password + "x", slug }, 401);
-await call("", "POST", login, { password: [password], slug }, 401);
-await call("", "POST", login, { password, slug }, 403, "https://example.com");
-const admin = (await call("", "POST", login, { password, slug })).cookie;
+const login = "/auth/login";
+await call("", "POST", login, { username, password: password + "x" }, 401);
+await call("", "POST", login, { username, password: [password] }, 401);
+await call("", "POST", login, { username, password }, 403, "https://example.com");
+const admin = (await call("", "POST", login, { username, password })).cookie;
 const me = (await call(admin, "GET", "/me")).data;
 assert.equal(me.admin, true);
-assert.equal(me.name, "Snowlog 운영팀");
+assert.equal(me.name, "Snowlog");
 assert.equal((await call(user, "GET", "/me")).data.admin, false);
 
 const notice = { category: "notice", title: "점검", content: "안내" };

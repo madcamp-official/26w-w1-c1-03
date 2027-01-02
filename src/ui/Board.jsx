@@ -499,6 +499,9 @@ export default function Board({
               <h3 className="board-detail-title">{detail.title}</h3>
               <div className="board-meta">
                 <strong>{detail.author}</strong>
+                {detail.authorManager && (
+                  <span className="manager-badge">매니저</span>
+                )}
                 <span>·</span>
                 <time>{formatDate(detail.created)}</time>
               </div>
@@ -516,6 +519,9 @@ export default function Board({
                     <li key={r.id} className="board-reply-item">
                       <div className="board-reply-top">
                         <strong>{r.author}</strong>
+                        {r.authorManager && (
+                          <span className="manager-badge">매니저</span>
+                        )}
                         <time>{formatDate(r.created)}</time>
                         {(r.mine || me?.admin) && (
                           <button
@@ -656,6 +662,9 @@ export default function Board({
                 <p className="board-card-excerpt">{post.content}</p>
                 <div className="board-meta">
                   <span>{post.author}</span>
+                  {post.authorManager && (
+                    <span className="manager-badge">매니저</span>
+                  )}
                   <span>·</span>
                   <time>{formatDate(post.created)}</time>
                 </div>
