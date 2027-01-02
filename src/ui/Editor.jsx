@@ -45,7 +45,11 @@ export default function Editor({ me, p, open, resumed }) {
     cancelCamera();
     setFeedback("");
     const nextTaken =
-      shot > 0 && shot <= stamp() ? shot : camera ? stamp() : b.taken;
+      shot > 0 && shot <= stamp()
+        ? shot
+        : p.id
+          ? b.taken
+          : stamp();
     const oldShot = isOldShot(nextTaken);
     patch({
       analysis: null,
@@ -54,7 +58,7 @@ export default function Editor({ me, p, open, resumed }) {
       photo,
       instagram: "",
       taken: nextTaken,
-      ...(oldShot ? { status: "사라짐" } : {}),
+      status: oldShot ? "사라짐" : p.id ? b.status : "생존 중",
     });
     if (oldShot) {
       toast(
@@ -99,7 +103,7 @@ export default function Editor({ me, p, open, resumed }) {
     } catch (e) {
       console.error("사람 지우기 실패:", e);
       setCut({ original, state: "failed" });
-      patch({ photo: original });
+      await takePhoto(original);
     } finally {
       wait(false);
     }

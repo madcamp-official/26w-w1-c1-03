@@ -165,11 +165,15 @@ export default function SnowMap({
     let live = true;
     const t = setTimeout(async () => {
       try {
-        const r = await fetch(
-          seasonal("/api/posts?" + new URLSearchParams({ area: q })),
-        );
+        const includeGone = statusFilterRef.current === "사라짐";
+        const sp = new URLSearchParams({ area: q });
+        if (includeGone) sp.set("filter", "archive");
+        const r = await fetch(seasonal("/api/posts?" + sp));
         if (!r.ok || !live) return;
-        const rows = (await r.json()).filter((p) => p.status !== "사라짐");
+        const raw = await r.json();
+        const rows = includeGone
+          ? raw.filter((p) => p.status === "사라짐")
+          : raw.filter((p) => p.status !== "사라짐");
         if (!live) return;
         if (rows.length > 0) {
           note("");
@@ -411,6 +415,7 @@ export default function SnowMap({
         if (!r.ok) throw Error();
         const rawRows = await r.json();
         if (!dead && n === serial) {
+          warn("");
           lastFetchedRef.current = { rows: rawRows, includeGone, render: show };
           const filtered = applyStatusFilter(rawRows, statusFilterRef.current);
           setVisibleRows(filtered);
@@ -639,7 +644,7 @@ export default function SnowMap({
           style: summer() ? seaside() : winter(),
           center: [center[1], center[0]],
           zoom: pos || (open && last) ? 15 : 6.1,
-          minZoom: 4,
+          minZoom: 1.5,
           maxZoom: 18,
           dragRotate: false,
           pitchWithRotate: false,
