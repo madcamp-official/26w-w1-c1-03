@@ -100,12 +100,46 @@ const CREDIT =
 // 멀리서는 도, MIDDLE부터는 시·군, NEAR부터는 동마다 눈사람이 섭니다.
 const MIDDLE = 7.3,
   NEAR = 9.5;
-// 단계별 눈사람 크기(px)와, 눌렀을 때 확대할 단계
+// 단계별 눈사람 크기(px)
 const SIZES = {
-  far: { width: 84, height: 62, zoom: 8 },
-  middle: { width: 108, height: 98, zoom: 10.6 },
+  far: { width: 84, height: 62 },
+  middle: { width: 108, height: 98 },
   near: { width: 108, height: 98 },
 };
+// 지역을 눌렀을 때 확대할 범위. 도는 시·군이, 시·군은 동이 보이는 단계까지는 들어갑니다.
+const ZOOMS = {
+  far: [MIDDLE + 0.2, 8.6],
+  middle: [NEAR + 0.2, 10.8],
+  near: [11, 13],
+};
+const ringsOf = ({ geometry: { type, coordinates } }) =>
+  type === "Polygon" ? coordinates : coordinates.flat();
+export function boxOf(feature) {
+  let [w, s, e, n] = [180, 90, -180, -90];
+  for (const [x, y] of ringsOf(feature).flat()) {
+    w = Math.min(w, x);
+    s = Math.min(s, y);
+    e = Math.max(e, x);
+    n = Math.max(n, y);
+  }
+  return [w, s, e, n];
+}
+// 누른 자리를 품은 지역을 찾습니다. 경계선을 홀수 번 지나면 안쪽입니다.
+export function regionAt(features, lng, lat) {
+  return features.find((feature) => {
+    const [w, s, e, n] = feature.properties.box ?? [-180, -90, 180, 90];
+    if (lng < w || lng > e || lat < s || lat > n) return false;
+    let inside = false;
+    for (const ring of ringsOf(feature))
+      for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+        const [x, y] = ring[i],
+          [a, b] = ring[j];
+        if (y > lat !== b > lat && lng < ((a - x) * (lat - y)) / (b - y) + x)
+          inside = !inside;
+      }
+    return inside;
+  });
+}
 // 동 경계는 커서 시·군별 파일로 나누고, 화면에 보이는 곳만 받습니다.
 const dongs = new Map();
 function dongFile(id) {
@@ -113,7 +147,10 @@ function dongFile(id) {
     dongs.set(
       id,
       json(`/snow-dongs/${id}.json`).then(
-        (d) => d.features,
+        (d) => {
+          for (const f of d.features) f.properties.box = boxOf(f);
+          return d.features;
+        },
         () => {
           dongs.delete(id);
           return null;
@@ -138,7 +175,78 @@ export function atlasSnow(map, Marker) {
   let scene = null,
     turn = 0,
     crew = [],
+    nearby = [],
+    asked = null,
+    note = null,
     before = null;
+  const stage = () =>
+    map.getZoom() < MIDDLE ? "far" : nearby.length ? "near" : "middle";
+  // 작은 섬도 누르기 쉽게, 땅이 아니면 둘레 10px까지 살펴봅니다.
+  function landAt({ x, y }) {
+    const features = stage() === "near" ? nearby : scene.regions;
+    for (const [dx, dy] of [
+      [0, 0],
+      [10, 0],
+      [-10, 0],
+      [0, 10],
+      [0, -10],
+    ]) {
+      const { lng, lat } = map.unproject([x + dx, y + dy]),
+        found = regionAt(features, lng, lat);
+      if (found) return { found, at: [lng, lat] };
+    }
+    return null;
+  }
+  // 도는 그 도 전체가, 시·군과 동은 그곳이 화면에 차도록 확대합니다.
+  function focus(size, { name, group, feature }, at) {
+    asked =
+      size === "far"
+        ? { name: group, has: (spot) => spot.group === group }
+        : {
+            name,
+            has: ({ lat, lng }) => regionAt([feature], lng, lat),
+          };
+    const boxes =
+        size === "far"
+          ? scene.regions
+              .filter((f) => f.properties.group === group)
+              .map((f) => f.properties.box)
+          : [feature.properties.box],
+      w = Math.min(...boxes.map((b) => b[0])),
+      s = Math.min(...boxes.map((b) => b[1])),
+      e = Math.max(...boxes.map((b) => b[2])),
+      n = Math.max(...boxes.map((b) => b[3])),
+      phone = map.getContainer().clientWidth <= 600,
+      [least, most] = ZOOMS[size],
+      fit =
+        map.cameraForBounds(
+          [
+            [w, s],
+            [e, n],
+          ],
+          {
+            padding: phone
+              ? { top: 90, bottom: 190, left: 12, right: 12 }
+              : { top: 70, bottom: 30, left: 40, right: 40 },
+          },
+        )?.zoom ?? least;
+    map.flyTo({
+      // 한 화면에 다 담기지 않는 넓은 곳은 누른 자리를 가운데에 둡니다.
+      // 동은 눈사람이 서는 자리를 가운데에 두어 표지판이 단추에 가리지 않게 합니다.
+      center:
+        size === "near"
+          ? [feature.properties.lng, feature.properties.lat]
+          : fit < least
+            ? at
+            : [(w + e) / 2, (s + n) / 2],
+      zoom: Math.max(
+        Math.min(Math.max(fit, least), most),
+        size === "near" ? map.getZoom() : 0,
+      ),
+      duration: 700,
+      offset: [0, phone ? -50 : 20],
+    });
+  }
   function setup() {
     // 출처가 길어져 단추를 가리므로 ⓘ 안으로 접어 둡니다.
     const credit = map.getContainer().querySelector(".maplibregl-ctrl-attrib");
@@ -165,6 +273,15 @@ export function atlasSnow(map, Marker) {
       paint: { "line-color": "#8fa3ad", "line-width": 1, "line-opacity": 0.6 },
     });
     map.on("moveend", place);
+    map.on("click", ({ point }) => {
+      const land = scene && landAt(point);
+      if (!land) return;
+      const { name, group } = land.found.properties;
+      focus(stage(), { name, group, feature: land.found }, land.at);
+    });
+    map.on("mousemove", ({ point }) => {
+      if (scene) map.getCanvas().style.cursor = landAt(point) ? "pointer" : "";
+    });
   }
   function quiet(on) {
     if (on === !!before) return;
@@ -181,7 +298,7 @@ export function atlasSnow(map, Marker) {
   }
   function stand(spots, size) {
     const { clientWidth: width, clientHeight: height } = map.getContainer(),
-      { zoom, ...box } = SIZES[size];
+      box = { ...SIZES[size] };
     if (size === "far" && width <= 600)
       Object.assign(box, { width: 50, height: 41 });
     const wrap = map.getContainer().closest(".mapbox"),
@@ -212,15 +329,7 @@ export function atlasSnow(map, Marker) {
         element: crewElement(s, {
           later: scene.later,
           size,
-          zoom:
-            zoom &&
-            (() =>
-              map.flyTo({
-                center: [s.lng, s.lat],
-                zoom: width <= 600 ? Math.min(zoom, 9.9) : zoom,
-                duration: 700,
-                offset: [0, width <= 600 ? -90 : 0],
-              })),
+          zoom: () => focus(size, s, [s.lng, s.lat]),
         }),
         anchor: "bottom",
       })
@@ -230,7 +339,28 @@ export function atlasSnow(map, Marker) {
     // 좁은 간격에서는 남쪽 표지판이 북쪽 눈사람 발치보다 앞에 옵니다.
     for (const m of crew)
       m.getElement().style.zIndex = Math.round(1000 - m.getLngLat().lat * 20);
+    tell(spots);
     talk();
+  }
+  // 눌러서 찾아간 곳에 눈이 없으면 빈 땅만 보이지 않게 이름과 함께 알려 줍니다.
+  function tell(spots) {
+    note?.remove();
+    note = null;
+    const own = asked ? spots.filter(asked.has) : [];
+    if (!own.length || own.some((s) => shown(s.cm))) return;
+    const element = document.createElement("div");
+    element.className = "snow-none";
+    element.setAttribute("role", "status");
+    const title = document.createElement("b");
+    title.textContent = asked.name;
+    element.append(
+      title,
+      scene.later ? "새로 올 눈이 없어요" : "쌓인 눈이 없어요",
+    );
+    const middle = (key) => own.reduce((n, s) => n + s[key], 0) / own.length;
+    note = new Marker({ element })
+      .setLngLat([middle("lng"), middle("lat")])
+      .addTo(map);
   }
   // 말풍선은 화면이 어지럽지 않게 한 번에 한 명만, 차례로 띄웁니다.
   let speaker = 0,
@@ -264,19 +394,24 @@ export function atlasSnow(map, Marker) {
   }
   map.on("remove", () => clearInterval(timer));
   const spotsOf = (features, group) =>
-    features.map(({ properties: { name, lat, lng, group: own } }) => ({
-      name,
-      group: group ?? own,
-      lat,
-      lng,
-      cm: scene.field(lat, lng),
-      air: scene.chill(lat, lng),
-    }));
+    features.map((feature) => {
+      const { name, lat, lng, group: own } = feature.properties;
+      return {
+        name,
+        group: group ?? own,
+        feature,
+        lat,
+        lng,
+        cm: scene.field(lat, lng),
+        air: scene.chill(lat, lng),
+      };
+    });
   async function place() {
     const mine = ++turn;
     if (!scene) return;
     const zoom = map.getZoom();
     if (zoom < NEAR) {
+      nearby = [];
       if (zoom < MIDDLE)
         stand(groupSpots(scene.regions, scene.field, scene.chill), "far");
       else stand(spotsOf(scene.regions), "middle");
@@ -294,9 +429,9 @@ export function atlasSnow(map, Marker) {
       });
     const files = await Promise.all(seen.map((f) => dongFile(f.properties.id)));
     if (mine !== turn || !scene) return;
-    const dongs = files.flatMap((f) => f ?? []);
-    map.getSource("snow-dongs").setData(collect(dongs));
-    if (dongs.length)
+    nearby = files.flatMap((f) => f ?? []);
+    map.getSource("snow-dongs").setData(collect(nearby));
+    if (nearby.length)
       stand(
         files.flatMap((f, i) => spotsOf(f ?? [], seen[i].properties.group)),
         "near",
@@ -315,6 +450,11 @@ export function atlasSnow(map, Marker) {
     if (!scene) {
       crew.forEach((m) => m.remove());
       crew = [];
+      nearby = [];
+      asked = null;
+      note?.remove();
+      note = null;
+      map.getCanvas().style.cursor = "";
       talk();
       return;
     }

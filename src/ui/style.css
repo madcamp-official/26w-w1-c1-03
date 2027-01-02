@@ -6015,7 +6015,9 @@ form.line button {
 
 .festival-item.active {
   background: #fff9e3;
-  box-shadow: 0 2px 0 var(--ink), inset 0 0 0 1.5px var(--ink);
+  box-shadow:
+    0 2px 0 var(--ink),
+    inset 0 0 0 1.5px var(--ink);
 }
 
 .festival-item-top {
@@ -6197,6 +6199,7 @@ form.line button {
     .my-globe,
     .my-host,
     .snow-holder,
+    .snow-none,
     .sea-swimmer
   ) {
   display: none;
@@ -6370,6 +6373,22 @@ form.line button {
   width: calc(var(--body) * 1.25);
   height: calc(var(--body) * 0.27);
   object-fit: fill;
+}
+/* 눌러서 찾아간 곳에 눈이 없을 때 */
+.snow-none {
+  display: grid;
+  gap: 2px;
+  padding: 8px 14px;
+  border: 2.5px solid var(--ink);
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 13px;
+  text-align: center;
+  pointer-events: none;
+}
+.snow-none b {
+  font-size: 15px;
 }
 /* 추위는 몸을 흔들지 않고 둘레의 떨림 표시로만 보입니다. */
 .snow-holder .brr {

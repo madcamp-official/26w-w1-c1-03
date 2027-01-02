@@ -7,7 +7,7 @@ import { groupSpots, phrase, pickSpots, shiver } from "../src/ui/snowCrew.mjs";
 import { SWIMMERS } from "../src/ui/snowSea.mjs";
 import { iconOf, LOCALS } from "../src/ui/snowLocals.mjs";
 import { normalize } from "../src/lib/snowmoji.mjs";
-import { snowField, snowScene } from "../src/ui/snowcover.mjs";
+import { boxOf, regionAt, snowField, snowScene } from "../src/ui/snowcover.mjs";
 
 const read = (path) =>
   JSON.parse(readFileSync(new URL("../public/" + path, import.meta.url)));
@@ -181,4 +181,17 @@ test("헤엄치는 해달, 물개, 눈사람은 모두 바다 위에 있음", ()
   assert(land.some((ring) => inside([127.5, 36.8], ring)));
   for (const [lat, lng] of SWIMMERS)
     assert(!land.some((ring) => inside([lng, lat], ring)), `${lat},${lng}`);
+});
+
+test("누른 자리의 시·군과 동을 찾고, 바다에서는 찾지 않음", () => {
+  const regions = read("snow-regions.json").features;
+  const name = (lng, lat) => regionAt(regions, lng, lat)?.properties.name;
+  assert.equal(name(126.978, 37.5665), "서울");
+  assert.equal(name(128.9, 37.75), "강릉");
+  assert.equal(name(130.5, 36.5), undefined);
+  const dongs = read("snow-dongs/0.json").features;
+  const dong = regionAt(dongs, 126.97, 37.574);
+  assert.equal(dong.properties.name, "사직동");
+  const [w, s, e, n] = boxOf(dong);
+  assert(w < 126.97 && e > 126.97 && s < 37.574 && n > 37.574);
 });
