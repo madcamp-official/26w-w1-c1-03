@@ -685,6 +685,12 @@ h1 {
   box-shadow: none;
 }
 
+/* 포커스 표시는 바깥 테두리가 맡으므로 안쪽 입력칸의 공통 포커스 그림자는 끈다 */
+.search input:focus,
+.sheet-link-pill .share-url-input:focus {
+  box-shadow: none;
+}
+
 .filters {
   flex-wrap: wrap;
   gap: 8px;
@@ -2249,6 +2255,11 @@ article small {
   border: 2px solid var(--ink);
   border-radius: 999px;
   box-shadow: 0 3px 0 var(--ink);
+}
+
+.sheet-link-pill:focus-within {
+  border-color: var(--carrot);
+  box-shadow: 0 3px 0 var(--carrot);
 }
 
 .share-url-input {
