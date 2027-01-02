@@ -9,13 +9,13 @@ const csp = [
   "img-src 'self' data: blob: https://tile.openstreetmap.org https://tiles.openfreemap.org https://*.kakaocdn.net https://*.kakao.com",
   "font-src 'self' data: https://tiles.openfreemap.org",
   "connect-src 'self' data: blob: https://tiles.openfreemap.org https://tile.openstreetmap.org https://storage.googleapis.com https://t1.kakaocdn.net https://*.kakaocdn.net https://sharer.kakao.com https://kapi.kakao.com https://*.kakao.com",
-  "frame-src 'self' https://www.instagram.com https://sharer.kakao.com kakaolink:",
+  "frame-src 'self' https://www.instagram.com https://*.kakao.com kakaolink:",
   "worker-src 'self' blob:",
   "media-src 'self' blob:",
   "object-src 'none'",
   "base-uri 'self'",
   "frame-ancestors 'self'",
-  "form-action 'self' https://kauth.kakao.com https://sharer.kakao.com",
+  "form-action 'self' https://*.kakao.com https://*.daum.net",
 ].join("; ");
 
 const securityHeaders = [
