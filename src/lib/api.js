@@ -588,7 +588,7 @@ export async function handle(req) {
     const user =
       token &&
       (await one(
-        "select nickname,user_id from sessions join users on user_id=id where token::text=$1 and expires>now()",
+        "select kakao_id,nickname,user_id from sessions join users on user_id=id where token::text=$1 and expires>now()",
         token,
       ));
     const uid = user?.user_id || null;
@@ -634,6 +634,7 @@ export async function handle(req) {
         }
         return json({
           name: user?.nickname,
+          guest: Boolean(user?.kakao_id?.startsWith("guest-")),
           demo: !prod,
           kakao: !!key,
           map: env.NEXT_PUBLIC_KAKAO_JS_KEY,
@@ -814,6 +815,29 @@ export async function handle(req) {
           "demo-" + randomUUID(),
           "눈꽃" + Math.floor(Math.random() * 9999),
         );
+      if (method === "POST" && path === "guest") {
+        let rawName = "",
+          rawSeason = "winter";
+        const ct = req.headers.get("content-type") || "";
+        try {
+          if (ct.includes("application/json")) {
+            const b = await req.json();
+            rawName = b?.nickname ?? "";
+            rawSeason = b?.season ?? "winter";
+          } else if (ct.includes("form")) {
+            const fd = await req.formData();
+            rawName = fd.get("nickname") ?? "";
+            rawSeason = fd.get("season") ?? "winter";
+          }
+        } catch {
+          // 빈 요청이면 기본 게스트 닉네임 생성
+        }
+        const prefix = rawSeason === "summer" ? "파도손님" : "눈꽃손님";
+        const nick =
+          clean(rawName, 20) ||
+          `${prefix}${1000 + Math.floor(Math.random() * 9000)}`;
+        return await login("guest-" + randomUUID(), nick);
+      }
       if (method === "POST" && path === "shares") {
         check(
           Number(req.headers.get("content-length")) < 9000000,
