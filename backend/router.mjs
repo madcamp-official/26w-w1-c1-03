@@ -1,4 +1,4 @@
-import { base, check, failure, json, readSession } from "./core.mjs";
+import { base, check, checkRateLimit, failure, json, readSession } from "./core.mjs";
 import { isAiServiceConfigured } from "./ai-client.mjs";
 import { handleAuthGet, handleAuthWrite } from "./routes/auth.mjs";
 import { handlePhotoGet } from "./routes/photos.mjs";
@@ -41,6 +41,13 @@ export async function handleApi(req) {
       if (res) return res;
     } else {
       check(req.headers.get("origin") === base, "BASE_URL을 확인하세요", 403);
+      if (method === "POST" && path === "guest") {
+        checkRateLimit("guest", req, 8, 60000);
+      } else if (method === "POST" && path === "shares") {
+        checkRateLimit("shares", req, 20, 60000);
+      } else {
+        checkRateLimit("write", req, 60, 60000);
+      }
       const res =
         (await handleAuthWrite(ctx)) ??
         (await handleSharesWrite(ctx)) ??

@@ -1,4 +1,4 @@
-import { check, clean, json, one, q } from "../core.mjs";
+import { check, clean, escapeLike, isAdmin, json, one, q } from "../core.mjs";
 
 const validCat = (c) => ["notice", "qna", "complaint"].includes(c);
 
@@ -8,7 +8,7 @@ export async function handleBoardGet({ kind, id, params, session }) {
 
   if (!id) {
     const cat = validCat(params.category) ? params.category : null;
-    const search = clean(params.q, 60);
+    const search = escapeLike(clean(params.q, 60));
     const rows = await q(
       `select bp.id, bp.category, bp.title, bp.content, bp.pinned, bp.resolved,
               (extract(epoch from bp.created_at)*1000)::bigint created,
@@ -18,7 +18,7 @@ export async function handleBoardGet({ kind, id, params, session }) {
        from board_posts bp
        left join users u on u.id = bp.user_id
        where ($2::text is null or bp.category = $2)
-         and ($3::text = '' or bp.title ilike '%' || $3 || '%' or bp.content ilike '%' || $3 || '%')
+         and ($3::text = '' or bp.title ilike '%' || $3 || '%' escape '\\' or bp.content ilike '%' || $3 || '%' escape '\\')
        order by bp.pinned desc, bp.id desc
        limit 60`,
       uid,
@@ -65,6 +65,11 @@ export async function handleBoardWrite({ req, method, kind, id, action, subId, s
 
   if (method === "POST" && !id) {
     check(validCat(b.category), "게시판 분류를 선택해 주세요.");
+    check(
+      b.category !== "notice" || isAdmin(session.user),
+      "공지사항은 운영자만 작성할 수 있어요.",
+      403,
+    );
     const title = clean(b.title, 120);
     const content = clean(b.content, 2000);
     check(title, "제목을 입력해 주세요.");
@@ -116,7 +121,13 @@ export async function handleBoardWrite({ req, method, kind, id, action, subId, s
     check(old, "작성자만 수정할 수 있습니다", 403);
     const nextCat =
       b.category !== undefined
-        ? (check(validCat(b.category), "게시판 분류를 선택해 주세요."), b.category)
+        ? (check(validCat(b.category), "게시판 분류를 선택해 주세요."),
+          check(
+            b.category !== "notice" || isAdmin(session.user),
+            "공지사항은 운영자만 작성할 수 있어요.",
+            403,
+          ),
+          b.category)
         : old.category;
     const nextTitle =
       b.title !== undefined

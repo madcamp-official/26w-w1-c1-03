@@ -8,6 +8,7 @@ import {
   clean,
   consumeAnalysis,
   distanceKm,
+  escapeLike,
   filename,
   freshSql,
   isOffSeason,
@@ -59,6 +60,7 @@ async function withRain(p, value) {
 }
 
 async function getPost(id, uid) {
+  check(/^\d{1,15}$/.test(id || ""), "게시물 번호가 올바르지 않습니다", 400);
   const p = await one(selectPost + " where f.id=$2", uid, id);
   check(p, "삭제된 게시물입니다", 404);
   p.comments = await q(
@@ -96,8 +98,11 @@ async function listPosts(params, uid) {
   const offSeason =
     personal || bounds || isHallOfFame ? true : await isOffSeason(season);
   const hideExpired = !personal && !bounds && !isHallOfFame && !offSeason;
-  const args = [uid, sort === "popular" ? "%" : "%" + area.slice(0, 50) + "%"];
-  let sql = selectPost + ` where f.season='${season}' and area ilike $2`;
+  const args = [
+    uid,
+    sort === "popular" ? "%" : "%" + escapeLike(area.slice(0, 50)) + "%",
+  ];
+  let sql = selectPost + ` where f.season='${season}' and area ilike $2 escape '\\'`;
   if (bounds) {
     const box = bounds.split(",").map(Number);
     check(box.length === 4 && box.every(Number.isFinite));
@@ -128,7 +133,10 @@ async function listPosts(params, uid) {
   if (sort === "urgent" && !bounds && filter !== "archive") {
     sql += " and status<>'사라짐'";
   }
-  check(Number.isSafeInteger(+offset) && +offset >= 0);
+  check(
+    Number.isSafeInteger(+offset) && +offset >= 0 && +offset <= 2400,
+    "조회 범위를 벗어났어요.",
+  );
 
   if (sort === "mix" && !bounds && filter !== "archive") {
     const located = params.lat != null && params.lng != null;
@@ -147,7 +155,7 @@ async function listPosts(params, uid) {
     const limit = Math.ceil((Number(offset) + 24) / 3) * 3;
     const ranked = await q(
       `with distances as (
-      select candidates.*,area ilike $2 as eligible, ${km} km from (${selectPost}${mixFilter}) candidates
+      select candidates.*,area ilike $2 escape '\\' as eligible, ${km} km from (${selectPost}${mixFilter}) candidates
     ), ranked as (
       select distances.*,row_number() over(order by eligible desc,km,id desc) local_rank,
       row_number() over(order by ${popularityOrder}) pop_rank from distances
@@ -238,7 +246,7 @@ async function mutatePost(id, uid, b, action) {
     let log = null;
     if (action === "delete") {
       removed = await run(
-        "select image_url from photos where snowman_id=$1",
+        "select image_url from photos where snowman_id=$1 union all select image_url from shares where snowman_id=$1",
         id,
       );
       await run("delete from snowmen where id=$1", id);
@@ -495,6 +503,7 @@ export async function handlePostsGet({ path, kind, id, params, session }) {
   }
 
   if (kind === "forecast") {
+    check(/^\d{1,15}$/.test(id || ""), "게시물 번호가 올바르지 않습니다", 400);
     const p = await one(selectPost + " where f.id=$2", uid, id);
     check(p, "게시물 없음", 404);
     if (p.status === "사라짐") return json({ state: "gone" });
@@ -533,7 +542,10 @@ export async function handlePostsWrite({ req, method, path, kind, id, action, se
     Number(req.headers.get("content-length")) < 9000000,
     "파일이 너무 큽니다",
   );
-  const b = await req.json();
+  const b =
+    method === "DELETE"
+      ? await req.json().catch(() => ({}))
+      : await req.json();
 
   if (path === "preview" && method === "POST" && b.season === "summer") {
     check(
@@ -580,6 +592,7 @@ export async function handlePostsWrite({ req, method, path, kind, id, action, se
 
   if (kind === "posts") {
     if (method === "POST" && !id) return await mutatePost(null, uid, b, "new");
+    check(/^\d{1,15}$/.test(id || ""), "게시물 번호가 올바르지 않습니다", 400);
     if (action) check(method === "POST", "POST 요청만 가능해요.", 405);
     if (method === "PUT" || method === "DELETE") {
       return await mutatePost(id, uid, b, method === "PUT" ? "edit" : "delete");

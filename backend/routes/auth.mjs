@@ -6,6 +6,7 @@ import {
   clearCookie,
   env,
   failure,
+  isAdmin,
   isOffSeason,
   json,
   kakaoKey,
@@ -106,6 +107,7 @@ export async function handleAuthGet({ path, kind, params, session }) {
     return json({
       name: user?.nickname,
       guest: Boolean(user?.kakao_id?.startsWith("guest-")),
+      admin: isAdmin(user),
       demo: !prod,
       kakao: !!kakaoKey,
       map: env.NEXT_PUBLIC_KAKAO_JS_KEY,
@@ -163,7 +165,7 @@ export async function handleAuthWrite({ req, method, path, session }) {
       `${prefix}${1000 + Math.floor(Math.random() * 9000)}`;
     return await loginResponse("guest-" + randomUUID(), nick);
   }
-  if (path === "logout") {
+  if (method === "POST" && path === "logout") {
     check(session.uid, "로그인해 주세요", 401);
     await q("delete from sessions where token=$1", session.token);
     return json(true, { cookies: [clearCookie("sid")] });

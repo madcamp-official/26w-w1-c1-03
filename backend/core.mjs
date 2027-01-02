@@ -23,6 +23,49 @@ export const clean = (x, n) =>
     .trim()
     .slice(0, n);
 
+export const escapeLike = (x) =>
+  String(x ?? "").replace(/[\\%_]/g, "\\$&");
+
+const adminIds = () =>
+  new Set(
+    ["system-admin", ...(env.ADMIN_KAKAO_IDS || "").split(",")]
+      .map((s) => s.trim())
+      .filter(Boolean),
+  );
+
+export const isAdmin = (user) =>
+  Boolean(user?.kakao_id && adminIds().has(String(user.kakao_id)));
+
+const rateBuckets = (globalThis.__snowlogRate ??= new Map());
+
+export function clientIp(req) {
+  const cf = req.headers.get("cf-connecting-ip");
+  if (cf) return cf.trim();
+  const xff = req.headers.get("x-forwarded-for");
+  if (xff) return xff.split(",")[0].trim();
+  return "local";
+}
+
+export function checkRateLimit(bucket, req, limit, windowMs = 60000) {
+  const now = Date.now();
+  const key = `${bucket}:${clientIp(req)}`;
+  let stamps = rateBuckets.get(key);
+  if (stamps) {
+    stamps = stamps.filter((t) => now - t < windowMs);
+  } else {
+    stamps = [];
+  }
+  if (stamps.length >= limit) {
+    rateBuckets.set(key, stamps);
+    check(false, "요청이 너무 많아요. 잠시 후 다시 시도해 주세요.", 429);
+  }
+  stamps.push(now);
+  if (rateBuckets.size >= 2048) {
+    rateBuckets.delete(rateBuckets.keys().next().value);
+  }
+  rateBuckets.set(key, stamps);
+}
+
 export const statusCode = (x) =>
   ({ "생존 중": "alive", "녹는 중": "melting", 사라짐: "gone" })[x];
 

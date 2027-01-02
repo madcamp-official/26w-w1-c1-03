@@ -24,6 +24,13 @@ export async function handlePhotoGet({ kind, id, action, params }) {
     return new Response(await readFile(filename(s.image_url)), { headers });
   }
 
+  check(
+    ["posts", "history", "art", "pin"].includes(id || "") &&
+      /^\d{1,15}$/.test(action || ""),
+    "사진 경로가 올바르지 않습니다",
+    400,
+  );
+
   const p = await one(
     "select image_url from photos where " +
       (id === "history"
