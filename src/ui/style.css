@@ -18,7 +18,8 @@
   --line: #d9d2c3;
   --display: "Pretendard Variable", "Pretendard", "Malgun Gothic", sans-serif;
   --sans: "Pretendard Variable", "Pretendard", "Malgun Gothic", sans-serif;
-  --hand: var(--font-gaegu), "Gaegu", "Pretendard Variable", cursive, sans-serif;
+  --hand:
+    var(--font-gaegu), "Gaegu", "Pretendard Variable", cursive, sans-serif;
 }
 
 html {
@@ -1117,9 +1118,15 @@ h1 {
 .pin-slot:nth-child(12n + 3)::before {
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 36' preserveAspectRatio='none'%3E%3Cpath d='M0 26 Q 100 32 200 28' fill='none' stroke='%236f5236' stroke-width='4.2' stroke-linecap='round'/%3E%3Cpath d='M0 26 Q 100 32 200 28' fill='none' stroke='%23d2ab7e' stroke-width='2.6' stroke-linecap='round'/%3E%3Cpath d='M0 26 Q 100 32 200 28' fill='none' stroke='%23f4e0c2' stroke-width='1.9' stroke-dasharray='3.2 4.8' stroke-linecap='round'/%3E%3Cpath d='M0 26 Q 100 32 200 28' fill='none' stroke='%238c6844' stroke-width='1.5' stroke-dasharray='2.2 5.8' stroke-dashoffset='4' stroke-linecap='round'/%3E%3C/svg%3E");
 }
-.pin-slot:nth-child(12n + 1) .card { margin-top: 0; }
-.pin-slot:nth-child(12n + 2) .card { margin-top: 11px; }
-.pin-slot:nth-child(12n + 3) .card { margin-top: 18px; }
+.pin-slot:nth-child(12n + 1) .card {
+  margin-top: 0;
+}
+.pin-slot:nth-child(12n + 2) .card {
+  margin-top: 11px;
+}
+.pin-slot:nth-child(12n + 3) .card {
+  margin-top: 18px;
+}
 
 /* 2행: 왼쪽이 낮고 오른쪽으로 갈수록 올라가는 얇은 밧줄 (y: 28 -> 24 -> 15 -> 5) */
 .pin-slot:nth-child(12n + 4)::before {
@@ -1131,9 +1138,15 @@ h1 {
 .pin-slot:nth-child(12n + 6)::before {
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 36' preserveAspectRatio='none'%3E%3Cpath d='M0 15 Q 100 12 200 5' fill='none' stroke='%236f5236' stroke-width='4.2' stroke-linecap='round'/%3E%3Cpath d='M0 15 Q 100 12 200 5' fill='none' stroke='%23d2ab7e' stroke-width='2.6' stroke-linecap='round'/%3E%3Cpath d='M0 15 Q 100 12 200 5' fill='none' stroke='%23f4e0c2' stroke-width='1.9' stroke-dasharray='3.2 4.8' stroke-linecap='round'/%3E%3Cpath d='M0 15 Q 100 12 200 5' fill='none' stroke='%238c6844' stroke-width='1.5' stroke-dasharray='2.2 5.8' stroke-dashoffset='4' stroke-linecap='round'/%3E%3C/svg%3E");
 }
-.pin-slot:nth-child(12n + 4) .card { margin-top: 17px; }
-.pin-slot:nth-child(12n + 5) .card { margin-top: 10px; }
-.pin-slot:nth-child(12n + 6) .card { margin-top: -1px; }
+.pin-slot:nth-child(12n + 4) .card {
+  margin-top: 17px;
+}
+.pin-slot:nth-child(12n + 5) .card {
+  margin-top: 10px;
+}
+.pin-slot:nth-child(12n + 6) .card {
+  margin-top: -1px;
+}
 
 /* 3행: 가운데 왼쪽으로 깊게 처지는 비대칭 밧줄 (y: 10 -> 27 -> 23 -> 9) */
 .pin-slot:nth-child(12n + 7)::before {
@@ -1145,9 +1158,15 @@ h1 {
 .pin-slot:nth-child(12n + 9)::before {
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 36' preserveAspectRatio='none'%3E%3Cpath d='M0 23 Q 100 18 200 9' fill='none' stroke='%236f5236' stroke-width='4.2' stroke-linecap='round'/%3E%3Cpath d='M0 23 Q 100 18 200 9' fill='none' stroke='%23d2ab7e' stroke-width='2.6' stroke-linecap='round'/%3E%3Cpath d='M0 23 Q 100 18 200 9' fill='none' stroke='%23f4e0c2' stroke-width='1.9' stroke-dasharray='3.2 4.8' stroke-linecap='round'/%3E%3Cpath d='M0 23 Q 100 18 200 9' fill='none' stroke='%238c6844' stroke-width='1.5' stroke-dasharray='2.2 5.8' stroke-dashoffset='4' stroke-linecap='round'/%3E%3C/svg%3E");
 }
-.pin-slot:nth-child(12n + 7) .card { margin-top: 6px; }
-.pin-slot:nth-child(12n + 8) .card { margin-top: 19px; }
-.pin-slot:nth-child(12n + 9) .card { margin-top: 7px; }
+.pin-slot:nth-child(12n + 7) .card {
+  margin-top: 6px;
+}
+.pin-slot:nth-child(12n + 8) .card {
+  margin-top: 19px;
+}
+.pin-slot:nth-child(12n + 9) .card {
+  margin-top: 7px;
+}
 
 /* 4행: 왼쪽이 완만하고 오른쪽 끝으로 처지는 밧줄 (y: 12 -> 10 -> 21 -> 27) */
 .pin-slot:nth-child(12n + 10)::before {
@@ -1159,9 +1178,15 @@ h1 {
 .pin-slot:nth-child(12n + 12)::before {
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 36' preserveAspectRatio='none'%3E%3Cpath d='M0 21 Q 100 29 200 27' fill='none' stroke='%236f5236' stroke-width='4.2' stroke-linecap='round'/%3E%3Cpath d='M0 21 Q 100 29 200 27' fill='none' stroke='%23d2ab7e' stroke-width='2.6' stroke-linecap='round'/%3E%3Cpath d='M0 21 Q 100 29 200 27' fill='none' stroke='%23f4e0c2' stroke-width='1.9' stroke-dasharray='3.2 4.8' stroke-linecap='round'/%3E%3Cpath d='M0 21 Q 100 29 200 27' fill='none' stroke='%238c6844' stroke-width='1.5' stroke-dasharray='2.2 5.8' stroke-dashoffset='4' stroke-linecap='round'/%3E%3C/svg%3E");
 }
-.pin-slot:nth-child(12n + 10) .card { margin-top: 3px; }
-.pin-slot:nth-child(12n + 11) .card { margin-top: 6px; }
-.pin-slot:nth-child(12n + 12) .card { margin-top: 16px; }
+.pin-slot:nth-child(12n + 10) .card {
+  margin-top: 3px;
+}
+.pin-slot:nth-child(12n + 11) .card {
+  margin-top: 6px;
+}
+.pin-slot:nth-child(12n + 12) .card {
+  margin-top: 16px;
+}
 
 .card,
 .card:hover {
@@ -2435,12 +2460,7 @@ article small {
 }
 
 .sheet-app-circle.insta-app {
-  background: linear-gradient(
-    135deg,
-    #f9ce34 0%,
-    #ee2a7b 52%,
-    #6228d7 100%
-  );
+  background: linear-gradient(135deg, #f9ce34 0%, #ee2a7b 52%, #6228d7 100%);
   color: #ffffff;
 }
 
@@ -4257,10 +4277,18 @@ form.line button {
   .pin-slot:nth-child(4n + 4)::before {
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 36' preserveAspectRatio='none'%3E%3Cpath d='M0 18 Q 100 13 200 6' fill='none' stroke='%236f5236' stroke-width='4.2' stroke-linecap='round'/%3E%3Cpath d='M0 18 Q 100 13 200 6' fill='none' stroke='%23d2ab7e' stroke-width='2.6' stroke-linecap='round'/%3E%3Cpath d='M0 18 Q 100 13 200 6' fill='none' stroke='%23f4e0c2' stroke-width='1.9' stroke-dasharray='3.2 4.8' stroke-linecap='round'/%3E%3Cpath d='M0 18 Q 100 13 200 6' fill='none' stroke='%238c6844' stroke-width='1.5' stroke-dasharray='2.2 5.8' stroke-dashoffset='4' stroke-linecap='round'/%3E%3C/svg%3E");
   }
-  .pin-slot:nth-child(4n + 1) .card { margin-top: 1px; }
-  .pin-slot:nth-child(4n + 2) .card { margin-top: 12px; }
-  .pin-slot:nth-child(4n + 3) .card { margin-top: 13px; }
-  .pin-slot:nth-child(4n + 4) .card { margin-top: 2px; }
+  .pin-slot:nth-child(4n + 1) .card {
+    margin-top: 1px;
+  }
+  .pin-slot:nth-child(4n + 2) .card {
+    margin-top: 12px;
+  }
+  .pin-slot:nth-child(4n + 3) .card {
+    margin-top: 13px;
+  }
+  .pin-slot:nth-child(4n + 4) .card {
+    margin-top: 2px;
+  }
   .ranking .pin-slot:first-child {
     grid-column: span 2;
   }
@@ -4290,7 +4318,8 @@ form.line button {
   }
 }
 
-@media (max-width: 700px) and (hover: none), (max-width: 700px) and (pointer: coarse) {
+@media (max-width: 700px) and (hover: none),
+  (max-width: 700px) and (pointer: coarse) {
   nav {
     position: fixed;
     bottom: 0;
@@ -4927,12 +4956,7 @@ form.line button {
 
 .skeleton-cover,
 .skeleton-line {
-  background: linear-gradient(
-    90deg,
-    #efe9dc 25%,
-    #f9f5eb 50%,
-    #efe9dc 75%
-  );
+  background: linear-gradient(90deg, #efe9dc 25%, #f9f5eb 50%, #efe9dc 75%);
   background-size: 200% 100%;
 }
 
@@ -6008,7 +6032,9 @@ form.line button {
 
 .festival-item.active {
   background: #fff9e3;
-  box-shadow: 0 2px 0 var(--ink), inset 0 0 0 1.5px var(--ink);
+  box-shadow:
+    0 2px 0 var(--ink),
+    inset 0 0 0 1.5px var(--ink);
 }
 
 .festival-item-top {
@@ -6077,5 +6103,416 @@ form.line button {
     width: auto;
     max-height: calc(100% - 146px);
     border-radius: 16px;
+  }
+}
+
+/* 지도 위 눈 쌓인 곳 */
+.snow-cover {
+  position: absolute;
+  top: 88px;
+  left: 12px;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+.snow-cover > button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 34px;
+  padding: 5px 12px;
+  border: 2px solid var(--ink);
+  border-radius: 999px;
+  background: #fffaf0;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 750;
+}
+.snow-cover > button.on {
+  background: #ffdf94;
+}
+.snow-cover > button svg {
+  width: 15px;
+  height: 15px;
+}
+.snow-cover-key {
+  padding: 8px 11px;
+  border: 2px solid var(--ink);
+  border-radius: 14px;
+  background: #fffaf0f5;
+  color: var(--ink);
+  font-size: 12.5px;
+  font-weight: 650;
+}
+.snow-cover-key {
+  width: 232px;
+}
+.snow-days {
+  display: flex;
+  gap: 3px;
+  margin-bottom: 7px;
+}
+.snow-days button {
+  flex: 1;
+  min-width: 0;
+  min-height: 32px;
+  padding: 4px 2px;
+  border: 1.5px solid transparent;
+  border-radius: 10px;
+  background: #f4e9d6;
+  color: var(--ink);
+  font-size: 12.5px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.snow-days button[aria-pressed="true"] {
+  border-color: var(--ink);
+  background: #ffdf94;
+}
+.snow-cover-key p {
+  margin: 0 0 6px;
+}
+.snow-cover-key small span {
+  display: block;
+}
+.snow-cover-key small {
+  display: block;
+  font-size: 11px;
+  line-height: 1.35;
+}
+@media (max-width: 600px) {
+  .snow-cover {
+    top: 76px;
+    left: 10px;
+  }
+  html:not([data-season="summer"]) .mapbox .location-note {
+    top: 118px;
+  }
+  /* 상태 단추가 숨은 자리로 올리고, 색 설명은 아래에 한 줄로 둡니다. */
+  .snow-view .snow-cover {
+    position: static;
+  }
+  .snow-view .snow-cover > button {
+    position: absolute;
+    top: 34px;
+    left: 10px;
+    z-index: 3;
+  }
+  .snow-cover-key {
+    position: absolute;
+    bottom: 88px;
+    left: 12px;
+    z-index: 3;
+    padding: 6px 10px;
+    font-size: 11.5px;
+  }
+}
+.snow-view .map-status-filters,
+.snow-view .map-choices .fest-toggle,
+.snow-view
+  :is(.maplibregl-marker, .leaflet-marker-icon):not(
+    .my-globe,
+    .my-host,
+    .snow-holder,
+    .snow-none,
+    .sea-swimmer
+  ) {
+  display: none;
+}
+
+/* 바다에서 헤엄치는 해달, 물개, 눈사람 */
+.sea-swimmer {
+  pointer-events: none;
+}
+.sea-swimmer span {
+  display: block;
+}
+.sea-swimmer .lane {
+  position: relative;
+  width: calc(70px * var(--size));
+  animation: sea-lane var(--lap) ease-in-out var(--late) infinite;
+}
+.sea-swimmer .turn {
+  animation: sea-turn var(--lap) linear var(--late) infinite;
+}
+.sea-swimmer .bob {
+  transform-origin: 50% 80%;
+  animation: sea-bob 2.2s ease-in-out var(--late) infinite alternate;
+}
+.sea-swimmer .lane img {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-width: none;
+  object-fit: contain;
+  background: none;
+}
+.sea-swimmer .body {
+  aspect-ratio: 1;
+}
+.sea-swimmer:not(.snowman) .body {
+  aspect-ratio: 140 / 96;
+}
+.sea-swimmer .lane .tube {
+  aspect-ratio: 100 / 44;
+}
+.sea-swimmer .lane .wave {
+  aspect-ratio: 140 / 22;
+  position: absolute;
+  bottom: -3px;
+  left: 0;
+}
+.sea-swimmer.snowman .lane {
+  width: calc(54px * var(--size));
+}
+.sea-swimmer.snowman .tube {
+  margin-top: -36%;
+  position: relative;
+}
+@keyframes sea-lane {
+  0%,
+  100% {
+    transform: translateX(-26px);
+  }
+  50% {
+    transform: translateX(26px);
+  }
+}
+/* 끝에 닿으면 돌아서 반대쪽을 봅니다. */
+@keyframes sea-turn {
+  0%,
+  48% {
+    transform: scaleX(1);
+  }
+  52%,
+  98% {
+    transform: scaleX(-1);
+  }
+  100% {
+    transform: scaleX(1);
+  }
+}
+@keyframes sea-bob {
+  from {
+    transform: translateY(3px) rotate(5deg);
+  }
+  to {
+    transform: translateY(-4px) rotate(-7deg);
+  }
+}
+@media (max-width: 600px) {
+  .sea-swimmer .lane {
+    width: calc(50px * var(--size));
+  }
+  .sea-swimmer.snowman .lane {
+    width: calc(38px * var(--size));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sea-swimmer span {
+    animation: none;
+  }
+}
+
+/* 나무 표지판을 든 눈사람 */
+.map .snow-holder {
+  display: block;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  text-align: center;
+  line-height: 1.05;
+  color: var(--ink);
+}
+/* --body는 눈사람 그림 크기. 표지판 아래로 몸과 기둥이 이만큼 내려옵니다. */
+.map .snow-holder {
+  --body: 78px;
+}
+.map .snow-holder.far {
+  --body: 58px;
+}
+.snow-holder .holder {
+  position: absolute;
+  bottom: 0;
+  left: calc(50% - var(--body) * 0.77);
+  width: var(--body);
+  height: calc(var(--body) * 0.94);
+}
+/* 기둥과 두 팔은 눈사람 그림에 꼭 맞게 겹치고, 표지판은 기둥 끝에 기울여 답니다. */
+.snow-holder .picket {
+  display: block;
+  position: relative;
+  padding-bottom: calc(var(--body) * 0.78);
+}
+.snow-holder .grip {
+  position: absolute;
+  bottom: 0;
+  left: calc(50% - var(--body) * 0.77);
+  width: var(--body);
+  height: calc(var(--body) * 0.94);
+}
+.snow-holder .board {
+  position: relative;
+  display: inline-block;
+  min-width: 66px;
+  padding: 7px 11px 8px;
+  background: center / 100% 100% no-repeat;
+  white-space: nowrap;
+  transform: rotate(6deg);
+}
+/* 위아래에 박은 못 */
+.snow-holder .board::before,
+.snow-holder .board::after {
+  content: "";
+  position: absolute;
+  left: calc(50% - 2px);
+  width: 4px;
+  height: 4px;
+  border: 1px solid var(--ink);
+  border-radius: 50%;
+  background: #aab4bb;
+}
+.snow-holder .board::before {
+  top: 2px;
+  margin-left: 3px;
+}
+.snow-holder .board::after {
+  bottom: 2px;
+}
+/* 폭설: 목까지 눈에 파묻힌 채 기둥을 붙들고 있습니다. */
+.snow-holder .drift {
+  position: absolute;
+  bottom: -3px;
+  left: calc(50% - var(--body) * 0.9);
+  width: calc(var(--body) * 1.25);
+  height: calc(var(--body) * 0.27);
+  object-fit: fill;
+}
+/* 눌러서 찾아간 곳에 눈이 없을 때 */
+.snow-none {
+  display: grid;
+  gap: 2px;
+  padding: 8px 14px;
+  border: 2.5px solid var(--ink);
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 13px;
+  text-align: center;
+  pointer-events: none;
+}
+.snow-none b {
+  font-size: 15px;
+}
+/* 추위는 몸을 흔들지 않고 둘레의 떨림 표시로만 보입니다. */
+.snow-holder .brr {
+  position: absolute;
+  bottom: calc(var(--body) * -0.06);
+  left: calc(50% - var(--body) * 0.91);
+  width: calc(var(--body) * 1.28);
+  height: var(--body);
+}
+/* 지역 소품은 기둥 오른쪽 땅에 놓습니다. */
+.snow-holder .souvenir {
+  position: absolute;
+  bottom: -2px;
+  left: calc(50% + var(--body) * 0.27);
+  width: calc(var(--body) * 0.36);
+  height: calc(var(--body) * 0.36);
+}
+.snow-holder small {
+  display: block;
+  margin-bottom: 4px;
+  color: #3d2410;
+  font-size: 11.5px;
+  font-weight: 800;
+}
+.snow-holder b i {
+  font-style: normal;
+}
+.snow-holder b {
+  font-size: 15px;
+  font-weight: 850;
+  letter-spacing: -0.02em;
+}
+.snow-holder em {
+  position: absolute;
+  bottom: calc(100% - 4px);
+  left: 50%;
+  padding: 5px 9px;
+  border: 2px solid var(--ink);
+  border-radius: 12px;
+  background: #fff;
+  font-size: 12.5px;
+  font-style: normal;
+  font-weight: 750;
+  white-space: nowrap;
+  opacity: 0;
+  transform: translate(-50%, 5px) scale(0.9);
+  transition:
+    opacity 0.2s,
+    transform 0.2s;
+  pointer-events: none;
+}
+.snow-holder em::after {
+  content: "";
+  position: absolute;
+  bottom: -6px;
+  left: calc(50% - 5px);
+  width: 8px;
+  height: 8px;
+  border: solid var(--ink);
+  border-width: 0 2px 2px 0;
+  background: #fff;
+  transform: rotate(45deg);
+}
+.snow-holder.under em {
+  top: calc(100% + 8px);
+  bottom: auto;
+}
+.snow-holder.under em::after {
+  top: -6px;
+  bottom: auto;
+  transform: rotate(225deg);
+}
+.map .snow-holder.talking {
+  z-index: 2000 !important;
+}
+.snow-holder.talking em {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+@media (prefers-reduced-motion: reduce) {
+  .snow-holder em {
+    transition: none;
+  }
+}
+@media (max-width: 600px) {
+  .map .snow-holder.far {
+    --body: 39px;
+  }
+  .snow-holder.far .board {
+    min-width: 44px;
+    padding: 5px 6px 5px;
+  }
+  .snow-holder.far small {
+    margin-bottom: 3px;
+    font-size: 10px;
+  }
+  /* 좁은 화면의 전국 보기에서는 "얼마나"만 크게 적습니다. */
+  .snow-holder.far b i {
+    display: none;
+  }
+  .snow-holder.far b {
+    font-size: 14px;
+  }
+  .snow-cover-key p {
+    margin-bottom: 2px;
+  }
+  .snow-cover-key small span {
+    display: none;
   }
 }

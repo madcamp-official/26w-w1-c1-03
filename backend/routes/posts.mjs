@@ -36,6 +36,7 @@ import { normalize } from "../../src/lib/snowmoji.mjs";
 import { verifyVisitWithAi } from "../ai-client.mjs";
 import { readTide, predictSand, rainAhead } from "../../src/lib/tide.mjs";
 import { skies } from "../../src/lib/sky.mjs";
+import { snowCover } from "../../src/lib/snowcover.mjs";
 import { randomSnowmanName, randomSandcastleName } from "../../src/lib/names.mjs";
 
 const MAX_ALIVE_AGE_MS = {
@@ -476,6 +477,10 @@ export async function handlePostsGet({ path, kind, id, params, session }) {
     );
     const now = await skies(found);
     return json(Object.fromEntries(found.map((p, i) => [p.id, now[i]])));
+  }
+
+  if (path === "snow-cover") {
+    return json((await snowCover()) ?? { at: null });
   }
 
   if (path === "countdown") {

@@ -16,7 +16,7 @@
     "db:start": "node --env-file=.env scripts/db-start.mjs",
     "db:migrate": "node --env-file=.env scripts/db-migrate.mjs",
     "db:seed": "node --env-file=.env scripts/db-seed.mjs",
-    "test": "node --test scripts/melt.test.mjs scripts/art.test.mjs scripts/mix.test.mjs scripts/traits.test.mjs scripts/traits-extra.test.mjs scripts/sky.test.mjs scripts/visit.test.mjs scripts/tide.test.mjs scripts/season.test.mjs scripts/noses.test.mjs scripts/spots.test.mjs scripts/erase.test.mjs scripts/lama.test.mjs scripts/shadow.test.mjs scripts/likeSync.test.mjs",
+    "test": "node --test scripts/melt.test.mjs scripts/art.test.mjs scripts/mix.test.mjs scripts/traits.test.mjs scripts/traits-extra.test.mjs scripts/sky.test.mjs scripts/snowcover.test.mjs scripts/visit.test.mjs scripts/tide.test.mjs scripts/season.test.mjs scripts/noses.test.mjs scripts/spots.test.mjs scripts/erase.test.mjs scripts/lama.test.mjs scripts/shadow.test.mjs scripts/likeSync.test.mjs",
     "test:api": "node scripts/smoke.mjs",
     "test:admin": "node --env-file=.env scripts/admin.smoke.mjs"
   },

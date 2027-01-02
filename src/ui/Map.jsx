@@ -15,7 +15,7 @@ import {
   festivalMapUrl,
   festivalSearchUrl,
 } from "./festivals.mjs";
-import React, { useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 
 function iconUrl(p, weather) {
   if (summer())
@@ -46,6 +46,9 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import { winter } from "./winter.mjs";
 import { noseOf } from "../lib/noses.mjs";
 import { ripple, seaside } from "./seaside.mjs";
+import { atlasSnow, leafletSnow } from "./snowcover.mjs";
+import { seaLife } from "./snowSea.mjs";
+import SnowCover from "./SnowCover";
 import { say, seasonal, summer } from "./season";
 
 // 겨울에는 몸 녹일 곳·겨울 축제, 여름에는 더위 식힐 곳·여름 축제를 둡니다.
@@ -83,6 +86,8 @@ function applyStatusFilter(rows, statusFilter) {
   return rows.filter((p) => p.status !== "사라짐");
 }
 
+// 휴대폰에서 아래쪽 색 설명이 제주도를 가리지 않게 비워 두는 높이
+const snowKeySpace = () => (innerWidth <= 600 ? 172 : undefined);
 const plainPin = () =>
   summer() ? "/sand/pins/hello-pebble.png" : "/pins/hello.png";
 export default function SnowMap({
@@ -113,6 +118,10 @@ export default function SnowMap({
   const [statusFilter, setStatusFilter] = useState("alive_all");
   const statusFilterRef = useRef("alive_all");
   const lastFetchedRef = useRef({ rows: [], includeGone: false, render: null });
+  // 눈 쌓인 곳은 따로 봅니다. 켜면 눈사람과 가게, 축제 표시를 잠시 숨깁니다.
+  const [snowView, setSnowView] = useState(false);
+  const paintSnowRef = useRef(null),
+    snowRef = useRef(null);
   const mapWrapRef = useRef(null);
   const ref = useRef(),
     active = useRef(),
@@ -127,6 +136,7 @@ export default function SnowMap({
         ? quarterFestivals.filter((f) => f.region === "global")
         : quarterFestivals;
   function focusFestival(f) {
+    setSnowView(false);
     if (!showFestivalsRef.current) {
       showFestivalsRef.current = true;
       setShowFestivals(true);
@@ -158,6 +168,7 @@ export default function SnowMap({
     if (!q) return;
     let live = true;
     const t = setTimeout(async () => {
+      setSnowView(false);
       try {
         const includeGone = statusFilterRef.current === "사라짐";
         const sp = new URLSearchParams({ area: q });
@@ -219,6 +230,20 @@ export default function SnowMap({
   useEffect(() => {
     current.current = { pick, open, pos, mark };
   }, [pick, open, pos, mark]);
+  // 지도가 준비되기 전에 자료가 오면 기억해 두었다가 그립니다.
+  const showSnow = useCallback((data) => {
+    snowRef.current = data;
+    paintSnowRef.current?.(data);
+  }, []);
+  function toggleSnowView() {
+    setStack([]);
+    setSpot(null);
+    setFestival(null);
+    setDrawerOpen(false);
+    setFestivalPanelOpen(false);
+    if (!snowView) controls.current?.all(snowKeySpace());
+    setSnowView(!snowView);
+  }
   function toggleFestivalPanel() {
     setFestivalPanelOpen((prev) => {
       const next = !prev;
@@ -394,11 +419,11 @@ export default function SnowMap({
       });
       controls.current = {
         here: () => here(false),
-        all: () => {
+        all: (bottom) => {
           version++;
           clearTimeout(timer);
           note("");
-          overview();
+          overview(bottom);
         },
         focusArea: (points) => {
           version++;
@@ -451,6 +476,8 @@ export default function SnowMap({
         .on("tileerror", () => warn("지도 연결을 확인하세요"))
         .addTo(m);
       const group = L.layerGroup().addTo(m);
+      paintSnowRef.current = leafletSnow(L, m);
+      paintSnowRef.current(snowRef.current);
       let moveTimer = null;
       const pin = (xy, title, url) =>
         L.marker(xy, {
@@ -544,13 +571,13 @@ export default function SnowMap({
             }).addTo(m);
             m.setView(xy, 16);
           },
-          () =>
+          (bottom = 105) =>
             m.fitBounds(
               [
                 [33.15, 125.8],
                 [38.55, 129.85],
               ],
-              { paddingTopLeft: [30, 60], paddingBottomRight: [30, 105] },
+              { paddingTopLeft: [30, 60], paddingBottomRight: [30, bottom] },
             ),
           (points) => {
             if (!points.length) return;
@@ -670,14 +697,20 @@ export default function SnowMap({
         leaflet();
         return;
       }
-      const overview = () =>
+      const overview = (bottom = open ? 105 : 48) =>
         m.fitBounds(
           [
             [125.8, 33.15],
             [129.85, 38.55],
           ],
           {
-            padding: { top: 62, bottom: open ? 105 : 48, left: 30, right: 30 },
+            // 휴대폰의 눈 지도에서는 표지판이 단추에 가리지 않게 더 내립니다.
+            padding: {
+              top: bottom > 120 ? 84 : 62,
+              bottom,
+              left: 30,
+              right: 30,
+            },
             duration: 0,
           },
         );
@@ -692,6 +725,12 @@ export default function SnowMap({
         festivalMarks = [],
         failed = false,
         moveTimer = null;
+      m.once("load", () => {
+        if (dead || failed) return;
+        if (!summer()) seaLife(m, Marker);
+        paintSnowRef.current = atlasSnow(m, Marker);
+        paintSnowRef.current(snowRef.current);
+      });
       m.once("load", () =>
         (summer() ? ripple : decorate)(m, () => dead || failed).catch(() =>
           warn("지도 장식을 불러오지 못했어요."),
@@ -701,6 +740,7 @@ export default function SnowMap({
         if (dead || failed) return;
         failed = true;
         serial++;
+        paintSnowRef.current = null;
         m.remove();
         container.replaceChildren();
         leaflet();
@@ -851,6 +891,7 @@ export default function SnowMap({
     return () => {
       controls.current = null;
       reload.current = null;
+      paintSnowRef.current = null;
       dead = true;
       stopPermWatch?.();
       cleanup?.();
@@ -864,7 +905,7 @@ export default function SnowMap({
   }, [lat, lng]);
   return (
     <div className="map-area">
-      <div ref={mapWrapRef} className="mapbox atlas">
+      <div ref={mapWrapRef} className={"mapbox atlas" + (snowView ? " snow-view" : "")}>
       <div ref={ref} className="map" />
       {!summer() && isActive && <Snowfall />}
       {open && (
@@ -883,6 +924,14 @@ export default function SnowMap({
               </button>
             ))}
           </div>
+          {!summer() && (
+            <SnowCover
+              on={snowView}
+              toggle={toggleSnowView}
+              active={isActive}
+              show={showSnow}
+            />
+          )}
           <div className="map-choices">
             <button
               type="button"
@@ -905,7 +954,7 @@ export default function SnowMap({
                 setFestival(null);
                 setDrawerOpen(false);
                 setFestivalPanelOpen(false);
-                controls.current?.all();
+                controls.current?.all(snowView ? snowKeySpace() : undefined);
               }}
             >
               전국 보기
@@ -921,7 +970,7 @@ export default function SnowMap({
               <span aria-hidden="true">{festivalPanelOpen ? "▾" : "▴"}</span>
             </button>
           </div>
-          {festivalPanelOpen && (
+          {!snowView && festivalPanelOpen && (
             <section
               className="festival-popover"
               aria-label={summer() ? "이번 분기 여름 축제" : "이번 분기 겨울 축제"}
@@ -1028,7 +1077,7 @@ export default function SnowMap({
               )}
             </section>
           )}
-          {!spot && !festival && !festivalPanelOpen && !stack.length && (
+          {!snowView && !spot && !festival && !festivalPanelOpen && !stack.length && (
             <div className={"map-drawer" + (drawerOpen ? " open" : "")}>
               <button
                 type="button"
