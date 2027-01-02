@@ -1,7 +1,11 @@
 import http from "node:http";
+import { gzip } from "node:zlib";
+import { promisify } from "node:util";
 import { handleApi } from "./router.mjs";
 import { base, env } from "./core.mjs";
 import { db } from "./db.mjs";
+
+const gzipAsync = promisify(gzip);
 
 const HOST = env.API_HOST || "127.0.0.1";
 const PORT = Number(env.API_PORT || 4000);
@@ -87,6 +91,24 @@ const server = http.createServer(async (req, res) => {
     }
 
     const buf = Buffer.from(await webRes.arrayBuffer());
+    const contentType = webRes.headers.get("content-type") || "";
+    const acceptEnc = String(req.headers["accept-encoding"] || "");
+    if (
+      buf.length >= 1024 &&
+      acceptEnc.includes("gzip") &&
+      (contentType.includes("application/json") || contentType.startsWith("text/"))
+    ) {
+      const compressed = await gzipAsync(buf, { level: 6 });
+      res.setHeader("Content-Encoding", "gzip");
+      res.setHeader("Content-Length", String(compressed.length));
+      const existingVary = res.getHeader("Vary");
+      res.setHeader(
+        "Vary",
+        existingVary ? `${existingVary}, Accept-Encoding` : "Accept-Encoding",
+      );
+      res.end(compressed);
+      return;
+    }
     res.end(buf);
   } catch (e) {
     const status = e?.status || 500;

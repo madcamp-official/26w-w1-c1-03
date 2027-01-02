@@ -17,6 +17,7 @@ const FORWARD_HEADERS = [
   "cf-connecting-ip",
   "content-type",
   "cookie",
+  "if-none-match",
   "origin",
   "referer",
   "user-agent",

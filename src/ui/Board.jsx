@@ -451,7 +451,7 @@ export default function Board({ me, login }) {
                   </span>
                 )}
                 {detail.pinned && (
-                  <span className="board-tag pin">
+                  <span className="board-tag is-pinned">
                     <Pin /> 고정
                   </span>
                 )}
@@ -604,7 +604,7 @@ export default function Board({ me, login }) {
                       </span>
                     )}
                     {post.pinned && (
-                      <span className="board-tag pin">
+                      <span className="board-tag is-pinned">
                         <Pin /> 고정
                       </span>
                     )}
