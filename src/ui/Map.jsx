@@ -119,6 +119,8 @@ export default function SnowMap({
   }, [pick, open, pos, mark]);
   const [stack, setStack] = useState([]);
   const [spot, setSpot] = useState(null);
+  const [visibleRows, setVisibleRows] = useState([]);
+  const [drawerOpen, setDrawerOpen] = useState(false);
   function spotButton(s) {
     const el = document.createElement("button");
     el.type = "button";
@@ -259,7 +261,10 @@ export default function SnowMap({
         );
         if (!r.ok) throw Error();
         const rows = (await r.json()).filter((p) => p.status !== "사라짐");
-        if (!dead && n === serial) show(rows);
+        if (!dead && n === serial) {
+          setVisibleRows(rows);
+          show(rows);
+        }
       } catch {
         if (!dead) warn("마커를 불러오지 못했어요");
       }
@@ -438,6 +443,7 @@ export default function SnowMap({
         m.on("click", () => {
           setSpot(null);
           setStack([]);
+          setDrawerOpen(false);
         });
         m.on("moveend", update);
         reload.current = update;
@@ -616,6 +622,7 @@ export default function SnowMap({
         m.on("click", () => {
           setSpot(null);
           setStack([]);
+          setDrawerOpen(false);
         });
         reload.current = update;
         m.on("moveend", update);
@@ -651,6 +658,7 @@ export default function SnowMap({
               onClick={() => {
                 setStack([]);
                 setSpot(null);
+                setDrawerOpen(false);
                 controls.current?.here();
               }}
             >
@@ -661,12 +669,58 @@ export default function SnowMap({
               onClick={() => {
                 setStack([]);
                 setSpot(null);
+                setDrawerOpen(false);
                 controls.current?.all();
               }}
             >
               전국 보기
             </button>
           </div>
+          {!spot && !stack.length && (
+            <div className={"map-drawer" + (drawerOpen ? " open" : "")}>
+              <button
+                type="button"
+                className="map-drawer-toggle"
+                aria-expanded={drawerOpen}
+                onClick={() => setDrawerOpen((v) => !v)}
+              >
+                <span>
+                  이 화면 {say("눈사람")} <strong>{visibleRows.length}</strong>개
+                </span>
+                <span aria-hidden="true">{drawerOpen ? "▾" : "▴"}</span>
+              </button>
+              {drawerOpen && (
+                <div className="map-drawer-list" role="region" aria-label={`이 화면 ${say("눈사람")} 목록`}>
+                  {!visibleRows.length ? (
+                    <p className="map-drawer-empty">
+                      이 범위에 살아있는 {say("눈사람")}이 없어요. 지도를 넓혀
+                      보세요!
+                    </p>
+                  ) : (
+                    visibleRows.slice(0, 40).map((p) => (
+                      <button
+                        key={p.id}
+                        type="button"
+                        className="map-drawer-row"
+                        onClick={() => {
+                          setDrawerOpen(false);
+                          open(p.id);
+                        }}
+                      >
+                        <SnowPhoto src={iconUrl(p) || plainPin()} alt="" />
+                        <span className="map-drawer-info">
+                          <strong>{p.name}</strong>
+                          <small>
+                            {p.area} · 방문 {p.visits ?? 0} · ♥ {p.hearts ?? 0}
+                          </small>
+                        </span>
+                      </button>
+                    ))
+                  )}
+                </div>
+              )}
+            </div>
+          )}
           {notice && (
             <div role="status" className="location-note">
               {notice}

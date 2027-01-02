@@ -78,7 +78,12 @@ function formatDate(ts) {
   return `${y}.${m}.${day} ${hh}:${mm}`;
 }
 
-export default function Board({ me, login }) {
+export default function Board({
+  me,
+  login,
+  initialPostId = null,
+  onSelectPost,
+}) {
   const [category, setCategory] = useState("all");
   const [search, setSearch] = useState("");
   const [query, setQuery] = useState("");
@@ -86,6 +91,7 @@ export default function Board({ me, login }) {
   const [loading, setLoading] = useState(true);
   const [rev, setRev] = useState(0);
   const [selectedId, setSelectedId] = useState(null);
+  const selectedIdRef = useRef(null);
   const [detail, setDetail] = useState(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [editing, setEditing] = useState(null); // null | { id?, category, title, content }
@@ -128,31 +134,54 @@ export default function Board({ me, login }) {
     };
   }, [category, query, rev]);
 
-  const openDetail = useCallback(async (id) => {
-    const seq = ++detailSeqRef.current;
-    setSelectedId(id);
-    setEditing(null);
-    setDetailLoading(true);
-    try {
-      const data = await boardApi(`/board/${id}`, undefined, "GET");
-      if (detailSeqRef.current !== seq) return;
-      setDetail(data);
-    } catch (e) {
-      if (detailSeqRef.current !== seq) return;
-      toast(e.message, "error");
-      setSelectedId(null);
-    } finally {
-      if (detailSeqRef.current === seq) setDetailLoading(false);
-    }
-  }, []);
+  const openDetail = useCallback(
+    async (id, { syncUrl = true } = {}) => {
+      const seq = ++detailSeqRef.current;
+      selectedIdRef.current = id;
+      setSelectedId(id);
+      setEditing(null);
+      setDetailLoading(true);
+      if (syncUrl) onSelectPost?.(id);
+      try {
+        const data = await boardApi(`/board/${id}`, undefined, "GET");
+        if (detailSeqRef.current !== seq) return;
+        setDetail(data);
+      } catch (e) {
+        if (detailSeqRef.current !== seq) return;
+        toast(e.message, "error");
+        selectedIdRef.current = null;
+        setSelectedId(null);
+        if (syncUrl) onSelectPost?.(null);
+      } finally {
+        if (detailSeqRef.current === seq) setDetailLoading(false);
+      }
+    },
+    [onSelectPost],
+  );
+
+  // URL/뒤로가기(popstate)로 전달된 initialPostId와 동기화합니다.
+  useEffect(() => {
+    const t = setTimeout(() => {
+      if (initialPostId && initialPostId !== selectedIdRef.current) {
+        openDetail(initialPostId, { syncUrl: false });
+      } else if (!initialPostId && selectedIdRef.current) {
+        selectedIdRef.current = null;
+        setSelectedId(null);
+        setDetail(null);
+      }
+    }, 0);
+    return () => clearTimeout(t);
+  }, [initialPostId, openDetail]);
 
   function startWrite() {
     if (!me?.name) {
       login();
       return;
     }
+    selectedIdRef.current = null;
     setSelectedId(null);
     setDetail(null);
+    onSelectPost?.(null);
     const defaultCat =
       category === "all" || (category === "notice" && !me?.admin)
         ? "qna"
@@ -247,8 +276,10 @@ export default function Board({ me, login }) {
     try {
       await boardApi(`/board/${post.id}`, undefined, "DELETE");
       toast("게시글을 삭제했어요.", "ok");
+      selectedIdRef.current = null;
       setSelectedId(null);
       setDetail(null);
+      onSelectPost?.(null);
       await loadList();
     } catch (err) {
       toast(err.message, "error");
@@ -396,6 +427,7 @@ export default function Board({ me, login }) {
             onClick={() => {
               setSelectedId(null);
               setDetail(null);
+              onSelectPost?.(null);
             }}
           >
             <ArrowLeft />
