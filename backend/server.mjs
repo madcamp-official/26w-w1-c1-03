@@ -47,6 +47,7 @@ const server = http.createServer(async (req, res) => {
   res.setHeader("X-Content-Type-Options", "nosniff");
   res.setHeader("X-Frame-Options", "DENY");
   res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
+  res.setHeader("x-snowlog-runtime", "separated");
   applyCors(req, res);
 
   if (req.method === "OPTIONS") {
