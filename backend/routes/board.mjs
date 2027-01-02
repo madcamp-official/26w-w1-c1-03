@@ -102,10 +102,11 @@ export async function handleBoardWrite({ req, method, kind, id, action, subId, s
     }
     if (method === "DELETE" && /^\d{1,15}$/.test(subId || "")) {
       const del = await one(
-        "delete from board_replies where id=$1 and post_id=$2 and user_id=$3 returning id",
+        "delete from board_replies where id=$1 and post_id=$2 and (user_id=$3 or $4) returning id",
         subId,
         id,
         uid,
+        isAdmin(session.user),
       );
       check(del, "작성자만 삭제할 수 있습니다", 403);
       return json(true);
@@ -153,9 +154,10 @@ export async function handleBoardWrite({ req, method, kind, id, action, subId, s
 
   if (method === "DELETE") {
     const del = await one(
-      "delete from board_posts where id=$1 and user_id=$2 returning id",
+      "delete from board_posts where id=$1 and (user_id=$2 or $3) returning id",
       id,
       uid,
+      isAdmin(session.user),
     );
     check(del, "작성자만 삭제할 수 있습니다", 403);
     return json(true);
