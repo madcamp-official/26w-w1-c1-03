@@ -36,6 +36,14 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="ko" className={gaegu.variable}>
+      <head>
+        <link
+          rel="preconnect"
+          href="https://tiles.openfreemap.org"
+          crossOrigin="anonymous"
+        />
+        <link rel="dns-prefetch" href="https://api.open-meteo.com" />
+      </head>
       <body className="antialiased">
         <svg
           aria-hidden="true"
