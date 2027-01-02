@@ -714,6 +714,11 @@ function Village({ initialId, change, travel }) {
             </label>
           )}
         </div>
+        {page === 3 && me.guest && (
+          <p className="season-note">
+            게스트 계정으로 이용 중이에요 · 로그아웃하면 이 계정의 기록을 다시 열 수 없어요.
+          </p>
+        )}
         {page === 3 && me.myStats && (
           <section
             className="mypage-stats"
@@ -993,12 +998,30 @@ function Village({ initialId, change, travel }) {
                   <button className="yellow">카카오로 시작하기</button>
                 </form>
               )}
-              {me.demo && (
-                <form action="/api/demo" method="POST">
-                  <p>체험 로그인마다 새 계정이 생겨요.</p>
-                  <button className="primary">체험 계정으로 시작</button>
-                </form>
+              {me.kakao && (
+                <div className="login-divider" aria-hidden="true">
+                  <span>또는</span>
+                </div>
               )}
+              <form action="/api/guest" method="POST" className="guest-form">
+                <input
+                  type="hidden"
+                  name="season"
+                  value={summer() ? "summer" : "winter"}
+                />
+                <input
+                  name="nickname"
+                  maxLength={20}
+                  placeholder="게스트 닉네임 (비워두면 자동 생성)"
+                  aria-label="게스트 닉네임"
+                />
+                <button className={me.kakao ? "secondary" : "primary"}>
+                  게스트로 시작하기
+                </button>
+                <p className="guest-hint">
+                  가입 없이 바로 등록·좋아요·방문 인증을 이용할 수 있어요. (7일간 유지)
+                </p>
+              </form>
             </div>
           ) : modal.edit ? (
             <Editor
