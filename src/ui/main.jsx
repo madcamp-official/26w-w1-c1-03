@@ -5,6 +5,7 @@ import SnowPhoto, { Logo } from "./Photo";
 import React, { Suspense, lazy, memo, useCallback, useEffect, useState, useRef } from "react";
 
 import {
+  Bell,
   Heart,
   MapPin,
   Map,
@@ -23,6 +24,8 @@ import {
   Camera,
 } from "lucide-react";
 import Art, { Character, characterUrl } from "./Art";
+import LoginModal from "./LoginModal";
+import NotificationsModal from "./NotificationsModal";
 import Scene from "./Scene";
 import Crossing, { calm, COVER, REVEAL, warm } from "./Crossing";
 import { useSky } from "./sky";
@@ -90,6 +93,33 @@ const tabs = [
   [4, "게시판", ClipboardList],
   [3, "마이페이지", UserRound],
 ];
+const TAB_PARAM = { 0: "", 1: "map", 2: "rank", 3: "me", 4: "board" };
+const PARAM_TAB = { map: 1, rank: 2, me: 3, board: 4 };
+function buildTabUrl(tab, boardId = null) {
+  const sp = new URLSearchParams();
+  const t = TAB_PARAM[tab];
+  if (t) sp.set("tab", t);
+  if (tab === 4 && boardId) sp.set("boardId", String(boardId));
+  const q = sp.toString();
+  return q ? "/?" + q : "/";
+}
+function parseLocationState(fallbackPostId = null) {
+  if (typeof window === "undefined") {
+    return {
+      tab: 0,
+      boardId: null,
+      postId: fallbackPostId ? +fallbackPostId : null,
+    };
+  }
+  const m = location.pathname.match(/^\/post\/(\d+)$/);
+  const hashId = +location.hash.slice(1) || null;
+  const postId = m ? +m[1] : hashId || (fallbackPostId ? +fallbackPostId : null);
+  const sp = new URLSearchParams(location.search);
+  const tab = PARAM_TAB[sp.get("tab")] ?? 0;
+  const bid = Number(sp.get("boardId"));
+  const boardId = tab === 4 && Number.isInteger(bid) && bid > 0 ? bid : null;
+  return { tab, boardId, postId };
+}
 function WeatherArt({ p, ...rest }) {
   return (
     <Art
@@ -261,9 +291,14 @@ export default function App({ initialId = null, initialSeason = null }) {
     cross(scene);
     setTimeout(() => {
       change(next, true);
-      // 새 화면이 그려질 틈을 준 뒤에 걷습니다.
+      // 새 화면이 그려질 틈을 준 뒤에 새 로고 위치에 정확히 맞춰 걷습니다.
       setTimeout(() => {
-        cross({ ...scene, leaving: true });
+        const nextLogo = document.querySelector("header .logo");
+        const r = nextLogo?.getBoundingClientRect();
+        const nextBox = r
+          ? { left: r.left, top: r.top, height: r.height }
+          : scene.box;
+        cross({ ...scene, box: nextBox, leaving: true });
         setTimeout(() => {
           moving.current = false;
           cross(null);
@@ -437,7 +472,10 @@ function Village({ initialId, change, travel }) {
       return 1 + Math.floor(Math.random() * 100000);
     }),
     [archiveSeed, shuffleArchive] = useState(""),
-    [page, go] = useState(0),
+    [page, go] = useState(() => parseLocationState(initialId).tab),
+    [boardPostId, setBoardPostId] = useState(
+      () => parseLocationState(initialId).boardId,
+    ),
     [sort, order] = useState("mix"),
     [rankPeriod, setRankPeriod] = useState("now"),
     [visitYear, setVisitYear] = useState("all"),
@@ -446,12 +484,35 @@ function Village({ initialId, change, travel }) {
     [area, search] = useState(""),
     [queryArea, setQueryArea] = useState(""),
     [rows, set] = useState([]),
+    [loadedPath, setLoadedPath] = useState(""),
     [more, next] = useState(false),
     [rev, refresh] = useState(0),
-    [modal, show] = useState(() => (initialId ? { id: +initialId } : null)),
+    [modal, show] = useState(() => {
+      const id = parseLocationState(initialId).postId;
+      return id ? { id } : null;
+    }),
     [error, fail] = useState(""),
     [artMode, setArtMode] = useState(true),
-    [now, setNow] = useState(() => Date.now());
+    [now, setNow] = useState(() => Date.now()),
+    [notifications, setNotifications] = useState([]),
+    [notifSeen, setNotifSeen] = useState(() => {
+      try {
+        return Number(localStorage.getItem("snowlog:notif-seen")) || 0;
+      } catch {
+        return 0;
+      }
+    });
+  const pageRef = useRef(page);
+  const boardPostIdRef = useRef(boardPostId);
+  useEffect(() => {
+    pageRef.current = page;
+    boardPostIdRef.current = boardPostId;
+  }, [page, boardPostId]);
+  const pushUrl = useCallback((url) => {
+    if (typeof window === "undefined") return;
+    const cur = location.pathname + location.search;
+    if (cur !== url) history.pushState(null, "", url);
+  }, []);
   useEffect(() => {
     try {
       sessionStorage.setItem("snowlog:mix", String(seed));
@@ -503,24 +564,39 @@ function Village({ initialId, change, travel }) {
     };
   }, [rev]);
   useEffect(() => {
+    if (!me.name) return;
+    let live = true;
+    api("/notifications")
+      .then((list) => {
+        if (live) setNotifications(Array.isArray(list) ? list : []);
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [me.name, rev]);
+  const unreadCount = me.name
+    ? notifications.filter((n) => Number(n.created) > notifSeen).length
+    : 0;
+  useEffect(() => {
     warmLocation();
-    const readId = () => {
-      const m = location.pathname.match(/^\/post\/(\d+)$/);
-      if (m) return +m[1];
-      return +location.hash.slice(1) || null;
-    };
     const follow = () => {
-      const id = readId();
-      show(id ? { id } : null);
+      const { tab, boardId, postId } = parseLocationState(null);
+      if (postId) {
+        show({ id: postId });
+      } else {
+        go(tab);
+        setBoardPostId(boardId);
+        show(null);
+      }
     };
-    if (!initialId) follow();
     window.addEventListener("hashchange", follow);
     window.addEventListener("popstate", follow);
     return () => {
       window.removeEventListener("hashchange", follow);
       window.removeEventListener("popstate", follow);
     };
-  }, [initialId]);
+  }, []);
   useEffect(() => {
     const q = area.trim();
     const t = setTimeout(() => setQueryArea(q), q ? 180 : 0);
@@ -581,6 +657,7 @@ function Village({ initialId, change, travel }) {
             request.ready = true;
             request.offset = a.length;
             setLoadingMore(false);
+            setLoadedPath(path);
             fail("");
             set(a);
             next(a.length === 24);
@@ -589,6 +666,7 @@ function Village({ initialId, change, travel }) {
         .catch((e) => {
           if (live) {
             setLoadingMore(false);
+            setLoadedPath(path);
             next(false);
             set([]);
             fail(e.message);
@@ -599,25 +677,34 @@ function Village({ initialId, change, travel }) {
       feedRequest.current = null;
     };
   }, [path, rev, page, me.name]);
-  const open = useCallback((id, dirty = false) => {
-    markCamera(false);
-    history.replaceState(null, "", "/post/" + id);
-    show({ id });
-    if (dirty) refresh((v) => v + 1);
-  }, []);
+  const feedLoading = page !== 1 && page !== 4 && loadedPath !== path;
+  const open = useCallback(
+    (id, dirty = false) => {
+      markCamera(false);
+      pushUrl("/post/" + id);
+      show({ id });
+      if (dirty) refresh((v) => v + 1);
+    },
+    [pushUrl],
+  );
   const close = (dirty = true) => {
     markCamera(false);
-    history.replaceState(null, "", "/");
+    const target = buildTabUrl(pageRef.current, boardPostIdRef.current);
+    if (location.pathname + location.search !== target) {
+      history.replaceState(null, "", target);
+    }
     show(null);
     if (dirty) refresh((v) => v + 1);
   };
-  function login() {
-    show({ login: true });
+  function login(mode = "login") {
+    show({ login: true, mode });
   }
   function navigate(i) {
     if (i === 3 && !me.name) return login();
     if (i === 0) setSeed((x) => x + 1);
     go(i);
+    if (i !== 4) setBoardPostId(null);
+    pushUrl(buildTabUrl(i, null));
     choose("mine");
     order(i === 0 ? "mix" : "recent");
     if (i === 2) setRankPeriod("now");
@@ -625,6 +712,13 @@ function Village({ initialId, change, travel }) {
     search("");
     window.scrollTo(0, 0);
   }
+  const selectBoardPost = useCallback(
+    (id) => {
+      setBoardPostId(id);
+      pushUrl(buildTabUrl(4, id));
+    },
+    [pushUrl],
+  );
   const add = () => {
     if (accountError) {
       refresh((v) => v + 1);
@@ -660,6 +754,34 @@ function Village({ initialId, change, travel }) {
               </button>
             ))}
           </nav>
+          {me.name && (
+            <button
+              type="button"
+              className="notif-btn"
+              title="내 소식"
+              aria-label={
+                unreadCount ? `내 소식 (${unreadCount}건 미확인)` : "내 소식"
+              }
+              onClick={() => {
+                const prevSeen = notifSeen;
+                const nowTs = Date.now();
+                setNotifSeen(nowTs);
+                try {
+                  localStorage.setItem("snowlog:notif-seen", String(nowTs));
+                } catch {
+                  /* Storage is optional. */
+                }
+                show({ notifications: true, prevSeen });
+              }}
+            >
+              <Bell />
+              {unreadCount > 0 && (
+                <span className="notif-dot">
+                  {unreadCount > 9 ? "9+" : unreadCount}
+                </span>
+              )}
+            </button>
+          )}
           <button
             className="account"
             disabled={!me.name && me.demo === undefined && !accountError}
@@ -668,7 +790,7 @@ function Village({ initialId, change, travel }) {
                 ? () => refresh((v) => v + 1)
                 : me.name
                   ? () => navigate(3)
-                  : login
+                  : () => login()
             }
           >
             <UserRound />
@@ -695,7 +817,7 @@ function Village({ initialId, change, travel }) {
                   : rankPeriod === "all"
                     ? "역대 전체 명예의 전당"
                     : `${rankPeriod}년 ${say("인기 눈사람")}`,
-                me.name + "님의 기록",
+                me.name ? me.name + "님의 기록" : "마이페이지",
                 "소통 게시판",
               ][page]
             }
@@ -720,9 +842,19 @@ function Village({ initialId, change, travel }) {
           )}
         </div>
         {page === 3 && me.guest && (
-          <p className="season-note">
-            게스트 계정으로 이용 중이에요 · 로그아웃하면 이 계정의 기록을 다시 열 수 없어요.
-          </p>
+          <div className="season-note guest-banner">
+            <span>
+              게스트 계정으로 이용 중이에요 · 정식 계정이나 카카오로 전환하면
+              지금 기록이 그대로 이어져요.
+            </span>
+            <button
+              type="button"
+              className="primary"
+              onClick={() => login("register")}
+            >
+              기록 저장·가입
+            </button>
+          </div>
         )}
         {page === 3 && me.myStats && (
           <section
@@ -925,27 +1057,48 @@ function Village({ initialId, change, travel }) {
           </Suspense>
         ) : page === 4 ? (
           <Suspense fallback={<p className="lazy-note">게시판을 불러오는 중…</p>}>
-            <Board me={me} login={login} />
+            <Board
+              me={me}
+              login={() => login()}
+              initialPostId={boardPostId}
+              onSelectPost={selectBoardPost}
+            />
           </Suspense>
         ) : (
           <>
-            <div className={page === 2 ? "grid ranking" : "grid"}>
-              {rows.map((p, i) => (
-                <PolaroidCard
-                  key={p.id}
-                  p={p}
-                  index={i}
-                  page={page}
-                  sort={sort}
-                  filter={filter}
-                  artMode={artMode}
-                  countdown={countdowns[p.id]}
-                  now={now}
-                  onOpen={open}
-                />
-              ))}
+            <div
+              className={page === 2 ? "grid ranking" : "grid"}
+              aria-busy={feedLoading || undefined}
+            >
+              {feedLoading
+                ? Array.from({ length: 6 }, (_, i) => (
+                    <div key={`sk-${i}`} className="pin-slot" aria-hidden="true">
+                      <div className="card skeleton">
+                        <div className="cover skeleton-cover" />
+                        <div className="caption">
+                          <div className="skeleton-line title" />
+                          <div className="skeleton-line sub" />
+                          <div className="skeleton-line meta-sk" />
+                        </div>
+                      </div>
+                    </div>
+                  ))
+                : rows.map((p, i) => (
+                    <PolaroidCard
+                      key={p.id}
+                      p={p}
+                      index={i}
+                      page={page}
+                      sort={sort}
+                      filter={filter}
+                      artMode={artMode}
+                      countdown={countdowns[p.id]}
+                      now={now}
+                      onOpen={open}
+                    />
+                  ))}
             </div>
-            {!rows.length && (
+            {!feedLoading && !rows.length && (
               <div className="empty">
                 {summer() ? (
                   <svg viewBox="0 0 100 100" aria-hidden="true">
@@ -971,7 +1124,7 @@ function Village({ initialId, change, travel }) {
                 )}
               </div>
             )}
-            {more && (
+            {!feedLoading && more && (
               <button
                 className="more"
                 disabled={loadingMore}
@@ -999,49 +1152,29 @@ function Village({ initialId, change, travel }) {
                 }}
               />
             </Suspense>
+          ) : modal.notifications ? (
+            <NotificationsModal
+              items={notifications}
+              lastSeen={modal.prevSeen ?? notifSeen}
+              onOpenPost={(id) => open(id)}
+              onOpenBoard={(bid) => {
+                show(null);
+                go(4);
+                setBoardPostId(bid);
+                pushUrl(buildTabUrl(4, bid));
+                window.scrollTo(0, 0);
+              }}
+            />
           ) : modal.login ? (
-            <div className="login">
-              <Art i={0} text />
-              <h2>
-                <Logo />
-                로그인
-              </h2>
-              {modal.resumed && (
-                <p>
-                  촬영 중 로그인 연결이 끊겼어요. 다시 로그인하면 등록창으로
-                  돌아갑니다.
-                </p>
-              )}
-              {me.kakao && (
-                <form action="/api/auth/kakao">
-                  <button className="yellow">카카오로 시작하기</button>
-                </form>
-              )}
-              {me.kakao && (
-                <div className="login-divider" aria-hidden="true">
-                  <span>또는</span>
-                </div>
-              )}
-              <form action="/api/guest" method="POST" className="guest-form">
-                <input
-                  type="hidden"
-                  name="season"
-                  value={summer() ? "summer" : "winter"}
-                />
-                <input
-                  name="nickname"
-                  maxLength={20}
-                  placeholder="게스트 닉네임 (비워두면 자동 생성)"
-                  aria-label="게스트 닉네임"
-                />
-                <button className={me.kakao ? "secondary" : "primary"}>
-                  게스트로 시작하기
-                </button>
-                <p className="guest-hint">
-                  가입 없이 바로 등록·좋아요·방문 인증을 이용할 수 있어요. (7일간 유지)
-                </p>
-              </form>
-            </div>
+            <LoginModal
+              me={me}
+              resumed={modal.resumed}
+              initialMode={modal.mode || "login"}
+              onSuccess={() => {
+                show(null);
+                refresh((v) => v + 1);
+              }}
+            />
           ) : modal.edit ? (
             <Suspense fallback={<p className="lazy-note">등록 창을 여는 중…</p>}>
               <Editor

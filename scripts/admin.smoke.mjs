@@ -4,6 +4,7 @@ import sharp from "sharp";
 
 const base = process.env.BASE_URL || "http://localhost:3000";
 const password = process.env.ADMIN_PASSWORD;
+const slug = process.env.ADMIN_SLUG || "";
 assert(password, "ADMIN_PASSWORD가 필요합니다");
 
 async function call(cookie, method, path, body, expected = 200, origin = base) {
@@ -24,10 +25,10 @@ async function call(cookie, method, path, body, expected = 200, origin = base) {
 const user = (await call("", "POST", "/demo", undefined, 303)).cookie;
 const other = (await call("", "POST", "/demo", undefined, 303)).cookie;
 const login = "/admin/login";
-await call("", "POST", login, { password: password + "x" }, 401);
-await call("", "POST", login, { password: [password] }, 401);
-await call("", "POST", login, { password }, 403, "https://example.com");
-const admin = (await call("", "POST", login, { password })).cookie;
+await call("", "POST", login, { password: password + "x", slug }, 401);
+await call("", "POST", login, { password: [password], slug }, 401);
+await call("", "POST", login, { password, slug }, 403, "https://example.com");
+const admin = (await call("", "POST", login, { password, slug })).cookie;
 const me = (await call(admin, "GET", "/me")).data;
 assert.equal(me.admin, true);
 assert.equal(me.name, "Snowlog 운영팀");

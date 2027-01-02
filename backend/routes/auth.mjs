@@ -1,16 +1,22 @@
 import { randomUUID } from "node:crypto";
+import { db } from "../db.mjs";
 import {
   adminLoginResponse,
   adminPasswordOk,
   adminReady,
+  adminSlugConfigured,
+  adminSlugOk,
   ai,
   check,
   clean,
   clearCookie,
+  clearRateLimit,
   env,
   failure,
+  hashPassword,
   isAdmin,
   isOffSeason,
+  issueSessionJson,
   json,
   kakaoKey,
   kakaoRedirect,
@@ -21,9 +27,70 @@ import {
   redirect,
   seasonOf,
   serializeCookie,
+  verifyPassword,
 } from "../core.mjs";
 
-async function handleKakaoAuth(path, params, cookies) {
+async function mergeGuestIntoKakao(guestUid, kakaoId, nickname) {
+  const c = await db.connect();
+  try {
+    await c.query("BEGIN");
+    const existing = (
+      await c.query("select id from users where kakao_id=$1 for update", [
+        kakaoId,
+      ])
+    ).rows[0];
+    if (!existing) {
+      await c.query(
+        "update users set kakao_id=$1, nickname=$2 where id=$3",
+        [kakaoId, nickname, guestUid],
+      );
+    } else if (String(existing.id) !== String(guestUid)) {
+      const targetId = existing.id;
+      await c.query("update users set nickname=$1 where id=$2", [
+        nickname,
+        targetId,
+      ]);
+      await c.query("update snowmen set user_id=$1 where user_id=$2", [
+        targetId,
+        guestUid,
+      ]);
+      await c.query("update comments set user_id=$1 where user_id=$2", [
+        targetId,
+        guestUid,
+      ]);
+      await c.query("update status_logs set user_id=$1 where user_id=$2", [
+        targetId,
+        guestUid,
+      ]);
+      await c.query("update board_posts set user_id=$1 where user_id=$2", [
+        targetId,
+        guestUid,
+      ]);
+      await c.query("update board_replies set user_id=$1 where user_id=$2", [
+        targetId,
+        guestUid,
+      ]);
+      await c.query(
+        "insert into likes(snowman_id,user_id,created_at) select snowman_id,$1,created_at from likes where user_id=$2 on conflict do nothing",
+        [targetId, guestUid],
+      );
+      await c.query(
+        "insert into visits(snowman_id,user_id,created_at) select snowman_id,$1,created_at from visits where user_id=$2 on conflict do nothing",
+        [targetId, guestUid],
+      );
+      await c.query("delete from sessions where user_id=$1", [guestUid]);
+      await c.query("delete from users where id=$1", [guestUid]);
+    }
+    await c.query("COMMIT");
+  } catch (e) {
+    await c.query("ROLLBACK");
+    throw e;
+  } finally {
+    c.release();
+  }
+}
+
+async function handleKakaoAuth(path, params, cookies, session) {
   check(kakaoKey, "카카오 키가 필요합니다");
   if (path === "auth/kakao") {
     const state = randomUUID();
@@ -63,7 +130,12 @@ async function handleKakaoAuth(path, params, cookies) {
     headers: { Authorization: "Bearer " + token.access_token },
   }).then((r) => r.json());
   check(user.id, "로그인 실패");
-  return loginResponse(String(user.id), user.properties?.nickname || "눈꽃 친구");
+  const kakaoId = String(user.id);
+  const nick = user.properties?.nickname || "눈꽃 친구";
+  if (session?.uid && session.user?.kakao_id?.startsWith("guest-")) {
+    await mergeGuestIntoKakao(session.uid, kakaoId, nick);
+  }
+  return loginResponse(kakaoId, nick);
 }
 
 export async function handleAuthGet({ path, kind, params, session }) {
@@ -120,8 +192,59 @@ export async function handleAuthGet({ path, kind, params, session }) {
       myStats,
     });
   }
+  if (path === "notifications") {
+    if (!uid) return json([]);
+    const rows = await q(
+      `select * from (
+        select 'like' kind, l.snowman_id target_id, s.name title, s.season,
+               coalesce(u.nickname, '방문자') actor, '' preview,
+               (extract(epoch from l.created_at)*1000)::bigint created
+        from likes l
+        join snowmen s on s.id = l.snowman_id
+        left join users u on u.id = l.user_id
+        where s.user_id = $1 and l.user_id <> $1
+        union all
+        select 'visit' kind, v.snowman_id target_id, s.name title, s.season,
+               coalesce(u.nickname, '방문자') actor, '' preview,
+               (extract(epoch from v.created_at)*1000)::bigint created
+        from visits v
+        join snowmen s on s.id = v.snowman_id
+        left join users u on u.id = v.user_id
+        where s.user_id = $1 and v.user_id <> $1
+        union all
+        select 'comment' kind, c.snowman_id target_id, s.name title, s.season,
+               coalesce(u.nickname, '방문자') actor, left(c.content, 60) preview,
+               (extract(epoch from c.created_at)*1000)::bigint created
+        from comments c
+        join snowmen s on s.id = c.snowman_id
+        left join users u on u.id = c.user_id
+        where s.user_id = $1 and c.user_id <> $1
+        union all
+        select 'status' kind, sl.snowman_id target_id, s.name title, s.season,
+               coalesce(u.nickname, '방문자') actor,
+               case sl.status when 'alive' then '생존 중' when 'melting' then '녹는 중' else '사라짐' end preview,
+               (extract(epoch from sl.observed_at)*1000)::bigint created
+        from status_logs sl
+        join snowmen s on s.id = sl.snowman_id
+        left join users u on u.id = sl.user_id
+        where s.user_id = $1 and (sl.user_id is null or sl.user_id <> $1)
+        union all
+        select 'board_reply' kind, br.post_id target_id, bp.title title, 'winter' season,
+               coalesce(u.nickname, '운영팀') actor, left(br.content, 60) preview,
+               (extract(epoch from br.created_at)*1000)::bigint created
+        from board_replies br
+        join board_posts bp on bp.id = br.post_id
+        left join users u on u.id = br.user_id
+        where bp.user_id = $1 and (br.user_id is null or br.user_id <> $1)
+      ) feed_events
+      order by created desc
+      limit 20`,
+      uid,
+    );
+    return json(rows);
+  }
   if (kind === "auth") {
-    return handleKakaoAuth(path, params, cookies).catch(failure);
+    return handleKakaoAuth(path, params, cookies, session).catch(failure);
   }
   if (path === "area") {
     check(kakaoKey && uid);
@@ -138,6 +261,28 @@ export async function handleAuthGet({ path, kind, params, session }) {
   return null;
 }
 
+const RESERVED_USERNAMES = new Set([
+  "admin",
+  "administrator",
+  "root",
+  "system",
+  "operator",
+  "snowlog",
+  "sandlog",
+  "manager",
+  "staff",
+  "official",
+  "support",
+]);
+
+function isReservedUsername(username) {
+  return (
+    RESERVED_USERNAMES.has(username) ||
+    username.startsWith("admin") ||
+    username.startsWith("system")
+  );
+}
+
 export async function handleAuthWrite({ req, method, path, session }) {
   if (method === "POST" && path === "demo" && !prod) {
     return await loginResponse(
@@ -146,14 +291,101 @@ export async function handleAuthWrite({ req, method, path, session }) {
     );
   }
   if (method === "POST" && path === "admin/login") {
+    const b = await req.json().catch(() => null);
+    if (adminSlugConfigured()) {
+      check(adminSlugOk(b?.slug), "경로 없음", 404);
+    }
     check(
       adminReady(),
       "관리자 로그인이 꺼져 있어요. 서버의 ADMIN_PASSWORD를 확인해 주세요.",
       503,
     );
-    const b = await req.json().catch(() => null);
     check(adminPasswordOk(b?.password), "비밀번호가 맞지 않아요.", 401);
+    clearRateLimit("admin", req);
     return await adminLoginResponse();
+  }
+  if (method === "POST" && path === "auth/register") {
+    const b = await req.json().catch(() => null);
+    const username = clean(b?.username, 20).toLowerCase();
+    const password = typeof b?.password === "string" ? b.password : "";
+    check(
+      /^[a-z0-9_]{3,20}$/.test(username),
+      "아이디는 영문 소문자·숫자·밑줄(_) 3~20자로 입력해 주세요.",
+    );
+    check(
+      !isReservedUsername(username),
+      "사용할 수 없는 아이디예요. 다른 아이디를 입력해 주세요.",
+    );
+    check(
+      password.length >= 6 && password.length <= 72,
+      "비밀번호는 6~72자로 입력해 주세요.",
+    );
+    const isGuestSession = Boolean(
+      session.uid && session.user?.kakao_id?.startsWith("guest-"),
+    );
+    const nickname =
+      clean(b?.nickname, 20) ||
+      (isGuestSession ? session.user?.nickname : "") ||
+      username;
+    const dup = await one(
+      "select id from users where lower(username)=$1 or kakao_id=$2",
+      username,
+      "local-" + username,
+    );
+    check(!dup, "이미 사용 중인 아이디예요.", 409);
+
+    const passwordHash = hashPassword(password);
+    let userId;
+    let upgraded = false;
+    if (isGuestSession) {
+      await q(
+        "update users set kakao_id=$1, username=$2, password_hash=$3, nickname=$4 where id=$5",
+        "local-" + username,
+        username,
+        passwordHash,
+        nickname,
+        session.uid,
+      );
+      userId = session.uid;
+      upgraded = true;
+    } else {
+      const created = await one(
+        "insert into users(kakao_id,nickname,username,password_hash) values($1,$2,$3,$4) returning id",
+        "local-" + username,
+        nickname,
+        username,
+        passwordHash,
+      );
+      userId = created.id;
+    }
+    return await issueSessionJson(
+      userId,
+      { ok: true, upgraded, name: nickname, username },
+      session.token,
+    );
+  }
+  if (method === "POST" && path === "auth/login") {
+    const b = await req.json().catch(() => null);
+    const username = clean(b?.username, 20).toLowerCase();
+    const password = typeof b?.password === "string" ? b.password : "";
+    check(
+      username && password,
+      "아이디와 비밀번호를 모두 입력해 주세요.",
+    );
+    const row = await one(
+      "select id, nickname, username, password_hash from users where lower(username)=$1",
+      username,
+    );
+    check(
+      row && verifyPassword(password, row.password_hash),
+      "아이디 또는 비밀번호가 맞지 않아요.",
+      401,
+    );
+    return await issueSessionJson(
+      row.id,
+      { ok: true, name: row.nickname, username: row.username },
+      session.token,
+    );
   }
   if (method === "POST" && path === "guest") {
     let rawName = "",

@@ -1,5 +1,11 @@
 import sharp from "sharp";
-import { randomUUID, createHash, timingSafeEqual } from "node:crypto";
+import {
+  randomUUID,
+  randomBytes,
+  createHash,
+  scryptSync,
+  timingSafeEqual,
+} from "node:crypto";
 import { db } from "./db.mjs";
 import { noseOf } from "../src/lib/noses.mjs";
 import { analyzePhotoWithAi } from "./ai-client.mjs";
@@ -36,18 +42,76 @@ const adminIds = () =>
 export const isAdmin = (user) =>
   Boolean(user?.kakao_id && adminIds().has(String(user.kakao_id)));
 
-// 관리자 전용 계정. 비밀번호는 서버 환경 변수에만 두고, 짧거나 비어 있으면 로그인을 막습니다.
+export function hashPassword(password) {
+  const salt = randomBytes(16).toString("hex");
+  const derived = scryptSync(String(password), salt, 64, {
+    N: 16384,
+    r: 8,
+    p: 1,
+  }).toString("hex");
+  return `scrypt$${salt}$${derived}`;
+}
+
+export function verifyPassword(password, stored) {
+  if (typeof password !== "string" || typeof stored !== "string") return false;
+  const parts = stored.split("$");
+  if (parts.length !== 3 || parts[0] !== "scrypt") return false;
+  const [, salt, hex] = parts;
+  if (!salt || !hex) return false;
+  try {
+    const expected = Buffer.from(hex, "hex");
+    const actual = scryptSync(password, salt, expected.length, {
+      N: 16384,
+      r: 8,
+      p: 1,
+    });
+    return (
+      actual.length === expected.length && timingSafeEqual(actual, expected)
+    );
+  } catch {
+    return false;
+  }
+}
+
+export async function issueSessionJson(userId, payload, oldToken = null) {
+  const token = randomUUID();
+  await q("delete from sessions where expires<now()");
+  if (oldToken) {
+    await q("delete from sessions where token::text=$1", oldToken);
+  }
+  await q("insert into sessions(token,user_id) values($1,$2)", token, userId);
+  return json(payload, {
+    cookies: [
+      serializeCookie("sid", token, { maxAge: 604800 }),
+      clearCookie("state"),
+    ],
+  });
+}
+
+// 관리자 전용 계정. 비밀번호와 비밀 주소 슬러그는 서버 환경 변수에만 둡니다.
 export const ADMIN_MIN_PASSWORD = 12;
+export const ADMIN_MIN_SLUG = 8;
 export const adminReady = () =>
   (env.ADMIN_PASSWORD || "").length >= ADMIN_MIN_PASSWORD;
+export const adminSlugConfigured = () =>
+  (env.ADMIN_SLUG || "").trim().length >= ADMIN_MIN_SLUG;
 
-export function adminPasswordOk(input) {
+function secretMatches(input, expected) {
   const digest = (x) => createHash("sha256").update(x).digest();
   return (
-    adminReady() &&
     typeof input === "string" &&
-    timingSafeEqual(digest(input), digest(env.ADMIN_PASSWORD))
+    typeof expected === "string" &&
+    timingSafeEqual(digest(input), digest(expected))
   );
+}
+
+export function adminPasswordOk(input) {
+  return adminReady() && secretMatches(input, env.ADMIN_PASSWORD);
+}
+
+export function adminSlugOk(input) {
+  const expected = (env.ADMIN_SLUG || "").trim();
+  return expected.length >= ADMIN_MIN_SLUG && secretMatches(input, expected);
 }
 
 const rateBuckets = (globalThis.__snowlogRate ??= new Map());
@@ -57,7 +121,13 @@ export function clientIp(req) {
   if (cf) return cf.trim();
   const xff = req.headers.get("x-forwarded-for");
   if (xff) return xff.split(",")[0].trim();
+  const realIp = req.headers.get("x-real-ip");
+  if (realIp) return realIp.trim();
   return "local";
+}
+
+export function clearRateLimit(bucket, req) {
+  rateBuckets.delete(`${bucket}:${clientIp(req)}`);
 }
 
 export function checkRateLimit(bucket, req, limit, windowMs = 60000) {

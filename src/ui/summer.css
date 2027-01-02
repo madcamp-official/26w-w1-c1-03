@@ -365,7 +365,7 @@
     display: none;
   }
   [data-season="summer"] .logo img {
-    height: 42px;
+    height: 38px;
   }
   .beach {
     height: 165px;
@@ -390,7 +390,7 @@
 }
 @media (max-width: 359px) {
   [data-season="summer"] .logo img {
-    height: 34px;
+    height: 33px;
   }
 }
 
@@ -455,6 +455,10 @@
 }
 .crossing.leaving .crossing-back {
   animation-delay: 0.08s;
+}
+/* 전환 중에는 헤더의 원래 로고를 잠시 숨겨 전환 로고와 겹쳐 보이지 않게 합니다. */
+body:has(.crossing) header .logo {
+  visibility: hidden;
 }
 .crossing-logo {
   position: absolute;

@@ -43,8 +43,12 @@ export async function handleApi(req) {
       check(req.headers.get("origin") === base, "BASE_URL을 확인하세요", 403);
       if (method === "POST" && path === "guest") {
         checkRateLimit("guest", req, 8, 60000);
+      } else if (method === "POST" && path === "auth/login") {
+        checkRateLimit("local-login", req, 10, 600000);
+      } else if (method === "POST" && path === "auth/register") {
+        checkRateLimit("local-register", req, 6, 600000);
       } else if (method === "POST" && path === "admin/login") {
-        checkRateLimit("admin", req, 5, 600000);
+        checkRateLimit("admin", req, 8, 600000);
       } else if (method === "POST" && path === "shares") {
         checkRateLimit("shares", req, 20, 60000);
       } else {

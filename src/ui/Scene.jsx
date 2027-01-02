@@ -1,9 +1,10 @@
 import React, { useEffect, useRef, useState } from "react";
 import { NOSES } from "../lib/noses.mjs";
-import { Character } from "./Art";
+import { Character, characterUrl } from "./Art";
 import { summer } from "./season";
 
 const SUMMER_NOSES = NOSES.map(([id]) => id).filter((id) => id !== "none");
+const ALL_MOODS = ["hello", "joy", "love", "shock", "sulk", "blank"];
 
 const CAST = {
   winter: [
@@ -14,6 +15,8 @@ const CAST = {
       x: 118,
       y: 240,
       size: 202,
+      hitW: 116,
+      hitH: 158,
       anim: "hero-boing",
       label: "왼쪽 눈사람 인사하기",
       lines: [
@@ -31,6 +34,8 @@ const CAST = {
       x: 424,
       y: 240,
       size: 206,
+      hitW: 116,
+      hitH: 158,
       anim: "hero-sway",
       label: "오른쪽 눈사람 쓰다듬기",
       lines: [
@@ -48,6 +53,8 @@ const CAST = {
       x: 272,
       y: 248,
       size: 258,
+      hitW: 136,
+      hitH: 184,
       anim: "hero-jump",
       label: "가운데 눈사람 점프시키기",
       lines: [
@@ -67,6 +74,8 @@ const CAST = {
       x: 110,
       y: 244,
       size: 214,
+      hitW: 118,
+      hitH: 158,
       anim: "hero-boing",
       label: "왼쪽 모래성 인사하기",
       lines: [
@@ -84,6 +93,8 @@ const CAST = {
       x: 430,
       y: 244,
       size: 218,
+      hitW: 118,
+      hitH: 158,
       anim: "hero-sway",
       label: "오른쪽 모래성 쓰다듬기",
       lines: [
@@ -101,6 +112,8 @@ const CAST = {
       x: 270,
       y: 256,
       size: 262,
+      hitW: 138,
+      hitH: 184,
       anim: "hero-jump",
       label: "가운데 모래성 점프시키기",
       lines: [
@@ -178,13 +191,33 @@ export default function Scene({ onSay }) {
   const touchedRef = useRef(new Set());
   const timersRef = useRef({});
   const seqRef = useRef(0);
+  const readyMoodsRef = useRef(new Set(["hello", "joy", "love"]));
+  const preloadImgsRef = useRef([]);
 
   useEffect(() => {
     const timers = timersRef.current;
+    const ready = readyMoodsRef.current;
+    let alive = true;
+    // 클릭 시 표정 SVG가 처음 로딩되며 잠깐 사라지지 않도록 마운트 시 미리 디코딩해 둡니다.
+    preloadImgsRef.current = ALL_MOODS.map((name) => {
+      const img = new Image();
+      const markReady = () => {
+        if (alive) ready.add(name);
+      };
+      img.onload = () => {
+        if (img.decode) img.decode().then(markReady, markReady);
+        else markReady();
+      };
+      img.src = characterUrl(name, false);
+      if (img.complete) markReady();
+      return img;
+    });
     return () => {
+      alive = false;
+      preloadImgsRef.current = [];
       Object.values(timers).forEach(clearTimeout);
     };
-  }, []);
+  }, [isSummer]);
 
   function spawnBurst(cx, cy, extra = false) {
     const winterKinds = [
@@ -234,7 +267,10 @@ export default function Scene({ onSay }) {
       (countsRef.current[member.id] || 0) + 1);
     touchedRef.current.add(member.id);
 
-    const nextMood = member.moods[(n - 1) % member.moods.length];
+    const rawMood = member.moods[(n - 1) % member.moods.length];
+    const nextMood = readyMoodsRef.current.has(rawMood)
+      ? rawMood
+      : member.base;
     const pulseId = ++seqRef.current;
 
     setMoods((prev) => ({ ...prev, [member.id]: nextMood }));
@@ -245,26 +281,20 @@ export default function Scene({ onSay }) {
       setNoses((prev) => ({ ...prev, [member.id]: nextNose }));
     }
 
-    clearTimeout(timersRef.current["m_" + member.id]);
-    timersRef.current["m_" + member.id] = setTimeout(() => {
-      setMoods((prev) => {
-        const copy = { ...prev };
-        delete copy[member.id];
-        return copy;
-      });
-    }, 2600);
+    // 애니메이션 종료 후 클래스만 정리해 hover 효과가 자연스럽게 이어지게 합니다.
+    // (표정은 사용자가 다시 누를 때까지 유지되어 혼자 바뀌지 않습니다.)
+    clearTimeout(timersRef.current["a_" + member.id]);
+    timersRef.current["a_" + member.id] = setTimeout(() => {
+      setPulses((prev) =>
+        prev[member.id] === pulseId ? { ...prev, [member.id]: 0 } : prev,
+      );
+    }, 660);
 
-    // 3명 다 눌러보면 파티 이스터에그!
+    // 3명 다 눌러보면 파티 이스터에그! (다른 캐릭터의 표정은 건드리지 않고 축하 연출만 표시)
     const triggerParty = touchedRef.current.size >= 3;
     if (triggerParty) {
       touchedRef.current.clear();
       setParty(true);
-      setMoods({ left: "joy", center: "joy", right: "love" });
-      setPulses({
-        left: pulseId + 1,
-        center: pulseId + 2,
-        right: pulseId + 3,
-      });
       spawnBurst(270, 118, true);
       onSay?.({
         id: pulseId,
@@ -278,7 +308,6 @@ export default function Scene({ onSay }) {
       clearTimeout(timersRef.current.party);
       timersRef.current.party = setTimeout(() => {
         setParty(false);
-        setMoods({});
       }, 2200);
     } else {
       spawnBurst(member.x, member.y - member.size * 0.56);
@@ -326,16 +355,21 @@ export default function Scene({ onSay }) {
 
       {cast.map((m) => {
         const activePulse = pulses[m.id];
+        const animClass = activePulse
+          ? activePulse % 2 === 1
+            ? m.anim
+            : `${m.anim}-b`
+          : "";
         const cls = [
           "hero-pal",
           m.id === "center" && !activePulse ? "hop" : "",
-          activePulse ? m.anim : "",
+          animClass,
         ]
           .filter(Boolean)
           .join(" ");
         return (
           <g
-            key={`${m.id}-${activePulse || 0}`}
+            key={m.id}
             className={cls}
             role="button"
             tabIndex={0}
@@ -348,12 +382,24 @@ export default function Scene({ onSay }) {
               }
             }}
           >
-            <Character
-              name={moods[m.id] || m.base}
-              nose={isSummer ? noses[m.id] : undefined}
-              x={m.x}
-              y={m.y}
-              size={m.size}
+            <g pointerEvents="none">
+              <Character
+                name={moods[m.id] || m.base}
+                nose={isSummer ? noses[m.id] : undefined}
+                x={m.x}
+                y={m.y}
+                size={m.size}
+              />
+            </g>
+            <rect
+              className="hero-hit"
+              x={m.x - m.hitW / 2}
+              y={m.y - m.hitH - 4}
+              width={m.hitW}
+              height={m.hitH}
+              rx={m.hitW / 2}
+              fill="transparent"
+              pointerEvents="all"
             />
           </g>
         );
