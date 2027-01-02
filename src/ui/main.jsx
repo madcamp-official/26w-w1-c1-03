@@ -31,6 +31,7 @@ import Crossing, { calm, COVER, REVEAL, warm } from "./Crossing";
 import { useSky } from "./sky";
 import { toast, ToastHost } from "./toast";
 import { prefetchJson } from "./prefetch";
+import { warmMapTiles } from "./winter.mjs";
 import { Beach, Tideline } from "./Sand";
 import { tideBadge } from "./Tide";
 import {
@@ -58,8 +59,10 @@ const Editor = lazy(loadEditor);
 const Board = lazy(loadBoard);
 
 function prefetchTab(id) {
-  if (id === 1) loadMap();
-  else if (id === 4) {
+  if (id === 1) {
+    loadMap();
+    warmMapTiles();
+  } else if (id === 4) {
     loadBoard();
     prefetchJson("/board");
   }
@@ -510,6 +513,9 @@ function Village({ initialId, change, travel }) {
     }),
     [archiveSeed, shuffleArchive] = useState(""),
     [page, go] = useState(() => parseLocationState(initialId).tab),
+    [mapVisited, setMapVisited] = useState(
+      () => parseLocationState(initialId).tab === 1,
+    ),
     [boardPostId, setBoardPostId] = useState(
       () => parseLocationState(initialId).boardId,
     ),
@@ -617,11 +623,13 @@ function Village({ initialId, change, travel }) {
     : 0;
   useEffect(() => {
     warmLocation();
-    // 첫 화면이 안정된 유휴 시간에 자주 여는 상세·게시판 청크를 미리 받아둡니다.
+    // 첫 화면이 안정된 유휴 시간에 상세·게시판·지도 청크와 TileJSON을 미리 받아둡니다.
     const idle = () => {
       if (navigator.connection?.saveData) return;
       loadDetail();
       loadBoard();
+      loadMap();
+      warmMapTiles();
     };
     const idleId =
       typeof requestIdleCallback === "function"
@@ -633,6 +641,7 @@ function Village({ initialId, change, travel }) {
         show({ id: postId });
       } else {
         go(tab);
+        if (tab === 1) setMapVisited(true);
         setBoardPostId(boardId);
         show(null);
       }
@@ -751,6 +760,7 @@ function Village({ initialId, change, travel }) {
   function navigate(i) {
     if (i === 3 && !me.name) return login();
     if (i === 0) setSeed((x) => x + 1);
+    if (i === 1) setMapVisited(true);
     go(i);
     if (i !== 4) setBoardPostId(null);
     pushUrl(buildTabUrl(i, null));
@@ -1111,11 +1121,19 @@ function Village({ initialId, change, travel }) {
                 : "눈이 쉬는 계절이라 지난 겨울에 녹은 눈사람들도 함께 보여드려요."}
             </p>
           )}
-        {page === 1 ? (
-          <Suspense fallback={<p className="lazy-note">지도를 불러오는 중…</p>}>
-            <SnowMap version={rev} open={open} area={area} />
-          </Suspense>
-        ) : page === 4 ? (
+        {(mapVisited || page === 1) && (
+          <div style={{ display: page === 1 ? undefined : "none" }}>
+            <Suspense fallback={<p className="lazy-note">지도를 불러오는 중…</p>}>
+              <SnowMap
+                version={rev}
+                open={open}
+                area={page === 1 ? area : ""}
+                active={page === 1}
+              />
+            </Suspense>
+          </div>
+        )}
+        {page === 1 ? null : page === 4 ? (
           <Suspense fallback={<p className="lazy-note">게시판을 불러오는 중…</p>}>
             <Board
               me={me}

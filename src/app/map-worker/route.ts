@@ -8,6 +8,9 @@ export async function GET() {
     readFile(join(dist, "LICENSE.txt"), "utf8"),
   ]);
   return new Response("/*" + license + "*/\n" + worker, {
-    headers: { "Content-Type": "text/javascript; charset=utf-8" },
+    headers: {
+      "Content-Type": "text/javascript; charset=utf-8",
+      "Cache-Control": "public, max-age=86400, stale-while-revalidate=604800",
+    },
   });
 }

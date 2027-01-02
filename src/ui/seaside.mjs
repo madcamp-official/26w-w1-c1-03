@@ -47,27 +47,42 @@ export function seaside() {
   });
   return style;
 }
+let summerSeaPromise = null;
+
+function loadSummerSea() {
+  if (!summerSeaPromise) {
+    const waves = [
+      [16, 52],
+      [150, 26],
+      [88, 164],
+      [190, 216],
+      [184, 119],
+    ]
+      .map(
+        ([x, y]) =>
+          `<path d="M${x} ${y}q6 -6 12 0t12 0" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" opacity=".75"/>`,
+      )
+      .join("");
+    const img = new Image();
+    img.src =
+      "data:image/svg+xml;charset=utf-8," +
+      encodeURIComponent(
+        `<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 256 256"><rect width="256" height="256" fill="${SEA}"/>${waves}</svg>`,
+      );
+    summerSeaPromise = img
+      .decode()
+      .then(() => img)
+      .catch((err) => {
+        summerSeaPromise = null;
+        throw err;
+      });
+  }
+  return summerSeaPromise;
+}
+
 export async function ripple(map, isClosed) {
-  const waves = [
-    [16, 52],
-    [150, 26],
-    [88, 164],
-    [190, 216],
-    [184, 119],
-  ]
-    .map(
-      ([x, y]) =>
-        `<path d="M${x} ${y}q6 -6 12 0t12 0" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" opacity=".75"/>`,
-    )
-    .join("");
-  const img = new Image();
-  img.src =
-    "data:image/svg+xml;charset=utf-8," +
-    encodeURIComponent(
-      `<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 256 256"><rect width="256" height="256" fill="${SEA}"/>${waves}</svg>`,
-    );
-  await img.decode();
+  const img = await loadSummerSea();
   if (isClosed()) return;
-  map.addImage("sea", img, { pixelRatio: 2 });
+  if (!map.hasImage("sea")) map.addImage("sea", img, { pixelRatio: 2 });
   map.setPaintProperty("ocean", "fill-pattern", "sea");
 }

@@ -106,21 +106,36 @@ function sea() {
     .join("");
   return `<rect width="256" height="256" fill="#bfd0d8"/>${waves}${star(75, 92, 6)}${star(212, 68, 4)}${star(137, 210, 5)}`;
 }
+let decodedSpritesPromise = null;
+
+function loadWinterSprites() {
+  if (!decodedSpritesPromise) {
+    const images = [
+      ["sea", svg(256, 256, sea())],
+      ...trees.map((body, i) => ["tree-" + i, svg(64, 90, body)]),
+    ];
+    decodedSpritesPromise = Promise.all(
+      images.map(async ([name, source]) => {
+        const img = new Image();
+        img.src =
+          "data:image/svg+xml;charset=utf-8," + encodeURIComponent(source);
+        await img.decode();
+        return [name, img];
+      }),
+    ).catch((err) => {
+      decodedSpritesPromise = null;
+      throw err;
+    });
+  }
+  return decodedSpritesPromise;
+}
+
 export async function decorate(map, isClosed) {
-  const images = [
-    ["sea", svg(256, 256, sea())],
-    ...trees.map((body, i) => ["tree-" + i, svg(64, 90, body)]),
-  ];
-  await Promise.all(
-    images.map(async ([name, source]) => {
-      const img = new Image();
-      img.src =
-        "data:image/svg+xml;charset=utf-8," + encodeURIComponent(source);
-      await img.decode();
-      if (!isClosed()) map.addImage(name, img, { pixelRatio: 2 });
-    }),
-  );
+  const decoded = await loadWinterSprites();
   if (isClosed()) return;
+  for (const [name, img] of decoded) {
+    if (!map.hasImage(name)) map.addImage(name, img, { pixelRatio: 2 });
+  }
   map.setPaintProperty("ocean", "fill-pattern", "sea");
   plant(map);
 }
@@ -144,7 +159,7 @@ const mix = [
 function plant(map) {
   const first = 7,
     last = 11,
-    spacing = 44;
+    spacing = 58;
   map.addSource("trees", {
     type: "geojson",
     data: { type: "FeatureCollection", features: [] },
@@ -175,6 +190,11 @@ function plant(map) {
     if (view === seen) return;
     seen = view;
     if (zoom < first || zoom >= last) return;
+    // 현재 화면에 숲 타일이 없으면 셀 단위 조회 루프를 즉시 생략합니다.
+    if (!map.queryRenderedFeatures({ layers: ["woods"] }).length) {
+      map.getSource("trees").setData({ type: "FeatureCollection", features: [] });
+      return;
+    }
     const cells = (512 * 2 ** Math.floor(zoom)) / spacing,
       { width, height } = map.getCanvas().getBoundingClientRect(),
       features = [];
