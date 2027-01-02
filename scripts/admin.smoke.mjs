@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import sharp from "sharp";
 
 const base = process.env.BASE_URL || "http://localhost:3000";
-const username = process.env.MANAGER_USERNAME || "twinkle!";
+const username = process.env.MANAGER_USERNAME || "twinkle";
 const password = process.env.MANAGER_PASSWORD || process.env.ADMIN_PASSWORD;
 assert(password, "MANAGER_PASSWORD가 필요합니다");
 
