@@ -1901,6 +1901,7 @@ article small {
 }
 
 .studio-stage {
+  position: relative;
   border: 2px solid var(--ink);
   border-radius: 16px;
   overflow: hidden;
@@ -1915,6 +1916,39 @@ article small {
   aspect-ratio: 760 / 960;
   touch-action: none;
   cursor: crosshair;
+}
+
+/* 그리면서 바로 누를 수 있게 사진 오른쪽 위에 띄운다 */
+.studio-undo {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 1;
+  min-height: 40px;
+  padding: 6px 13px;
+  font-size: 13px;
+  background: var(--surface);
+  border: 2px solid var(--ink);
+  border-radius: 999px;
+}
+
+.studio-undo:hover {
+  background: var(--butter);
+}
+
+@media (max-width: 480px) {
+  .studio-undo {
+    top: 6px;
+    right: 6px;
+    min-height: 36px;
+    padding: 4px 11px;
+  }
+}
+
+/* 되돌릴 선이 없을 때는 버튼 자리에도 그릴 수 있게 한다 */
+.studio-undo:disabled {
+  background: var(--surface);
+  pointer-events: none;
 }
 
 .studio-tools {

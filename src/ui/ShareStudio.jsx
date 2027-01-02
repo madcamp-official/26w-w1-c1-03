@@ -925,6 +925,12 @@ export default function ShareStudio({
     }
   }
 
+  function undoStroke() {
+    // 다른 손가락으로 그리는 중이면 선이 끝난 뒤에 되돌린다
+    if (drawingRef.current !== null) return;
+    setStrokes((prev) => prev.slice(0, -1));
+  }
+
   async function toBlob() {
     render(true);
     const blob = await new Promise((resolve) =>
@@ -1539,6 +1545,16 @@ export default function ShareStudio({
           onPointerUp={onPointerUp}
           onPointerCancel={onPointerUp}
         />
+        <button
+          type="button"
+          className="studio-undo"
+          aria-label="그린 선 되돌리기"
+          disabled={!strokes.length}
+          onClick={undoStroke}
+        >
+          <Undo2 />
+          되돌리기
+        </button>
       </div>
 
       <div className="studio-tools">
@@ -1832,14 +1848,6 @@ export default function ShareStudio({
                   {s.label}
                 </button>
               ))}
-              <button
-                type="button"
-                aria-label="실행 취소"
-                disabled={!strokes.length}
-                onClick={() => setStrokes((prev) => prev.slice(0, -1))}
-              >
-                <Undo2 />
-              </button>
               <button
                 type="button"
                 aria-label="그린 그림 모두 지우기"
