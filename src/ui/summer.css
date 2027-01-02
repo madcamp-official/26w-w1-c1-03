@@ -329,7 +329,20 @@
 }
 
 @media (max-width: 950px) {
-  /* 아래 메뉴를 깊은 바다로 */
+  [data-season="summer"] .logo img {
+    height: 40px;
+  }
+  [data-season="summer"] .hero-card {
+    min-height: 0;
+  }
+  [data-season="summer"] .hero-art {
+    max-width: 560px;
+    width: 100%;
+    margin: 12px auto 0;
+  }
+}
+@media (max-width: 700px) and (hover: none), (max-width: 700px) and (pointer: coarse) {
+  /* 모바일 아래 메뉴를 깊은 바다로 */
   [data-season="summer"] nav {
     background: var(--deep);
     border-top: 0;
@@ -345,14 +358,6 @@
   }
   [data-season="summer"] nav button {
     color: #fff;
-  }
-  [data-season="summer"] .hero-card {
-    min-height: 0;
-  }
-  [data-season="summer"] .hero-art {
-    max-width: 560px;
-    width: 100%;
-    margin: 12px auto 0;
   }
 }
 @media (max-width: 700px) {
