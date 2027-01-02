@@ -75,11 +75,12 @@ export default function Editor({ me, p, open, resumed }) {
     if (known) accept(known, photo);
     else await analyze(photo);
   }
+  const loading = (progress) => setCut((v) => ({ ...v, progress }));
   async function cutPeople(original) {
     wait(true);
     setCut({ original, state: "working" });
     try {
-      const { mask, photo } = await erasePeople(original);
+      const { mask, photo } = await erasePeople(original, loading);
       setCut({ original, mask, photo, state: mask ? "done" : "none" });
       await takePhoto(photo);
     } catch (e) {
@@ -102,12 +103,14 @@ export default function Editor({ me, p, open, resumed }) {
   async function applyMask(mask) {
     setBrush(false);
     wait(true);
+    setCut({ ...cut, state: "working" });
     try {
-      const photo = await eraseMask(cut.original, mask);
+      const photo = await eraseMask(cut.original, mask, loading);
       const some = mask.some(Boolean);
       setCut({ ...cut, mask, photo, state: some ? "done" : "none" });
       await takePhoto(photo);
     } catch {
+      setCut(cut);
       toast("사진을 고치지 못했어요. 다시 시도해 주세요.", "error");
     } finally {
       wait(false);
@@ -330,7 +333,10 @@ export default function Editor({ me, p, open, resumed }) {
               <span role="status">
                 {
                   {
-                    working: "사진에서 사람을 찾아 지우는 중이에요…",
+                    working:
+                      cut.progress < 1
+                        ? `자연스럽게 채우는 도구를 내려받는 중이에요… ${Math.round(cut.progress * 100)}%`
+                        : "사람을 지우고 자연스럽게 채우는 중이에요…",
                     done:
                       blocked && ai && ai !== "reading"
                         ? say(

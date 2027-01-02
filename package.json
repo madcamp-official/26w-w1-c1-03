@@ -16,7 +16,7 @@
     "db:start": "node --env-file=.env scripts/db-start.mjs",
     "db:migrate": "node --env-file=.env scripts/db-migrate.mjs",
     "db:seed": "node --env-file=.env scripts/db-seed.mjs",
-    "test": "node --test scripts/melt.test.mjs scripts/art.test.mjs scripts/mix.test.mjs scripts/traits.test.mjs scripts/traits-extra.test.mjs scripts/sky.test.mjs scripts/visit.test.mjs scripts/tide.test.mjs scripts/season.test.mjs scripts/noses.test.mjs scripts/spots.test.mjs scripts/erase.test.mjs",
+    "test": "node --test scripts/melt.test.mjs scripts/art.test.mjs scripts/mix.test.mjs scripts/traits.test.mjs scripts/traits-extra.test.mjs scripts/sky.test.mjs scripts/visit.test.mjs scripts/tide.test.mjs scripts/season.test.mjs scripts/noses.test.mjs scripts/spots.test.mjs scripts/erase.test.mjs scripts/lama.test.mjs scripts/shadow.test.mjs",
     "test:api": "node scripts/smoke.mjs",
     "test:admin": "node --env-file=.env scripts/admin.smoke.mjs"
   },
@@ -29,6 +29,7 @@
     "lucide-react": "^1.98.0",
     "maplibre-gl": "^6.23.1",
     "next": "16.5.3",
+    "onnxruntime-web": "1.31.1",
     "pg": "^8.23.1",
     "pretendard": "^1.3.9",
     "react": "19.3.1",

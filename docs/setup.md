@@ -32,7 +32,7 @@ npm.cmd run dev -- --hostname 127.0.0.1
 3. 지도 렌더링에는 카카오 JavaScript 키가 필요하지 않습니다. 지역명 자동 입력에는 카카오 REST API 키가 필요합니다.
 4. [Google AI Studio](https://aistudio.google.com/apikey)에서 무료 등급 키를 만들어 .env의 GEMINI_API_KEY= 뒤에 붙여 넣습니다. 개발 서버는 저장하면 바로 반영하고, 배포 서버는 다시 시작합니다. GEMINI_MODEL을 비우면 gemini-3.8-flash를 사용합니다. 키가 있으면 사진을 골랐을 때 Google로 전송해 특징을 읽어 캐릭터를 만듭니다. 무료 등급으로 보낸 사진은 Google 서비스 개선에 쓰일 수 있습니다. AI_DAILY_LIMIT은 서버 전체의 하루 요청 한도이며 재시작하면 초기화됩니다. 모델별 무료 한도와 결제 설정은 Google AI Studio에서 확인하세요.
 
-   사진에서 사람을 지우는 보정에는 키가 필요 없습니다. 켜면 브라우저가 처음 한 번 모델 파일(약 21MB)을 storage.googleapis.com에서 내려받습니다. `@mediapipe/tasks-vision`은 1.x부터 사용 통계를 Google로 보내므로, 보내지 않는 0.10.35로 고정했습니다.
+   사진에서 사람을 지우는 보정에는 키가 필요 없습니다. 켜면 브라우저가 처음 한 번 약 70MB를 내려받습니다. 사람을 찾는 모델은 storage.googleapis.com에서, 지운 자리를 채우는 모델([public/models](../public/models/README.md))은 이 서버에서 받습니다. `@mediapipe/tasks-vision`은 1.x부터 사용 통계를 Google로 보내므로, 보내지 않는 0.10.35로 고정했습니다.
 5. 운영에는 영구 PostgreSQL의 DATABASE_URL, HTTPS BASE_URL, 카카오 키, 영구 파일 볼륨이 필요합니다. .uploads에 저장한 JPEG 파일과 DB를 함께 백업하세요. 일회성 파일시스템이나 여러 서버에 배포하려면 먼저 공용 저장소로 전환하세요. 운영에서는 db:start, db:seed를 실행하지 않습니다.
 
 ## 매니저 계정

@@ -75,7 +75,7 @@
 - 로그인(카카오·게스트) 후 글쓰기·수정·삭제, 답변/댓글 작성, 작성자 완료 표시(`답변 완료` · `처리 완료`)가 가능합니다.
 
 ### 7. 사진 · 캐릭터 · 실시간 날씨 배경
-- **사진에서 사람 지우기** ([src/ui/retouch.js](src/ui/retouch.js)): 등록 화면에서 켜고 끄는 보정입니다. 브라우저 안에서 MediaPipe로 사람을 찾고([src/lib/people.mjs](src/lib/people.mjs)) 주변 모습으로 채워([src/lib/erase.mjs](src/lib/erase.mjs)), 사람이 지워진 사진만 Gemini 분석과 저장에 씁니다. 잘못 지운 곳은 손으로 칠해 고칠 수 있습니다.
+- **사진에서 사람 지우기** ([src/ui/retouch.js](src/ui/retouch.js)): 등록 화면에서 켜고 끄는 보정입니다. 브라우저 안에서 MediaPipe로 사람과 발치의 그림자를 찾고([src/lib/people.mjs](src/lib/people.mjs), [src/lib/shadow.mjs](src/lib/shadow.mjs)) [LaMa](public/models/README.md) 모델로 자연스럽게 채워([src/ui/lama.worker.js](src/ui/lama.worker.js)), 사람이 지워진 사진만 Gemini 분석과 저장에 씁니다. 모델을 못 쓰는 기기에서는 주변 조각을 베껴 채웁니다([src/lib/erase.mjs](src/lib/erase.mjs)). 잘못 지운 곳은 손으로 칠해 고칠 수 있습니다.
 - **겨울 캐릭터** ([src/lib/snowmoji.mjs](src/lib/snowmoji.mjs)): 사진 속 눈사람 특징을 Gemini가 분석하거나 사용자가 직접 선택해 SVG 캐릭터를 조합합니다.
 - **여름 모래성 캐릭터** ([src/lib/noses.mjs](src/lib/noses.mjs)): 표정(`face`)과 코 장식(조약돌·조개·소라·불가사리·체리 등)을 조합해 피드와 지도 핀에 반영합니다.
 - **실시간 날씨 배경**: Open-Meteo에서 10km 단위로 현재 날씨(맑음·흐림·비·눈·안개·천둥번개, 낮/밤)를 조회(15분 캐시)해 캐릭터 배경에 표시합니다.
