@@ -8,8 +8,6 @@ import { groups } from "./groups.mjs";
 import { COOL_SPOTS } from "./coolSpots.mjs";
 import { WARM_SPOTS, visibleSpots, spotMapUrl } from "./warmSpots.mjs";
 import React, { useEffect, useRef, useState } from "react";
-import L from "leaflet";
-import "leaflet/dist/leaflet.css";
 
 function iconUrl(p, weather) {
   if (summer())
@@ -266,7 +264,12 @@ export default function SnowMap({
         if (!dead) warn("마커를 불러오지 못했어요");
       }
     }
-    function leaflet() {
+    async function leaflet() {
+      if (dead) return;
+      const [{ default: L }] = await Promise.all([
+        import("leaflet"),
+        import("leaflet/dist/leaflet.css"),
+      ]);
       if (dead) return;
       const m = L.map(ref.current).setView(center, pos ? 15 : 7);
       L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {

@@ -1,9 +1,7 @@
-import CameraCapture, { markCamera, pendingCamera } from "./CameraCapture";
+import { markCamera, pendingCamera } from "./CameraCapture";
 import MeltTime from "./MeltTime";
-import { Preview } from "./Melt";
-import { locate, warmLocation } from "./locate";
+import { warmLocation } from "./locate";
 import SnowPhoto, { Logo } from "./Photo";
-import Traits from "./Traits";
 import React, { Suspense, lazy, memo, useCallback, useEffect, useState, useRef } from "react";
 
 import {
@@ -17,7 +15,6 @@ import {
   Plus,
   MessageCircle,
   X,
-  Camera,
   LocateFixed,
   Search,
   Clock3,
@@ -28,8 +25,8 @@ import Scene from "./Scene";
 import Crossing, { calm, COVER, REVEAL, warm } from "./Crossing";
 import { useSky } from "./sky";
 import { toast, ToastHost } from "./toast";
-import { Beach, FacePicker, NosePicker, Tideline, WetPicker } from "./Sand";
-import { TidePreview, tideBadge } from "./Tide";
+import { Beach, Tideline } from "./Sand";
+import { tideBadge } from "./Tide";
 import {
   applySeason,
   brand,
@@ -46,6 +43,7 @@ const FeedLocation = lazy(() =>
   import("./Location").then((m) => ({ default: m.FeedLocation })),
 );
 const Detail = lazy(() => import("./Detail"));
+const Editor = lazy(() => import("./Editor"));
 const Board = lazy(() => import("./Board"));
 async function api(path, body, method = "POST") {
   const r = await fetch(
@@ -68,7 +66,6 @@ const shortDay = (t) => {
   const d = new Date(+t);
   return `${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, "0")}.${String(d.getDate()).padStart(2, "0")}`;
 };
-const stamp = () => Date.now();
 function shortLeft(ms) {
   if (ms <= 0) return "소멸 임박";
   const m = Math.ceil(ms / 60000);
@@ -84,10 +81,6 @@ function shortLeft(ms) {
   }
   return `${m}분`;
 }
-const local = (t) =>
-  new Date(+t - new Date(+t).getTimezoneOffset() * 60000)
-    .toISOString()
-    .slice(0, 16);
 const tabs = [
   [0, "사진 피드", Images],
   [1, "눈사람 지도", Map],
@@ -106,7 +99,7 @@ function WeatherArt({ p, ...rest }) {
     />
   );
 }
-function Picture({ p, detail = false, art = true }) {
+const Picture = memo(function Picture({ p, detail = false, art = true }) {
   const showPhoto = detail || !art;
   // 모래성은 사진을 올렸어도 그림 보기에서는 고른 캐릭터로 보여 줍니다.
   if (summer() && !showPhoto)
@@ -145,7 +138,7 @@ function Picture({ p, detail = false, art = true }) {
       <div className="insta">Instagram ↗</div>
     );
   return <WeatherArt p={p} i={p.sample} status={p.status} text={detail} />;
-}
+});
 // 상태에 따라 눈사람이 점점 녹아내리는 작은 그림
 function State({ n }) {
   return (
@@ -466,8 +459,18 @@ function Village({ initialId, change, travel }) {
   }, [seed]);
   const countdowns = useCountdowns(rows, rev);
   useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), 60000);
-    return () => clearInterval(t);
+    const tick = () => {
+      if (!document.hidden) setNow(Date.now());
+    };
+    const t = setInterval(tick, 60000);
+    const onVisible = () => {
+      if (!document.hidden) setNow(Date.now());
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      clearInterval(t);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
   }, []);
   const [accountError, setAccountError] = useState(false);
   const restored = useRef(false);
@@ -1024,12 +1027,14 @@ function Village({ initialId, change, travel }) {
               </form>
             </div>
           ) : modal.edit ? (
-            <Editor
-              resumed={modal.resumed}
-              me={me}
-              p={modal.edit}
-              open={(id) => open(id, true)}
-            />
+            <Suspense fallback={<p className="lazy-note">등록 창을 여는 중…</p>}>
+              <Editor
+                resumed={modal.resumed}
+                me={me}
+                p={modal.edit}
+                open={(id) => open(id, true)}
+              />
+            </Suspense>
           ) : (
             <Suspense fallback={<p className="lazy-note">불러오는 중…</p>}>
               <Detail
@@ -1086,583 +1091,4 @@ async function read(file) {
   img.close();
   return c.toDataURL("image/jpeg", 0.87);
 }
-function Editor({ me, p, open, resumed }) {
-  const [cameraOpen, setCameraOpen] = useState(false);
-  const [feedback, setFeedback] = useState(
-    resumed
-      ? "촬영 중 페이지가 다시 열렸어요. 다시 촬영하거나 앨범에서 사진을 선택해 주세요."
-      : "",
-  );
-  function beginCamera() {
-    if (!p.id) markCamera(true);
-    setFeedback("");
-    setCameraOpen(true);
-  }
-  function cancelCamera() {
-    markCamera(false);
-    setCameraOpen(false);
-  }
-  async function acceptPhoto(photo, camera, shot, spot) {
-    cancelCamera();
-    setFeedback("");
-    patch({
-      analysis: null,
-      traits: {},
-      source: camera ? "camera" : "upload",
-      photo,
-      instagram: "",
-      taken: shot > 0 && shot <= stamp() ? shot : camera ? stamp() : b.taken,
-    });
-    setAi("");
-    setVerifiedPhoto("");
-    if (camera) gps();
-    else if (Number.isFinite(spot?.latitude + spot?.longitude)) {
-      toast("사진에 남은 위치를 불러왔어요. 지도에서 확인해 주세요.");
-      position([spot.latitude, spot.longitude]);
-    }
-    if (summer() && !camera && !(shot > 0))
-      toast("사진에 찍은 시각이 없어요. 찍은 때를 직접 맞춰 주세요.");
-    if (me.ai) await analyze(photo);
-  }
-  const [b, set] = useState(() => ({
-    maker: "made",
-    visibility: "approximate",
-    source: "upload",
-    name: "",
-    intro: "",
-    area: "",
-    taken: Date.now(),
-    diameter: "",
-    site: {},
-    size: 60,
-    sun: 1,
-    density: 1,
-    status: "생존 중",
-    shape: "둥근형",
-    instagram: "",
-    ...(summer() && {
-      season: "summer",
-      size: 40,
-      shore: { face: "hello", nose: "pebble" },
-    }),
-    ...p,
-  }));
-  const [busy, wait] = useState(false);
-  // AI 읽기: 전(""), 읽는 중("reading"), 끝("done"), 그 밖에는 실패 이유
-  const [ai, setAi] = useState("");
-  const [verifiedPhoto, setVerifiedPhoto] = useState("");
-  const patch = (o) => set((v) => ({ ...v, ...o }));
-  const field = (k) => ({
-    value: b[k] ?? "",
-    onChange: (e) => patch({ [k]: e.target.value }),
-  });
-  const request = useRef(0);
-  const [mode, change] = useState(p.gps ? "gps" : "map"),
-    [lookup, info] = useState("");
-  function manual() {
-    request.current++;
-    change("map");
-    info("");
-    patch({ lat: null, lng: null, area: "", gps: false });
-  }
-  async function position([lat, lng], gps = false) {
-    const n = ++request.current;
-    change(gps ? "gps" : "map");
-    patch({ lat, lng, gps, area: "" });
-    info("지역 확인 중…");
-    const area = me.kakao
-      ? await api("/area?lat=" + lat + "&lng=" + lng).catch(() => "")
-      : "";
-    if (n !== request.current) return;
-    patch({ area });
-    info(area ? "" : "지역을 직접 입력해 주세요.");
-  }
-  async function gps() {
-    const n = ++request.current;
-    info("현재 위치 확인 중…");
-    try {
-      const xy = await locate();
-      if (n === request.current) await position(xy, true);
-    } catch (e) {
-      if (n === request.current) {
-        manual();
-        info(e.message);
-      }
-    }
-  }
-  async function upload(e, camera) {
-    const file = e.target.files[0];
-    if (!file) return;
-    e.target.value = "";
-    wait(true);
-    setFeedback("사진을 읽는 중이에요…");
-    try {
-      const meta = await import("exifr")
-        .then((m) => m.parse(file, ["DateTimeOriginal", "CreateDate"]))
-        .catch(() => null);
-      const shot = +(meta?.DateTimeOriginal ?? meta?.CreateDate);
-      // 모래성은 찍은 곳과 시각이 계산의 바탕이라 사진에 남은 위치도 읽습니다.
-      const spot =
-        summer() && !camera
-          ? await import("exifr").then((m) => m.gps(file)).catch(() => null)
-          : null;
-      await acceptPhoto(await read(file), camera, shot, spot);
-    } catch {
-      setFeedback("사진을 읽을 수 없어요. 다른 사진을 선택해 주세요.");
-    } finally {
-      wait(false);
-    }
-  }
-  async function analyze(photo) {
-    wait(true);
-    setAi("reading");
-    try {
-      const target =
-        photo ??
-        (await read(
-          await fetch("/api/photo/posts/" + p.id).then((r) => r.blob()),
-        ));
-      const analysis = await api("/analyze", {
-        photo: target,
-        ...(summer() && { season: "summer" }),
-      });
-      if (summer())
-        set((v) => ({
-          ...v,
-          size: analysis.size,
-          status: analysis.status,
-          analysis,
-          shore: { ...v.shore, wet: analysis.wet ?? v.shore?.wet },
-        }));
-      else patch({ ...analysis, analysis });
-      if (photo) setVerifiedPhoto(photo);
-      setAi("done");
-    } catch (e) {
-      if (photo) setVerifiedPhoto("");
-      setAi(e.message);
-    } finally {
-      wait(false);
-    }
-  }
-  const blocked = !!(me.ai && b.photo && verifiedPhoto !== b.photo);
-  async function submit(e) {
-    e.preventDefault();
-    if (blocked)
-      return toast(
-        say("눈사람 사진으로 확인된 사진만 올릴 수 있어요."),
-        "error",
-      );
-    if (!b.lat) return toast("지도에서 위치를 선택해 주세요.", "error");
-    if (summer() && b.shore?.wet == null)
-      return toast("모래성 옆 모래가 얼마나 젖었는지 골라 주세요.", "error");
-    wait(true);
-    try {
-      const a = await api(
-        p.id ? "/posts/" + p.id : "/posts",
-        { ...b, instagram: b.instagram.split("?")[0] },
-        p.id ? "PUT" : "POST",
-      );
-      toast(
-        say(p.id ? "눈사람 정보를 수정했어요!" : "눈사람을 등록했어요!"),
-        "ok",
-      );
-      open(a.id);
-    } catch (e) {
-      notify(e);
-    } finally {
-      wait(false);
-    }
-  }
-  return (
-    <form onSubmit={submit}>
-      <h2>{say("눈사람 ") + (p.id ? "수정" : "등록")}</h2>
-      {feedback && <p role="status">{feedback}</p>}
-      {cameraOpen ? (
-        <CameraCapture
-          onPhoto={(photo) => acceptPhoto(photo, true)}
-          onCancel={cancelCamera}
-        />
-      ) : (
-        <div className="pair">
-          {[false, true].map((c) =>
-            c && /KAKAOTALK/i.test(navigator.userAgent) ? (
-              <button
-                key="camera"
-                className="upload"
-                disabled={busy}
-                type="button"
-                onClick={beginCamera}
-              >
-                <Camera />
-                직접 촬영
-              </button>
-            ) : (
-              <label key={String(c)} className="upload">
-                {c ? <Camera /> : <Images />}
-                {c ? "직접 촬영" : "사진 선택"}
-                <input
-                  hidden
-                  type="file"
-                  accept="image/*"
-                  disabled={busy}
-                  capture={c ? "environment" : undefined}
-                  onChange={(e) => upload(e, c)}
-                />
-              </label>
-            ),
-          )}
-        </div>
-      )}
-      {me.ai && (
-        <small className="terms">
-          {summer()
-            ? "사진을 고르면 모래성 확인과 모래의 물기 읽기를 위해 Google Gemini로 전송돼요."
-            : "사진을 고르면 눈사람 확인과 캐릭터 제작을 위해 Google Gemini로 전송돼요."}{" "}
-          전송된 사진은 Google 서비스 개선에 쓰일 수 있어요.
-        </small>
-      )}
-      {b.photo ? (
-        <>
-          <SnowPhoto alt="등록 미리보기" src={b.photo} />
-          <small>
-            직접 찍었거나 공유·변형할 권한이 있는 사진만 올려주세요. 피드와
-            지도에는 캐릭터가, 상세 화면에는 실제 사진이 공개돼요.
-          </small>
-        </>
-      ) : p.image ? (
-        <Picture p={p} detail />
-      ) : (
-        <input
-          placeholder="또는 공개 Instagram 게시물 URL"
-          {...field("instagram")}
-        />
-      )}
-      {summer() && (
-        <>
-          {ai && (
-            <small role="status">
-              {ai === "reading"
-                ? "사진에서 모래의 물기를 읽고 있어요…"
-                : ai === "done"
-                  ? b.analysis?.wet == null
-                    ? "사진만으로는 모래의 물기를 알기 어려워요. 아래에서 골라 주세요."
-                    : "사진에서 모래의 물기를 읽었어요. 다르면 아래에서 바꿔 주세요."
-                  : ai}
-            </small>
-          )}
-          <div>
-            <span className="field-label">
-              모래성 옆 모래{" "}
-              <small>찍을 때 바닥 모래의 물기를 골라 주세요</small>
-            </span>
-            <WetPicker
-              value={b.shore?.wet}
-              change={(wet) => patch({ shore: { ...b.shore, wet } })}
-            />
-          </div>
-          <FacePicker
-            value={b.shore?.face}
-            nose={b.shore?.nose}
-            change={(face) => patch({ shore: { ...b.shore, face } })}
-          />
-          <NosePicker
-            value={b.shore?.nose}
-            face={b.shore?.face}
-            change={(nose) => patch({ shore: { ...b.shore, nose } })}
-          />
-        </>
-      )}
-      {!summer() && b.traits && (b.photo || p.image) && (
-        <Traits
-          value={b.traits}
-          change={(traits) => patch({ traits })}
-          ai={me.ai}
-          state={ai}
-          make={() => analyze(b.photo)}
-        />
-      )}
-      {!summer() && p.image && !b.traits && (
-        <button
-          type="button"
-          onClick={() => {
-            patch({ traits: {} });
-            if (me.ai) analyze();
-          }}
-        >
-          눈사람 캐릭터로 바꾸기
-        </button>
-      )}
-      <div className="choice-rows">
-        {[
-          [
-            "maker",
-            "만난 방법",
-            [
-              ["made", "직접 만듦"],
-              ["found", "발견함"],
-            ],
-          ],
-          [
-            "visibility",
-            "공개 범위",
-            [
-              ["approximate", "대략적인 위치"],
-              ["exact", "정확한 위치"],
-            ],
-          ],
-        ].map(([k, title, opts]) => (
-          <div className="choice-row" key={k}>
-            <span className="field-label">{title}</span>
-            <div className="choice-group two" role="group" aria-label={title}>
-              {opts.map(([val, label]) => (
-                <button
-                  key={val}
-                  type="button"
-                  className={b[k] === val ? "selected" : ""}
-                  onClick={() => patch({ [k]: val })}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-          </div>
-        ))}
-      </div>
-      <label>
-        이름 (선택)
-        <input
-          maxLength={35}
-          placeholder="비워두면 랜덤 이름이 지어져요"
-          {...field("name")}
-        />
-      </label>
-      <label>
-        소개
-        <textarea maxLength={500} {...field("intro")} />
-      </label>
-      <label>
-        촬영 또는 제작 시각
-        <input
-          required
-          type="datetime-local"
-          value={local(b.taken)}
-          onChange={(e) =>
-            e.target.value &&
-            patch({ taken: new Date(e.target.value).getTime() })
-          }
-        />
-      </label>
-      <div className="position-mode">
-        <button
-          type="button"
-          className={mode === "gps" ? "selected" : ""}
-          onClick={gps}
-        >
-          <LocateFixed />
-          현재 위치 사용
-        </button>
-        <button
-          type="button"
-          className={mode === "map" ? "selected" : ""}
-          onClick={manual}
-        >
-          <MapPin />
-          지도에서 선택
-        </button>
-      </div>
-      <Suspense fallback={<p className="lazy-note">지도를 불러오는 중…</p>}>
-        <SnowMap
-          pick={(x) => position(x)}
-          pos={b.lat ? [b.lat, b.lng] : null}
-        />
-      </Suspense>
-      <div className="place" role="status">
-        <MapPin />
-        {lookup || b.area || "지도에서 등록할 위치를 눌러 주세요."}
-      </div>
-      {b.lat && lookup === "지역을 직접 입력해 주세요." && (
-        <label>
-          지역
-          <input required placeholder="예: 대전 유성구" {...field("area")} />
-        </label>
-      )}
-      <small>
-        대략적 위치는 약 1km 격자로 저장합니다. 민감한 장소는 피하세요.
-      </small>
-      <div className="size-field">
-        <span className="field-label">
-          {say("눈사람 크기")} <small>약 {b.size}cm</small>
-        </span>
-        <div
-          className="size-presets"
-          role="group"
-          aria-label={say("눈사람 크기 선택")}
-        >
-          {[
-            ["손바닥", 20, 0, 34],
-            ["무릎", 55, 35, 79],
-            ["허리", 100, 80, 129],
-            ["사람 크기", 160, 130, 189],
-            ["사람보다 큼", 230, 190, 500],
-          ].map(([label, cm, min, max]) => (
-            <button
-              key={label}
-              type="button"
-              className={+b.size >= min && +b.size <= max ? "selected" : ""}
-              onClick={() => patch({ size: cm, diameter: "" })}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-      </div>
-      <div className="choice-rows">
-        {[
-          [
-            "sun",
-            "햇빛",
-            [
-              [1, "양지"],
-              [0.6, "반그늘"],
-              [0.3, "그늘"],
-            ],
-          ],
-          [
-            "density",
-            "단단함",
-            [
-              [0.7, "부드러움"],
-              [1, "보통"],
-              [1.4, "단단함"],
-            ],
-          ],
-          [
-            "status",
-            "상태",
-            [
-              ["생존 중", say("생존 중")],
-              ["녹는 중", say("녹는 중")],
-              ["사라짐", say("사라짐")],
-            ],
-          ],
-        ]
-          .filter(([k]) => !summer() || k === "status")
-          .map(([k, title, opts]) => (
-            <div className="choice-row" key={k}>
-              <span className="field-label">{title}</span>
-              <div className="choice-group" role="group" aria-label={title}>
-                {opts.map(([val, label]) => (
-                  <button
-                    key={String(val)}
-                    type="button"
-                    className={String(b[k]) === String(val) ? "selected" : ""}
-                    onClick={() => patch({ [k]: val })}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-            </div>
-          ))}
-      </div>
-      {!summer() && (
-        <details className="site-options">
-          <summary>자세한 크기 · 바닥·환경 보정 (선택)</summary>
-          <div className="pair">
-            <label>
-              정확한 높이 (cm)
-              <input
-                type="number"
-                required
-                min="1"
-                max="500"
-                {...field("size")}
-              />
-            </label>
-            <label>
-              몸통 지름 (cm)
-              <input
-                type="number"
-                min="1"
-                max="500"
-                placeholder="자동 추정"
-                {...field("diameter")}
-              />
-            </label>
-          </div>
-          <label>
-            체형 두께감
-            <select {...field("shape")}>
-              <option value="둥근형">통통함 (보통)</option>
-              <option value="길쭉함">가늘고 길쭉함</option>
-            </select>
-          </label>
-          {Object.entries({
-            ground: [
-              "바닥",
-              {
-                snow: "눈밭",
-                grass: "잔디",
-                pavement: "보도블록",
-                asphalt: "아스팔트",
-              },
-            ],
-            exposure: [
-              "주변",
-              { open: "트인 곳", wall: "벽 옆", roof: "지붕 아래" },
-            ],
-            surface: [
-              "눈 표면",
-              { normal: "보통", fresh: "깨끗한 새 눈", dirty: "흙이 섞인 눈" },
-            ],
-            base: [
-              "눈 상태",
-              { normal: "보통", ice: "얼어붙음", slush: "질척임" },
-            ],
-          }).map(([k, [label, opts]]) => (
-            <label key={k}>
-              {label}
-              <select
-                value={b.site?.[k] ?? Object.keys(opts)[0]}
-                onChange={(e) =>
-                  patch({ site: { ...b.site, [k]: e.target.value } })
-                }
-              >
-                {Object.entries(opts).map(([v, t]) => (
-                  <option key={v} value={v}>
-                    {t}
-                  </option>
-                ))}
-              </select>
-            </label>
-          ))}
-        </details>
-      )}
-      <small>
-        {summer()
-          ? "사진에 촬영 시각이 있으면 자동으로 입력해요. 찍은 때와 모래의 물기가 실제와 맞는지 확인해 주세요."
-          : "사진에 촬영 시각이 있으면 자동으로 입력해요. 실제 시각과 햇빛 조건을 확인해 주세요."}
-      </small>
-      {b.lat &&
-        +b.size > 0 &&
-        b.status !== "사라짐" &&
-        (!summer() ? (
-          <Preview b={b} />
-        ) : (
-          b.shore?.wet != null && <TidePreview b={b} />
-        ))}
-      <button
-        disabled={cameraOpen || busy || blocked || lookup.endsWith("…")}
-        className="primary"
-      >
-        {ai === "reading"
-          ? say("눈사람 확인 중…")
-          : blocked
-            ? say("눈사람 사진만 올릴 수 있어요")
-            : "저장하기"}
-      </button>
-    </form>
-  );
-}
-
 export { api, Picture, Badge, read, date, notify };

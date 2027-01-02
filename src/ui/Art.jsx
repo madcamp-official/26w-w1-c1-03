@@ -1,4 +1,4 @@
-import React from "react";
+import React, { memo } from "react";
 import { cardSky, skyName } from "./backdrop.mjs";
 import { emoticonPin, emoticonUrl } from "./emoticon.mjs";
 import { noseSvg } from "../lib/noses.mjs";
@@ -75,7 +75,7 @@ export function Fir({ x, y, s = 1, fill }) {
 }
 
 // weather를 알면 날씨 배경을, 모르면 기본 배경을 그립니다.
-export default function Art({
+const Art = memo(function Art({
   i = 0,
   n = i,
   status,
@@ -154,4 +154,6 @@ export default function Art({
       />
     </svg>
   );
-}
+});
+
+export default Art;

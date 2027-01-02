@@ -1,8 +1,37 @@
+import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { check, filename, one } from "../core.mjs";
 import { illustrate, marker, thumbnail } from "../../src/lib/illustrate.mjs";
 
-export async function handlePhotoGet({ kind, id, action, params }) {
+const sampleThumbCache = (globalThis.__snowlogSampleThumbs ??= new Map());
+
+async function getSampleThumb(file, variant) {
+  const key = `${variant}:${file}`;
+  const hit = sampleThumbCache.get(key);
+  if (hit) return hit;
+  const art = await illustrate(await readFile(file));
+  const body = variant === "pin" ? await marker(art) : art;
+  if (sampleThumbCache.size >= 32) {
+    sampleThumbCache.delete(sampleThumbCache.keys().next().value);
+  }
+  sampleThumbCache.set(key, body);
+  return body;
+}
+
+function makeEtag(buf) {
+  return `W/"${buf.length}-${createHash("sha1").update(buf).digest("base64url").slice(0, 12)}"`;
+}
+
+function respondImage(req, buf, headers) {
+  const etag = makeEtag(buf);
+  const resHeaders = { ...headers, ETag: etag };
+  if (req?.headers?.get("if-none-match") === etag) {
+    return new Response(null, { status: 304, headers: resHeaders });
+  }
+  return new Response(buf, { headers: resHeaders });
+}
+
+export async function handlePhotoGet({ req, kind, id, action, params }) {
   if (kind !== "photo") return null;
 
   if (id === "share") {
@@ -21,7 +50,8 @@ export async function handlePhotoGet({ kind, id, action, params }) {
       headers["Content-Disposition"] =
         `attachment; filename="${prefix}-${action}.jpg"`;
     }
-    return new Response(await readFile(filename(s.image_url)), { headers });
+    const buf = await readFile(filename(s.image_url));
+    return respondImage(req, buf, headers);
   }
 
   check(
@@ -48,23 +78,17 @@ export async function handlePhotoGet({ kind, id, action, params }) {
   if (id === "art" || id === "pin") {
     const file = filename(p.image_url);
     const body = p.image_url.startsWith("/samples/")
-      ? await (async () => {
-          const art = await illustrate(await readFile(file));
-          return id === "pin" ? marker(art) : art;
-        })()
+      ? await getSampleThumb(file, id)
       : await thumbnail(file, id);
-    return new Response(body, {
-      headers: {
-        "Content-Type": id === "art" ? "image/jpeg" : "image/png",
-        "Cache-Control": cacheControl,
-      },
+    return respondImage(req, body, {
+      "Content-Type": id === "art" ? "image/jpeg" : "image/png",
+      "Cache-Control": cacheControl,
     });
   }
 
-  return new Response(await readFile(filename(p.image_url)), {
-    headers: {
-      "Content-Type": "image/jpeg",
-      "Cache-Control": cacheControl,
-    },
+  const buf = await readFile(filename(p.image_url));
+  return respondImage(req, buf, {
+    "Content-Type": "image/jpeg",
+    "Cache-Control": cacheControl,
   });
 }
