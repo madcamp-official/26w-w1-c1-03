@@ -9,6 +9,7 @@ Responsibilities:
 
 from __future__ import annotations
 
+import hmac
 import json
 import os
 import platform
@@ -251,10 +252,17 @@ class AiRequestHandler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def _is_authorized(self) -> bool:
+        expected = os.environ.get("AI_INTERNAL_TOKEN", "").strip()
+        if not expected:
+            return True
+        provided = (self.headers.get("X-Internal-Token") or "").strip()
+        return bool(provided) and hmac.compare_digest(provided, expected)
+
     def _read_json(self) -> dict[str, Any]:
         length = int(self.headers.get("Content-Length", "0") or "0")
-        if length > MAX_BODY_BYTES:
-            raise ValueError("요청 본문이 너무 큽니다.")
+        if length < 0 or length > MAX_BODY_BYTES:
+            raise ValueError("요청 본문 크기가 올바르지 않습니다.")
         raw = self.rfile.read(length) if length > 0 else b"{}"
         return json.loads(raw.decode("utf-8"))
 
@@ -278,6 +286,9 @@ class AiRequestHandler(BaseHTTPRequestHandler):
 
     def do_POST(self) -> None:
         path = urllib.parse.urlparse(self.path).path
+        if not self._is_authorized():
+            self._send_json(401, {"error": "인증되지 않은 내부 요청입니다."})
+            return
         try:
             payload = self._read_json()
             if path == "/analyze":

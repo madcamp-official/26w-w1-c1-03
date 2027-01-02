@@ -35,11 +35,14 @@ export function isAiServiceConfigured() {
 async function callPythonAi(path, body) {
   const baseUrl = aiServiceUrl();
   if (!baseUrl) return { fallback: true };
+  const headers = { "Content-Type": "application/json" };
+  const token = (process.env.AI_INTERNAL_TOKEN || "").trim();
+  if (token) headers["X-Internal-Token"] = token;
   let res;
   try {
     res = await fetch(`${baseUrl}${path}`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers,
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(22000),
     });

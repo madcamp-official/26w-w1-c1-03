@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   ArrowLeft,
   CheckCircle2,
@@ -91,6 +91,7 @@ export default function Board({ me, login }) {
   const [editing, setEditing] = useState(null); // null | { id?, category, title, content }
   const [replyText, setReplyText] = useState("");
   const [busy, setBusy] = useState(false);
+  const detailSeqRef = useRef(0);
 
   useEffect(() => {
     const q = search.trim();
@@ -128,17 +129,20 @@ export default function Board({ me, login }) {
   }, [category, query, rev]);
 
   const openDetail = useCallback(async (id) => {
+    const seq = ++detailSeqRef.current;
     setSelectedId(id);
     setEditing(null);
     setDetailLoading(true);
     try {
       const data = await boardApi(`/board/${id}`, undefined, "GET");
+      if (detailSeqRef.current !== seq) return;
       setDetail(data);
     } catch (e) {
+      if (detailSeqRef.current !== seq) return;
       toast(e.message, "error");
       setSelectedId(null);
     } finally {
-      setDetailLoading(false);
+      if (detailSeqRef.current === seq) setDetailLoading(false);
     }
   }, []);
 
@@ -149,8 +153,12 @@ export default function Board({ me, login }) {
     }
     setSelectedId(null);
     setDetail(null);
+    const defaultCat =
+      category === "all" || (category === "notice" && !me?.admin)
+        ? "qna"
+        : category;
     setEditing({
-      category: category === "all" ? "qna" : category,
+      category: defaultCat,
       title: "",
       content: "",
     });
@@ -304,7 +312,9 @@ export default function Board({ me, login }) {
 
         <form className="board-form" onSubmit={submitPost}>
           <div className="board-cat-select" role="radiogroup" aria-label="분류 선택">
-            {CATEGORIES.filter((c) => c.id !== "all").map((c) => {
+            {CATEGORIES.filter(
+              (c) => c.id !== "all" && (c.id !== "notice" || me?.admin),
+            ).map((c) => {
               const Icon = c.Icon;
               return (
                 <button
