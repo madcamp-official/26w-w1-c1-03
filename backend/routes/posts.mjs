@@ -165,7 +165,7 @@ async function listPosts(params, uid) {
     "조회 범위를 벗어났어요.",
   );
 
-  if (sort === "mix" && !bounds && filter !== "archive" && !area.trim()) {
+  if (sort === "mix" && !bounds && !personal && !area.trim()) {
     const located = params.lat != null && params.lng != null;
     const lat = Number(params.lat),
       lng = Number(params.lng);
@@ -265,7 +265,7 @@ async function mutatePost(id, uid, b, action, admin = false) {
         : "작성자만 변경할 수 있습니다",
       anyOwner ? 404 : 403,
     );
-    if (action === "history" && old && old.user_id !== uid) {
+    if (action === "history" && old && String(old.user_id) !== String(uid)) {
       check(
         photoBytes,
         "다른 사람의 눈사람 상태를 제보하려면 현장 사진이 필요해요.",

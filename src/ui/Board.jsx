@@ -96,6 +96,7 @@ export default function Board({
   const [detail, setDetail] = useState(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [editing, setEditing] = useState(null); // null | { id?, category, title, content }
+  const [confirmDeleteId, setConfirmDeleteId] = useState(null);
   const [replyText, setReplyText] = useState("");
   const [busy, setBusy] = useState(false);
   const detailSeqRef = useRef(0);
@@ -143,6 +144,7 @@ export default function Board({
       selectedIdRef.current = id;
       setSelectedId(id);
       setEditing(null);
+      setConfirmDeleteId(null);
       setDetailLoading(true);
       if (syncUrl) onSelectPost?.(id);
       try {
@@ -294,7 +296,6 @@ export default function Board({
   }
 
   async function deletePost(post) {
-    if (!window.confirm("이 게시글을 삭제할까요?")) return;
     setBusy(true);
     try {
       await boardApi(`/board/${post.id}`, undefined, "DELETE");
@@ -302,6 +303,7 @@ export default function Board({
       selectedIdRef.current = null;
       setSelectedId(null);
       setDetail(null);
+      setConfirmDeleteId(null);
       onSelectPost?.(null);
       await loadList();
     } catch (err) {
@@ -461,8 +463,10 @@ export default function Board({
             type="button"
             className="secondary"
             onClick={() => {
+              selectedIdRef.current = null;
               setSelectedId(null);
               setDetail(null);
+              setConfirmDeleteId(null);
               onSelectPost?.(null);
             }}
           >
@@ -506,15 +510,37 @@ export default function Board({
                   수정
                 </button>
               )}
-              <button
-                type="button"
-                className="secondary board-del"
-                disabled={busy}
-                onClick={() => deletePost(detail)}
-              >
-                <Trash2 />
-                삭제
-              </button>
+              {confirmDeleteId === detail.id ? (
+                <>
+                  <button
+                    type="button"
+                    className="danger"
+                    disabled={busy}
+                    onClick={() => deletePost(detail)}
+                  >
+                    <Trash2 />
+                    삭제 확인
+                  </button>
+                  <button
+                    type="button"
+                    className="secondary"
+                    disabled={busy}
+                    onClick={() => setConfirmDeleteId(null)}
+                  >
+                    취소
+                  </button>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  className="secondary board-del"
+                  disabled={busy}
+                  onClick={() => setConfirmDeleteId(detail.id)}
+                >
+                  <Trash2 />
+                  삭제
+                </button>
+              )}
             </div>
           )}
         </div>
