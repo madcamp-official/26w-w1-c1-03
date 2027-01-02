@@ -450,14 +450,17 @@ h1 {
 
 .hero-pal {
   cursor: pointer;
+  outline: none;
+}
+
+.hero-pal-body {
   transform-box: fill-box;
   transform-origin: center bottom;
-  outline: none;
   transition: transform 0.16s ease;
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .hero-pal:hover {
+  .hero-pal:hover .hero-pal-body {
     transform: translateY(-3px) scale(1.02);
   }
 }

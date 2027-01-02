@@ -54,6 +54,7 @@ const CANVAS_W = 760;
 const CANVAS_H = 960;
 const CARD = { x: 86, y: 92, w: 588, h: 766 };
 const PHOTO = { x: 118, y: 124, w: 524, h: 500 };
+const MAX_STICKERS = 20;
 
 const WINTER_BACKGROUNDS = [
   { id: "cream", label: "크림", color: "#fffbf2", dot: "#e7decb" },
@@ -413,13 +414,14 @@ export default function ShareStudio({
 
   const canvasRef = useRef(null);
   const baseCanvasRef = useRef(null);
-  const drawingRef = useRef(false);
+  const drawingRef = useRef(null);
   const dragRef = useRef(null);
   const rafRef = useRef(0);
   const liveStickersRef = useRef([]);
   const liveStrokesRef = useRef([]);
   const liveSelectedRef = useRef(null);
   const stickerSeqRef = useRef(0);
+  const pendingStickerAddsRef = useRef(0);
 
   const [photoImg, setPhotoImg] = useState(null);
   const [bg, setBg] = useState(() => (isSummer ? "sky" : "cream"));
@@ -679,7 +681,7 @@ export default function ShareStudio({
   }, [stickers]);
 
   useEffect(() => {
-    if (!drawingRef.current) liveStrokesRef.current = strokes;
+    if (drawingRef.current === null) liveStrokesRef.current = strokes;
   }, [strokes]);
 
   useEffect(() => {
@@ -726,12 +728,21 @@ export default function ShareStudio({
   }
 
   async function addSticker(kind, name) {
+    if (liveStickersRef.current.length + pendingStickerAddsRef.current >= MAX_STICKERS) {
+      toast(`스티커는 최대 ${MAX_STICKERS}개까지 붙일 수 있어요.`);
+      return;
+    }
+    pendingStickerAddsRef.current += 1;
     try {
       const img = await loadStickerImage(kind, name, {
         nose: sandNose,
         traits: p.traits,
         pinUrl: pinStickerUrl,
       });
+      if (liveStickersRef.current.length >= MAX_STICKERS) {
+        toast(`스티커는 최대 ${MAX_STICKERS}개까지 붙일 수 있어요.`);
+        return;
+      }
       const id = ++stickerSeqRef.current;
       const spot = STICKER_SPOTS[(id - 1) % STICKER_SPOTS.length];
       const jitterX = ((id * 19) % 25) - 12;
@@ -747,24 +758,41 @@ export default function ShareStudio({
         rot: spot.rot,
         flip: false,
       };
-      setStickers((prev) => [...prev, next]);
-      setSelectedStickerId(id);
+      const nextList = [...liveStickersRef.current, next];
+      liveStickersRef.current = nextList;
+      setStickers(nextList);
+      if (!dragRef.current) {
+        liveSelectedRef.current = id;
+        setSelectedStickerId(id);
+      }
+      schedulePaint();
     } catch {
       toast("스티커를 불러오지 못했어요.", "error");
+    } finally {
+      pendingStickerAddsRef.current = Math.max(0, pendingStickerAddsRef.current - 1);
     }
   }
 
   function updateSelectedSticker(fn) {
     if (!selectedStickerId) return;
-    setStickers((prev) =>
-      prev.map((st) => (st.id === selectedStickerId ? fn(st) : st)),
+    const nextList = liveStickersRef.current.map((st) =>
+      st.id === selectedStickerId ? fn(st) : st,
     );
+    liveStickersRef.current = nextList;
+    setStickers(nextList);
+    schedulePaint();
   }
 
   function removeSelectedSticker() {
     if (!selectedStickerId) return;
-    setStickers((prev) => prev.filter((st) => st.id !== selectedStickerId));
+    const nextList = liveStickersRef.current.filter(
+      (st) => st.id !== selectedStickerId,
+    );
+    liveStickersRef.current = nextList;
+    liveSelectedRef.current = null;
+    setStickers(nextList);
     setSelectedStickerId(null);
+    schedulePaint();
   }
 
   function hitSticker(pt) {
@@ -789,6 +817,8 @@ export default function ShareStudio({
   }
 
   function onPointerDown(e) {
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    if (dragRef.current || drawingRef.current !== null) return;
     e.preventDefault();
     e.currentTarget.setPointerCapture(e.pointerId);
     const pt = getPoint(e);
@@ -801,13 +831,18 @@ export default function ShareStudio({
       liveStickersRef.current = reordered;
       liveSelectedRef.current = hit.id;
       setSelectedStickerId(hit.id);
-      dragRef.current = { id: hit.id, ox: pt.x - hit.x, oy: pt.y - hit.y };
+      dragRef.current = {
+        id: hit.id,
+        pointerId: e.pointerId,
+        ox: pt.x - hit.x,
+        oy: pt.y - hit.y,
+      };
       schedulePaint();
       return;
     }
     liveSelectedRef.current = null;
     setSelectedStickerId(null);
-    drawingRef.current = true;
+    drawingRef.current = e.pointerId;
     liveStrokesRef.current = [
       ...liveStrokesRef.current,
       { color: penColor, size: penSize, points: [pt] },
@@ -817,6 +852,7 @@ export default function ShareStudio({
 
   function onPointerMove(e) {
     if (dragRef.current) {
+      if (e.pointerId !== dragRef.current.pointerId) return;
       const pt = getPoint(e);
       const { id, ox, oy } = dragRef.current;
       const nx = Math.min(CANVAS_W - 24, Math.max(24, pt.x - ox));
@@ -827,7 +863,7 @@ export default function ShareStudio({
       schedulePaint();
       return;
     }
-    if (!drawingRef.current) return;
+    if (drawingRef.current === null || e.pointerId !== drawingRef.current) return;
     const pt = getPoint(e);
     const list = liveStrokesRef.current;
     if (!list.length) return;
@@ -837,6 +873,7 @@ export default function ShareStudio({
 
   function onPointerUp(e) {
     if (dragRef.current) {
+      if (e.pointerId !== dragRef.current.pointerId) return;
       dragRef.current = null;
       setStickers([...liveStickersRef.current]);
       try {
@@ -846,8 +883,8 @@ export default function ShareStudio({
       }
       return;
     }
-    if (!drawingRef.current) return;
-    drawingRef.current = false;
+    if (drawingRef.current === null || e.pointerId !== drawingRef.current) return;
+    drawingRef.current = null;
     setStrokes(
       liveStrokesRef.current.map((s) => ({ ...s, points: [...s.points] })),
     );
@@ -1562,8 +1599,11 @@ export default function ShareStudio({
                 type="button"
                 className="sticker-clear-all"
                 onClick={() => {
+                  liveStickersRef.current = [];
+                  liveSelectedRef.current = null;
                   setStickers([]);
                   setSelectedStickerId(null);
+                  schedulePaint();
                 }}
               >
                 스티커 비우기

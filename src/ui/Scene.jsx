@@ -271,10 +271,10 @@ export default function Scene({ onSay }) {
     const nextMood = readyMoodsRef.current.has(rawMood)
       ? rawMood
       : member.base;
-    const pulseId = ++seqRef.current;
+    const talkId = ++seqRef.current;
 
     setMoods((prev) => ({ ...prev, [member.id]: nextMood }));
-    setPulses((prev) => ({ ...prev, [member.id]: pulseId }));
+    setPulses((prev) => ({ ...prev, [member.id]: n }));
 
     if (isSummer) {
       const nextNose = SUMMER_NOSES[n % SUMMER_NOSES.length];
@@ -286,7 +286,7 @@ export default function Scene({ onSay }) {
     clearTimeout(timersRef.current["a_" + member.id]);
     timersRef.current["a_" + member.id] = setTimeout(() => {
       setPulses((prev) =>
-        prev[member.id] === pulseId ? { ...prev, [member.id]: 0 } : prev,
+        prev[member.id] === n ? { ...prev, [member.id]: 0 } : prev,
       );
     }, 660);
 
@@ -297,7 +297,7 @@ export default function Scene({ onSay }) {
       setParty(true);
       spawnBurst(270, 118, true);
       onSay?.({
-        id: pulseId,
+        id: talkId,
         from: "center",
         text: isSummer ? "와아! 모래성 파티! 🌊✨" : "와아! 눈사람 파티! ❄️✨",
         sub: isSummer
@@ -313,7 +313,7 @@ export default function Scene({ onSay }) {
       spawnBurst(member.x, member.y - member.size * 0.56);
       const line = member.lines[(n - 1) % member.lines.length];
       onSay?.({
-        id: pulseId,
+        id: talkId,
         from: member.id,
         text: line,
         party: false,
@@ -360,8 +360,8 @@ export default function Scene({ onSay }) {
             ? m.anim
             : `${m.anim}-b`
           : "";
-        const cls = [
-          "hero-pal",
+        const bodyCls = [
+          "hero-pal-body",
           m.id === "center" && !activePulse ? "hop" : "",
           animClass,
         ]
@@ -370,7 +370,7 @@ export default function Scene({ onSay }) {
         return (
           <g
             key={m.id}
-            className={cls}
+            className="hero-pal"
             role="button"
             tabIndex={0}
             aria-label={m.label}
@@ -382,7 +382,7 @@ export default function Scene({ onSay }) {
               }
             }}
           >
-            <g pointerEvents="none">
+            <g className={bodyCls} pointerEvents="none">
               <Character
                 name={moods[m.id] || m.base}
                 nose={isSummer ? noses[m.id] : undefined}
