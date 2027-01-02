@@ -53,6 +53,20 @@ const SPOT_ICONS = {
     '<path d="M4 13h16a8 6.5 0 0 1-16 0ZM9 20.5h6M6 13a6 6 0 0 1 12 0M12 4.6h.01"/>',
   iced: '<path d="M6.5 9h11l-1.4 11.5H7.9ZM5 9h14M12 9l1.6-6H17M10 13h.01M13.5 16h.01"/>',
 };
+const STATUS_FILTERS = [
+  ["alive_all", "전체"],
+  ["생존 중", "생존 중"],
+  ["녹는 중", "녹는 중"],
+  ["사라짐", "사라짐"],
+];
+
+function applyStatusFilter(rows, statusFilter) {
+  if (statusFilter === "사라짐") return rows.filter((p) => p.status === "사라짐");
+  if (statusFilter === "생존 중") return rows.filter((p) => p.status === "생존 중");
+  if (statusFilter === "녹는 중") return rows.filter((p) => p.status === "녹는 중");
+  return rows.filter((p) => p.status !== "사라짐");
+}
+
 const plainPin = () =>
   summer() ? "/sand/pins/hello-pebble.png" : "/pins/hello.png";
 export default function SnowMap({
@@ -109,7 +123,7 @@ export default function SnowMap({
             matchedSpots.map((s) => [s.lat, s.lng]),
           );
         } else {
-          note(`‘${q}’ 지역의 ${say("눈사람")}이 아직 없어요.`);
+          note(`‘${q}’ 검색 결과가 아직 없어요.`);
         }
       } catch {
         // ignore transient search errors
@@ -130,6 +144,23 @@ export default function SnowMap({
   const [spot, setSpot] = useState(null);
   const [visibleRows, setVisibleRows] = useState([]);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [statusFilter, setStatusFilter] = useState("alive_all");
+  const statusFilterRef = useRef("alive_all");
+  const lastFetchedRef = useRef({ rows: [], includeGone: false, render: null });
+  function selectStatusFilter(next) {
+    const prevIncludeGone = statusFilterRef.current === "사라짐";
+    const nextIncludeGone = next === "사라짐";
+    statusFilterRef.current = next;
+    setStatusFilter(next);
+    setStack([]);
+    if (prevIncludeGone !== nextIncludeGone) {
+      reload.current?.();
+    } else if (lastFetchedRef.current.render) {
+      const filtered = applyStatusFilter(lastFetchedRef.current.rows, next);
+      setVisibleRows(filtered);
+      lastFetchedRef.current.render(filtered);
+    }
+  }
   function spotButton(s) {
     const el = document.createElement("button");
     el.type = "button";
@@ -264,15 +295,18 @@ export default function SnowMap({
     }
     async function load(bounds, show) {
       const n = ++serial;
+      const includeGone = statusFilterRef.current === "사라짐";
       try {
-        const r = await fetch(
-          seasonal("/api/posts?" + new URLSearchParams({ bounds })),
-        );
+        const qs = new URLSearchParams({ bounds });
+        if (includeGone) qs.set("includeGone", "1");
+        const r = await fetch(seasonal("/api/posts?" + qs));
         if (!r.ok) throw Error();
-        const rows = (await r.json()).filter((p) => p.status !== "사라짐");
+        const rawRows = await r.json();
         if (!dead && n === serial) {
-          setVisibleRows(rows);
-          show(rows);
+          lastFetchedRef.current = { rows: rawRows, includeGone, render: show };
+          const filtered = applyStatusFilter(rawRows, statusFilterRef.current);
+          setVisibleRows(filtered);
+          show(filtered);
         }
       } catch {
         if (!dead) warn("마커를 불러오지 못했어요");
@@ -682,6 +716,19 @@ export default function SnowMap({
       {open && (
         <>
           <div aria-hidden="true" className="garland" />
+          <div className="map-status-filters" role="group" aria-label="지도 상태 필터">
+            {STATUS_FILTERS.map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                aria-pressed={statusFilter === key}
+                className={statusFilter === key ? "selected" : ""}
+                onClick={() => selectStatusFilter(key)}
+              >
+                {say(label)}
+              </button>
+            ))}
+          </div>
           <div className="map-choices">
             <button
               type="button"
@@ -723,8 +770,9 @@ export default function SnowMap({
                 <div className="map-drawer-list" role="region" aria-label={`이 화면 ${say("눈사람")} 목록`}>
                   {!visibleRows.length ? (
                     <p className="map-drawer-empty">
-                      이 범위에 살아있는 {say("눈사람")}이 없어요. 지도를 넓혀
-                      보세요!
+                      {statusFilter === "alive_all"
+                        ? `이 범위에 살아있는 ${say("눈사람")}이 없어요. 지도를 넓혀 보세요!`
+                        : `이 범위에 ‘${say(statusFilter)}’ 상태의 ${say("눈사람")}이 없어요.`}
                     </p>
                   ) : (
                     visibleRows.slice(0, 40).map((p) => (

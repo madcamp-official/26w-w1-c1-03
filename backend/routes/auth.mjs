@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { unlink } from "node:fs/promises";
 import { db } from "../db.mjs";
 import {
   ai,
@@ -9,7 +10,9 @@ import {
   DUMMY_PASSWORD_HASH,
   env,
   failure,
+  filename,
   hashPassword,
+  invalidateSeasonCache,
   isAdmin,
   isOffSeason,
   issueSessionJson,
@@ -393,10 +396,20 @@ export async function handleAuthGet({ path, kind, params, session }) {
         ).sort((a, b) => b - a),
       };
     }
+    let openReports = 0;
+    if (isAdmin(user)) {
+      const repRow = await one(
+        "select count(*)::int cnt from reports where status='open'",
+      ).catch(() => null);
+      openReports = repRow?.cnt ?? 0;
+    }
     return json({
       name: user?.nickname,
+      username: user?.username || null,
+      hasPassword: Boolean(user?.has_password),
       guest: Boolean(user?.kakao_id?.startsWith("guest-")),
       admin: isAdmin(user),
+      openReports,
       demo: !prod,
       kakao: !!kakaoKey,
       map: env.NEXT_PUBLIC_KAKAO_JS_KEY,
@@ -627,6 +640,105 @@ export async function handleAuthWrite({ req, method, path, session }) {
       clean(rawName, 20) ||
       `${prefix}${1000 + Math.floor(Math.random() * 9000)}`;
     return await loginResponse("guest-" + randomUUID(), nick);
+  }
+  if (method === "PATCH" && path === "me") {
+    check(session.uid, "로그인해 주세요", 401);
+    const b = await req.json().catch(() => null);
+    const nickname = clean(b?.nickname, 20);
+    check(nickname.length >= 2, "닉네임은 2~20자로 입력해 주세요.");
+    await q("update users set nickname=$1 where id=$2", nickname, session.uid);
+    return json({ ok: true, name: nickname });
+  }
+  if (method === "POST" && path === "me/password") {
+    check(session.uid, "로그인해 주세요", 401);
+    const b = await req.json().catch(() => null);
+    const currentPassword =
+      typeof b?.currentPassword === "string" ? b.currentPassword : "";
+    const newPassword = typeof b?.newPassword === "string" ? b.newPassword : "";
+    check(currentPassword, "현재 비밀번호를 입력해 주세요.");
+    check(
+      newPassword.length >= 6 && newPassword.length <= 72,
+      "새 비밀번호는 6~72자로 입력해 주세요.",
+    );
+    const row = await one(
+      "select password_hash from users where id=$1",
+      session.uid,
+    );
+    check(row?.password_hash, "비밀번호 변경은 일반 계정에서만 가능해요.");
+    check(
+      verifyPassword(currentPassword, row.password_hash),
+      "현재 비밀번호가 맞지 않아요.",
+      401,
+    );
+    check(
+      currentPassword !== newPassword,
+      "새 비밀번호는 현재 비밀번호와 다르게 설정해 주세요.",
+    );
+    await q(
+      "update users set password_hash=$1 where id=$2",
+      hashPassword(newPassword),
+      session.uid,
+    );
+    await q(
+      "delete from sessions where user_id=$1 and token::text<>$2",
+      session.uid,
+      session.token,
+    );
+    return json({ ok: true });
+  }
+  if (method === "DELETE" && path === "me") {
+    check(session.uid, "로그인해 주세요", 401);
+    check(!isAdmin(session.user), "매니저 계정은 탈퇴할 수 없어요.", 403);
+    const b = await req.json().catch(() => ({}));
+    const row = await one(
+      "select password_hash from users where id=$1",
+      session.uid,
+    );
+    check(row, "계정을 찾을 수 없어요.", 404);
+    if (row.password_hash) {
+      const pw = typeof b?.password === "string" ? b.password : "";
+      check(pw, "탈퇴 확인을 위해 비밀번호를 입력해 주세요.");
+      check(verifyPassword(pw, row.password_hash), "비밀번호가 맞지 않아요.", 401);
+    } else {
+      check(
+        clean(b?.confirm, 10) === "탈퇴",
+        "탈퇴 확인 문구(‘탈퇴’)를 정확히 입력해 주세요.",
+      );
+    }
+
+    let removedFiles = [];
+    const c = await db.connect();
+    try {
+      await c.query("BEGIN");
+      const photos = (
+        await c.query(
+          "select p.image_url from photos p join snowmen s on s.id=p.snowman_id where s.user_id=$1",
+          [session.uid],
+        )
+      ).rows;
+      const shares = (
+        await c.query(
+          "select sh.image_url from shares sh join snowmen s on s.id=sh.snowman_id where s.user_id=$1",
+          [session.uid],
+        )
+      ).rows;
+      removedFiles = [...photos, ...shares].map((r) => r.image_url);
+      await c.query("delete from users where id=$1", [session.uid]);
+      await c.query("COMMIT");
+    } catch (e) {
+      await c.query("ROLLBACK");
+      throw e;
+    } finally {
+      c.release();
+    }
+
+    invalidateSeasonCache();
+    await Promise.all(
+      removedFiles
+        .filter((u) => u && !u.startsWith("/samples/"))
+        .map((u) => unlink(filename(u)).catch(() => {})),
+    );
+    return json({ ok: true }, { cookies: [clearCookie("sid")] });
   }
   if (method === "POST" && path === "logout") {
     check(session.uid, "로그인해 주세요", 401);

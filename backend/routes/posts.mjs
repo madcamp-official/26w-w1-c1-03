@@ -70,11 +70,13 @@ async function getPost(id, uid) {
     p.user_id && (await one("select role,kakao_id from users where id=$1", p.user_id));
   p.authorManager = isManagerAuthor(authorUser?.role, authorUser?.kakao_id);
   const rawComments = await q(
-    "select c.id,content body,u.nickname,u.role author_role,u.kakao_id author_kakao_id from comments c join users u on u.id=c.user_id where snowman_id=$1 order by c.id",
+    "select c.id,content body,u.nickname,(c.user_id=$2) mine,u.role author_role,u.kakao_id author_kakao_id from comments c join users u on u.id=c.user_id where snowman_id=$1 order by c.id",
     id,
+    uid,
   );
   p.comments = rawComments.map(({ author_role, author_kakao_id, ...c }) => ({
     ...c,
+    mine: Boolean(c.mine),
     manager: isManagerAuthor(author_role, author_kakao_id),
   }));
   p.visitors = await q(
@@ -112,12 +114,16 @@ async function listPosts(params, uid) {
     uid,
     sort === "popular" ? "%" : "%" + escapeLike(area.slice(0, 50)) + "%",
   ];
-  let sql = selectPost + ` where f.season='${season}' and area ilike $2 escape '\\'`;
+  const searchMatch =
+    "(area ilike $2 escape '\\' or name ilike $2 escape '\\' or intro ilike $2 escape '\\')";
+  let sql = selectPost + ` where f.season='${season}' and ${searchMatch}`;
   if (bounds) {
     const box = bounds.split(",").map(Number);
     check(box.length === 4 && box.every(Number.isFinite));
+    const includeGone = params.includeGone === "1";
     sql +=
-      " and lat between $3 and $4 and lng between $5 and $6 and status<>'사라짐'";
+      " and lat between $3 and $4 and lng between $5 and $6" +
+      (includeGone ? "" : " and status<>'사라짐'");
     args.push(...box);
   }
   if (filter === "mine") sql += " and f.user_id=$1";
@@ -148,7 +154,7 @@ async function listPosts(params, uid) {
     "조회 범위를 벗어났어요.",
   );
 
-  if (sort === "mix" && !bounds && filter !== "archive") {
+  if (sort === "mix" && !bounds && filter !== "archive" && !area.trim()) {
     const located = params.lat != null && params.lng != null;
     const lat = Number(params.lat),
       lng = Number(params.lng);
@@ -165,7 +171,7 @@ async function listPosts(params, uid) {
     const limit = Math.ceil((Number(offset) + 24) / 3) * 3;
     const ranked = await q(
       `with distances as (
-      select candidates.*,area ilike $2 escape '\\' as eligible, ${km} km from (${selectPost}${mixFilter}) candidates
+      select candidates.*,${searchMatch} as eligible, ${km} km from (${selectPost}${mixFilter}) candidates
     ), ranked as (
       select distances.*,row_number() over(order by eligible desc,km,id desc) local_rank,
       row_number() over(order by ${popularityOrder}) pop_rank from distances
@@ -613,14 +619,19 @@ export async function handlePostsWrite({ req, method, path, kind, id, action, su
     if (method === "POST" && !id) return await mutatePost(null, uid, b, "new");
     check(/^\d{1,15}$/.test(id || ""), "게시물 번호가 올바르지 않습니다", 400);
     if (method === "DELETE" && action === "comment") {
-      check(isAdmin(session.user), "관리자만 삭제할 수 있습니다", 403);
       check(/^\d{1,15}$/.test(subId || ""), "댓글 번호가 올바르지 않습니다");
-      const del = await one(
-        "delete from comments where id=$1 and snowman_id=$2 returning id",
+      const comment = await one(
+        "select id, user_id from comments where id=$1 and snowman_id=$2",
         subId,
         id,
       );
-      check(del, "이미 삭제된 댓글입니다", 404);
+      check(comment, "이미 삭제된 댓글입니다", 404);
+      check(
+        isAdmin(session.user) || String(comment.user_id) === String(uid),
+        "본인 댓글이나 관리자만 삭제할 수 있어요.",
+        403,
+      );
+      await q("delete from comments where id=$1 and snowman_id=$2", subId, id);
       return json(true);
     }
     if (action) check(method === "POST", "POST 요청만 가능해요.", 405);
