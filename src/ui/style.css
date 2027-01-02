@@ -1935,29 +1935,94 @@ article small {
   pointer-events: none;
 }
 
-.studio-tools {
+/* 인스타 스토리처럼 사진 안에 도구 아이콘을 세로로 두고, 누르면 아래에서 선택지가 나온다 */
+.studio-rail {
+  position: absolute;
+  top: 60px;
+  right: 8px;
+  z-index: 1;
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  padding: 13px 14px;
+  gap: 8px;
+}
+
+.studio-rail button {
+  width: 44px;
+  height: 44px;
+  padding: 0;
   background: var(--surface);
   border: 2px solid var(--ink);
-  border-radius: 16px;
+  border-radius: 50%;
 }
 
-.studio-row {
+.studio-rail button:hover {
+  background: var(--butter);
+}
+
+.studio-rail button.selected {
+  background: var(--ink);
+  color: var(--ground);
+}
+
+.studio-tray {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  left: 8px;
+  z-index: 2;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
+  padding: 9px 10px;
+  background: var(--surface);
+  border: 2px solid var(--ink);
+  border-radius: 14px;
 }
 
-.studio-label {
-  display: inline-flex;
+.studio-tray-bar {
+  display: flex;
   align-items: center;
-  gap: 5px;
-  font-size: 12.5px;
-  font-weight: 800;
-  color: var(--ink);
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.studio-stage > :not(canvas) {
+  transition: opacity 0.15s ease;
+}
+
+.studio-tray .studio-pills {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+
+.studio-tray .studio-pills button {
+  flex-shrink: 0;
+}
+
+/* 아주 작은 휴대폰에서는 선택지가 도구 아이콘을 덮지 않게 한다 */
+@media (max-width: 360px) {
+  .studio-tray {
+    right: 50px;
+  }
+}
+
+.studio-stage.touching > :not(canvas) {
+  opacity: 0;
+  pointer-events: none;
+}
+
+@media (max-width: 480px) {
+  .studio-rail {
+    top: 50px;
+    right: 5px;
+    gap: 5px;
+  }
+  .studio-rail button {
+    width: 40px;
+    height: 40px;
+  }
 }
 
 .studio-memo {
@@ -1966,14 +2031,6 @@ article small {
   font-family: var(--hand);
   font-size: 19px;
   font-weight: 700;
-}
-
-.studio-label-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 8px;
 }
 
 .studio-pack-tabs {
@@ -1996,12 +2053,16 @@ article small {
 }
 
 .studio-sticker-grid {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  display: flex;
   gap: 6px;
+  padding: 2px 0 4px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
 }
 
 .sticker-pick {
+  flex: 0 0 68px;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -2030,25 +2091,15 @@ article small {
   background: transparent;
 }
 
-.sticker-edit-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 2px;
-  padding: 7px 10px;
-  background: var(--butter);
-  border: 1.5px solid var(--ink);
-  border-radius: 12px;
-  font-size: 12px;
-  font-weight: 800;
-}
-
 .sticker-edit-btns {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 1;
   display: flex;
-  align-items: center;
-  gap: 4px;
+  flex-wrap: wrap;
+  gap: 2px;
+  max-width: calc(100% - 118px);
 }
 
 .sticker-edit-btns button {
@@ -2060,19 +2111,6 @@ article small {
 
 .sticker-edit-btns button:hover {
   background: var(--sky-soft);
-}
-
-.sticker-footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.sticker-footer small {
-  margin: 0;
-  font-size: 11.5px;
-  color: var(--muted);
 }
 
 .sticker-clear-all {
@@ -2133,6 +2171,7 @@ article small {
 
 .pen-colors {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
 }
