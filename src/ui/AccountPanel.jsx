@@ -22,6 +22,7 @@ export default function AccountPanel({
 
   const [withdrawOpen, setWithdrawOpen] = useState(false);
   const [withdrawInput, setWithdrawInput] = useState("");
+  const [withdrawArmed, setWithdrawArmed] = useState(false);
   const [withdrawing, setWithdrawing] = useState(false);
 
   const accountLabel = me.admin
@@ -79,7 +80,8 @@ export default function AccountPanel({
 
   async function submitWithdraw(e) {
     e.preventDefault();
-    if (!confirm("정말 탈퇴할까요? 등록한 게시물과 기록이 모두 삭제돼요.")) {
+    if (!withdrawArmed) {
+      setWithdrawArmed(true);
       return;
     }
     setWithdrawing(true);
@@ -91,6 +93,7 @@ export default function AccountPanel({
       toast("회원 탈퇴가 완료되었어요.", "ok");
       onWithdrawn();
     } catch (err) {
+      setWithdrawArmed(false);
       notify(err);
     } finally {
       setWithdrawing(false);
@@ -227,15 +230,36 @@ export default function AccountPanel({
                         : "확인을 위해 ‘탈퇴’ 입력"
                     }
                     value={withdrawInput}
-                    onChange={(e) => setWithdrawInput(e.target.value)}
+                    onChange={(e) => {
+                      setWithdrawArmed(false);
+                      setWithdrawInput(e.target.value);
+                    }}
                   />
-                  <button
-                    type="submit"
-                    className="danger"
-                    disabled={withdrawing}
-                  >
-                    {withdrawing ? "처리 중…" : "계정 영구 삭제"}
-                  </button>
+                  {withdrawArmed ? (
+                    <div className="confirm-btns">
+                      <button
+                        type="submit"
+                        className="danger"
+                        disabled={withdrawing}
+                      >
+                        {withdrawing ? "처리 중…" : "최종 탈퇴 확인"}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setWithdrawArmed(false)}
+                      >
+                        취소
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="submit"
+                      className="danger"
+                      disabled={withdrawing}
+                    >
+                      계정 영구 삭제
+                    </button>
+                  )}
                 </form>
               )}
             </div>

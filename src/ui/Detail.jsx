@@ -52,6 +52,7 @@ export default function Detail({
     [rev, reload] = useState(0),
     [reporting, setReporting] = useState(false),
     [deleting, setDeleting] = useState(false),
+    [confirmCommentId, setConfirmCommentId] = useState(null),
     [visitOpen, setVisitOpen] = useState(false),
     [shareOpen, setShareOpen] = useState(false),
     [shareSvg, setShareSvg] = useState(""),
@@ -130,9 +131,9 @@ export default function Detail({
     }
   }
   async function removeComment(c) {
-    if (!confirm("이 댓글을 삭제할까요?")) return;
     try {
       await api(path + "/comment/" + c.id, {}, "DELETE");
+      setConfirmCommentId(null);
       toast("댓글을 삭제했어요.", "ok");
       reload((x) => x + 1);
     } catch (e) {
@@ -628,16 +629,34 @@ export default function Detail({
                 신고
               </button>
             )}
-            {(me.admin || c.mine) && (
-              <button
-                type="button"
-                className="comment-del"
-                aria-label={c.nickname + " 님의 댓글 삭제"}
-                onClick={() => removeComment(c)}
-              >
-                삭제
-              </button>
-            )}
+            {(me.admin || c.mine) &&
+              (confirmCommentId === c.id ? (
+                <>
+                  <button
+                    type="button"
+                    className="comment-del"
+                    onClick={() => removeComment(c)}
+                  >
+                    삭제 확인
+                  </button>
+                  <button
+                    type="button"
+                    className="comment-report"
+                    onClick={() => setConfirmCommentId(null)}
+                  >
+                    취소
+                  </button>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  className="comment-del"
+                  aria-label={c.nickname + " 님의 댓글 삭제"}
+                  onClick={() => setConfirmCommentId(c.id)}
+                >
+                  삭제
+                </button>
+              ))}
           </span>
         </p>
       ))}

@@ -1951,11 +1951,13 @@ article small {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
   gap: 8px;
 }
 
 .studio-pack-tabs {
   display: inline-flex;
+  flex-wrap: wrap;
   gap: 4px;
 }
 
@@ -4399,7 +4401,7 @@ form.line button {
     width: auto;
   }
   article {
-    padding: 20px;
+    padding: 20px 20px calc(24px + env(safe-area-inset-bottom));
   }
   dialog:has(.detail-note) {
     background-image:
@@ -4413,7 +4415,7 @@ form.line button {
       radial-gradient(#e6decb 1.1px, transparent 1.1px);
   }
   dialog:has(.detail-note) article {
-    padding: 22px 18px 22px 30px;
+    padding: 22px 18px calc(26px + env(safe-area-inset-bottom)) 30px;
   }
   .note-intro {
     font-size: 20px;
@@ -5584,14 +5586,24 @@ form.line button {
 @media (max-width: 600px) {
   .map-status-filters {
     top: 32px;
+    left: 10px;
+    transform: none;
+    max-width: calc(100% - 58px);
     padding: 3px;
+    gap: 3px;
+  }
+  [data-season="summer"] .map-status-filters {
+    top: 12px;
   }
   .map-status-filters button {
-    padding: 5px 9px;
-    font-size: 12px;
+    padding: 4px 8px;
+    font-size: 11.5px;
   }
   .mapbox .location-note {
-    top: 78px;
+    top: 76px;
+  }
+  [data-season="summer"] .location-note {
+    top: 58px;
   }
 }
 

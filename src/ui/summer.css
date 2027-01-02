@@ -50,8 +50,12 @@
 [data-season="summer"] .hero-copy {
   position: relative;
   z-index: 1;
-  padding-top: 26px;
-  padding-bottom: 42px;
+}
+@media (min-width: 951px) {
+  [data-season="summer"] .hero-copy {
+    padding-top: 26px;
+    padding-bottom: 42px;
+  }
 }
 [data-season="summer"] .hero-art {
   position: relative;
@@ -126,8 +130,12 @@
 [data-season="summer"] .map-choices button:first-child::before {
   background-image: url(/sand/my-ring.svg);
 }
-[data-season="summer"] .location-note {
+[data-season="summer"] .map-status-filters {
   top: 14px;
+  background: #fff;
+}
+[data-season="summer"] .location-note {
+  top: 66px;
   color: var(--ink);
   background: #fff;
   border: 2px solid var(--ink);
@@ -332,7 +340,7 @@
     max-width: 560px;
     width: 100%;
     margin: 0 auto;
-    padding-bottom: 6px;
+    padding-bottom: 0;
   }
 }
 @media (max-width: 700px) and (hover: none), (max-width: 700px) and (pointer: coarse) {
