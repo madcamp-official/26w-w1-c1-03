@@ -4,6 +4,7 @@ import {
   randomBytes,
   scryptSync,
   timingSafeEqual,
+  createHash,
 } from "node:crypto";
 import { db } from "./db.mjs";
 import { noseOf } from "../src/lib/noses.mjs";
