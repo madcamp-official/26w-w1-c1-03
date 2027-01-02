@@ -6,7 +6,23 @@ const SEA = "#35b4d6",
 const paint = {
   snow: { "background-color": "#fff3cf" },
   ocean: { "fill-color": SEA },
-  foam: { "line-color": "#ffffff", "line-opacity": 0.95 },
+  foam: {
+    "line-color": "#ffffff",
+    "line-opacity": 0.95,
+    "line-width": [
+      "interpolate",
+      ["linear"],
+      ["zoom"],
+      5,
+      6,
+      9,
+      12,
+      14,
+      16,
+      16,
+      20,
+    ],
+  },
   rivers: { "fill-color": "#7fdbe8" },
   streams: { "line-color": "#7fdbe8" },
   lanes: { "line-color": "#f3dca0" },
@@ -21,12 +37,12 @@ const paint = {
 export function seaside() {
   const style = winter();
   for (const layer of style.layers) Object.assign(layer.paint, paint[layer.id]);
-  // 바닷가를 따라 얕은 물을 한 겹 더 두릅니다.
-  // 지도 조각의 잘린 가장자리는 조각 밖 8px에 있어, 선이 15px보다 굵으면
-  // 바다에 격자로 드러납니다. 14단계부터는 조각이 커지는 만큼만 굵어집니다.
-  const foam = style.layers.findIndex((l) => l.id === "foam");
-  style.layers.splice(foam, 0, {
-    ...style.layers[foam],
+  // 해안선은 ocean 채우기 아래에 배치해 바다 내부의 벡터 타일·폴리곤 분할선이
+  // 바다 위로 드러나지 않게 합니다. (바다 → 얕은 물 → 흰 거품 → 모래 순으로 노출)
+  const ocean = style.layers.findIndex((l) => l.id === "ocean");
+  const foam = style.layers.find((l) => l.id === "foam");
+  style.layers.splice(ocean, 0, {
+    ...foam,
     id: "shallows",
     paint: {
       "line-color": "#7fdbe8",
@@ -35,13 +51,13 @@ export function seaside() {
         ["linear"],
         ["zoom"],
         5,
-        7,
+        3,
         9,
+        6,
         14,
-        14,
-        15,
-        15,
-        28,
+        9,
+        16,
+        12,
       ],
     },
   });
