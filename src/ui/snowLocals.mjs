@@ -261,15 +261,15 @@ export function seated(url) {
   );
 }
 // 눈사람 그림 위에 그대로 겹치는 기둥과 나뭇가지 팔. 기둥은 몸 앞에 세우고 위쪽이 오른쪽으로 기웁니다.
-// 두 팔은 몸통 양옆에서 나와 팔꿈치를 굽히고, 세 갈래 손가락으로 기둥을 감아쥡니다.
+// 두 팔은 몸통 양옆에서 나와 팔꿈치를 굽히고, 세 갈래 손가락으로 기둥의 같은 높이를 맞잡습니다.
 const INK =
   'fill="none" stroke="#1b1a1c" stroke-linejoin="round" stroke-linecap="round"';
 export const GRIP = picture(
   100,
   94,
-  `<g transform="rotate(9 60 88)"><path d="M56 -20H65.5V86Q61 89.5 56 86Z" ${INK} style="fill:#b57c48" stroke-width="3"/><path d="M62.6 -20V84" stroke="#94622f" stroke-width="2.4"/></g>` +
-    `<path d="M27 67.5Q33 74 41 78Q49 77.5 56 75.5M75 71Q83 66.5 87 60Q84 54.5 78 51" ${INK} stroke-width="3"/>` +
-    `<path d="M56 75.5L67.5 70.5M56 75.5L70 76.5M56 75.5L66 82M78 51L64 45.5M78 51L61.5 51.5M78 51L64.5 57.5" ${INK} stroke-width="2.4"/>`,
+  `<g transform="rotate(12 57.5 87)"><path d="M52.7 -20H62.3V86Q57.5 89.5 52.7 86Z" ${INK} style="fill:#b57c48" stroke-width="3"/><path d="M59.4 -20V84" stroke="#94622f" stroke-width="2.4"/></g>` +
+    `<path d="M26.5 67Q30 75 37 80Q44 79.5 50.5 75.5M73.5 67Q75 74 73.5 80Q71.5 79.5 69 76" ${INK} stroke-width="3"/>` +
+    `<path d="M50.5 75.5L58.5 71M50.5 75.5L58.5 76M50.5 75.5L56.5 81M69 76L63 71M69 76L62.5 76M69 76L61 81" ${INK} stroke-width="2.4"/>`,
 );
 // 나무판 두 장을 이어 못을 박은 표지판. 글자 길이에 맞춰 늘어납니다.
 const V = 'vector-effect="non-scaling-stroke"';
