@@ -46,7 +46,7 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import { winter } from "./winter.mjs";
 import { noseOf } from "../lib/noses.mjs";
 import { ripple, seaside } from "./seaside.mjs";
-import { atlasSnow, leafletSnow } from "./snowcover.mjs";
+import { atlasSnow, leafletSnow, sizeByZoom } from "./snowcover.mjs";
 import { seaLife } from "./snowSea.mjs";
 import SnowCover from "./SnowCover";
 import { say, seasonal, summer } from "./season";
@@ -330,6 +330,13 @@ export default function SnowMap({
       setFestival(f);
     };
     return el;
+  }
+  // 지도가 바깥 상자를 옮기므로, 줌에 맞춘 크기는 안쪽 단추에만 줍니다.
+  function pinned(el) {
+    const host = document.createElement("div");
+    host.className = "pin-host";
+    host.append(el);
+    return host;
   }
   function button(rows, near, zoom) {
     const p = rows[0],
@@ -727,7 +734,10 @@ export default function SnowMap({
         moveTimer = null;
       m.once("load", () => {
         if (dead || failed) return;
-        if (!summer()) seaLife(m, Marker);
+        if (!summer()) {
+          sizeByZoom(m);
+          seaLife(m, Marker);
+        }
         paintSnowRef.current = atlasSnow(m, Marker);
         paintSnowRef.current(snowRef.current);
       });
@@ -842,13 +852,13 @@ export default function SnowMap({
             festivalMarks.forEach((pin) => pin.remove());
             const near = m.getZoom() >= 11;
             spotMarks = spotsIn(box, near).map((s) =>
-              new Marker({ element: spotButton(s) })
+              new Marker({ element: pinned(spotButton(s)) })
                 .setLngLat([s.lng, s.lat])
                 .addTo(m),
             );
             festivalMarks = showFestivalsRef.current
               ? festivalsIn(box).map((f) =>
-                  new Marker({ element: festivalButton(f, near) })
+                  new Marker({ element: pinned(festivalButton(f, near)) })
                     .setLngLat([f.lng, f.lat])
                     .addTo(m),
                 )
@@ -860,7 +870,7 @@ export default function SnowMap({
                 const element = button(g.rows, near, () =>
                   m.flyTo({ center: xy, zoom: 12, duration: 720 }),
                 );
-                return new Marker({ element }).setLngLat(xy).addTo(m);
+                return new Marker({ element: pinned(element) }).setLngLat(xy).addTo(m);
               },
             );
           });
