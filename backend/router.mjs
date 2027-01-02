@@ -32,6 +32,11 @@ export async function handleApi(req) {
     const ctx = { req, method, path, kind, id, action, subId, params, session };
 
     if (method === "GET") {
+      if (path === "area") {
+        checkRateLimit("area", req, 30, 60000);
+      } else if (path === "notifications") {
+        checkRateLimit("notif", req, 60, 60000);
+      }
       const res =
         (await handleAuthGet(ctx)) ??
         (await handlePhotoGet(ctx)) ??
@@ -48,7 +53,8 @@ export async function handleApi(req) {
       } else if (method === "POST" && path === "auth/register") {
         checkRateLimit("local-register", req, 6, 600000);
       } else if (method === "POST" && path === "shares") {
-        checkRateLimit("shares", req, 20, 60000);
+        checkRateLimit("shares-min", req, 8, 60000);
+        checkRateLimit("shares-hr", req, 30, 3600000);
       } else {
         checkRateLimit("write", req, 60, 60000);
       }

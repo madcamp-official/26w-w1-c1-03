@@ -44,6 +44,9 @@ function readBody(req) {
 }
 
 const server = http.createServer(async (req, res) => {
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("X-Frame-Options", "DENY");
+  res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
   applyCors(req, res);
 
   if (req.method === "OPTIONS") {
@@ -121,6 +124,11 @@ const server = http.createServer(async (req, res) => {
     );
   }
 });
+
+// Slowloris 등 느린 연결 점유 방지
+server.requestTimeout = 30000;
+server.headersTimeout = 10000;
+server.keepAliveTimeout = 5000;
 
 server.listen(PORT, HOST, () => {
   console.log(`[snowlog-api] 백엔드 API 서버 실행 중: http://${HOST}:${PORT}`);

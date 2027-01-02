@@ -14,6 +14,7 @@ import {
   isAdmin,
   isManagerAuthor,
   isOffSeason,
+  invalidateSeasonCache,
   isVerified,
   json,
   one,
@@ -422,6 +423,7 @@ async function mutatePost(id, uid, b, action, admin = false) {
       }
     }
     await c.query("COMMIT");
+    invalidateSeasonCache();
   } catch (e) {
     await c.query("ROLLBACK");
     if (fresh) await clearFiles(filename(fresh)).catch(() => {});
@@ -550,13 +552,19 @@ export async function handlePostsWrite({ req, method, path, kind, id, action, su
   const { uid } = session;
   check(uid, "로그인해 주세요", 401);
   check(
-    Number(req.headers.get("content-length")) < 9000000,
+    Number(req.headers.get("content-length") || 0) < 9000000,
     "파일이 너무 큽니다",
+    413,
   );
   const b =
     method === "DELETE"
       ? await req.json().catch(() => ({}))
       : await req.json();
+  check(
+    !b?.photo || (typeof b.photo === "string" && b.photo.length <= 6000000),
+    "사진 크기가 너무 큽니다",
+    413,
+  );
 
   if (path === "preview" && method === "POST" && b.season === "summer") {
     check(
@@ -627,6 +635,10 @@ export async function handlePostsWrite({ req, method, path, kind, id, action, su
     }
     if (action === "history") return await mutatePost(id, uid, b, "history");
     if (action === "like") {
+      if (b.liked) {
+        const exists = await one("select id from snowmen where id=$1", id);
+        check(exists, "존재하지 않는 게시물입니다", 404);
+      }
       await q(
         b.liked
           ? "insert into likes(user_id,snowman_id) values($1,$2) on conflict do nothing"
@@ -735,12 +747,15 @@ export async function handlePostsWrite({ req, method, path, kind, id, action, su
       return json({ ok: true, visited: true, method: b.method });
     }
     if (action === "comment") {
-      check(clean(b.body, 300));
+      const text = clean(b.body, 300);
+      check(text);
+      const exists = await one("select id from snowmen where id=$1", id);
+      check(exists, "존재하지 않는 게시물입니다", 404);
       await q(
         "insert into comments(user_id,snowman_id,content) values($1,$2,$3)",
         uid,
         id,
-        clean(b.body, 300),
+        text,
       );
       return json(true);
     }

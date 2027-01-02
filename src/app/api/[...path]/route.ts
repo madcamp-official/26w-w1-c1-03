@@ -18,6 +18,7 @@ const FORWARD_HEADERS = [
   "referer",
   "user-agent",
   "x-forwarded-for",
+  "x-real-ip",
 ];
 
 async function readBoundedBody(

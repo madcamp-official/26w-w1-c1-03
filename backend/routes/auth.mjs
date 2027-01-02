@@ -6,6 +6,7 @@ import {
   clean,
   clearCookie,
   clearRateLimit,
+  DUMMY_PASSWORD_HASH,
   env,
   failure,
   hashPassword,
@@ -21,6 +22,7 @@ import {
   q,
   redirect,
   seasonOf,
+  seasonYears,
   serializeCookie,
   verifyPassword,
 } from "../core.mjs";
@@ -263,13 +265,7 @@ export async function handleAuthGet({ path, kind, params, session }) {
         year: "numeric",
       }).format(new Date()),
     );
-    const yearRows = await q(
-      "select distinct extract(year from (made_at at time zone 'Asia/Seoul'))::int y from snowmen where season=$1 order by y desc",
-      season,
-    );
-    const years = Array.from(
-      new Set([currentYear, ...yearRows.map((r) => r.y).filter(Boolean)]),
-    ).sort((a, b) => b - a);
+    const years = await seasonYears(season);
     let myStats = null;
     if (uid) {
       const statsRow = await one(
@@ -479,8 +475,13 @@ export async function handleAuthWrite({ req, method, path, session }) {
       "select id, nickname, username, kakao_id, role, password_hash from users where lower(username)=$1",
       username,
     );
+    // 존재하지 않는 아이디에도 동일한 scrypt 연산을 수행해 타이밍 오라클(계정 열거)을 방지합니다.
+    const matched = verifyPassword(
+      password,
+      row?.password_hash || DUMMY_PASSWORD_HASH,
+    );
     check(
-      row && verifyPassword(password, row.password_hash),
+      Boolean(row) && matched,
       "아이디 또는 비밀번호가 맞지 않아요.",
       401,
     );

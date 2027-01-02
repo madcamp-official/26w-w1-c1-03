@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Brush, Undo2 } from "lucide-react";
-import { toCanvas } from "./retouch";
+import { toCanvas } from "./retouch.js";
 import { say } from "./season";
 
 export function EraseToggle({ on, disabled, change }) {
@@ -39,9 +39,20 @@ export function MaskBrush({ photo, mask, apply, cancel }) {
   const view = useRef(null);
   const work = useRef(null);
   const last = useRef(null);
+  const rafRef = useRef(0);
   const [erase, setErase] = useState(true);
   const [size, setSize] = useState(6);
   const [ready, setReady] = useState(false);
+
+  function draw() {
+    if (!work.current || !view.current) return;
+    const { image, paint } = work.current,
+      g = view.current.getContext("2d");
+    g.globalAlpha = 1;
+    g.drawImage(image, 0, 0);
+    g.globalAlpha = 0.55;
+    g.drawImage(paint, 0, 0);
+  }
 
   useEffect(() => {
     let live = true;
@@ -64,16 +75,16 @@ export function MaskBrush({ photo, mask, apply, cancel }) {
     });
     return () => {
       live = false;
+      cancelAnimationFrame(rafRef.current);
     };
   }, [photo, mask]);
 
-  function draw() {
-    const { image, paint } = work.current,
-      g = view.current.getContext("2d");
-    g.globalAlpha = 1;
-    g.drawImage(image, 0, 0);
-    g.globalAlpha = 0.55;
-    g.drawImage(paint, 0, 0);
+  function scheduleDraw() {
+    if (rafRef.current) return;
+    rafRef.current = requestAnimationFrame(() => {
+      rafRef.current = 0;
+      draw();
+    });
   }
   function stroke(e) {
     if (!work.current || !last.current) return;
@@ -93,7 +104,7 @@ export function MaskBrush({ photo, mask, apply, cancel }) {
     g.lineTo(...at);
     g.stroke();
     last.current = at;
-    draw();
+    scheduleDraw();
   }
   function done() {
     const { paint } = work.current,
