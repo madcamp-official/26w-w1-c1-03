@@ -1,3 +1,35 @@
+const PLANET_URL = "https://tiles.openfreemap.org/planet";
+let planetSource = null;
+let warming = false;
+
+/**
+ * 지도 진입 전에 TileJSON과 MapLibre 워커를 미리 받아 두어
+ * 지도를 열 때 직렬 네트워크 왕복(300ms+)을 없앱니다.
+ */
+export function warmMapTiles() {
+  if (typeof window === "undefined" || warming) return;
+  if (navigator.connection?.saveData) return;
+  warming = true;
+  fetch("/map-worker", { cache: "force-cache" }).catch(() => {});
+  fetch(PLANET_URL)
+    .then((r) => (r.ok ? r.json() : null))
+    .then((meta) => {
+      if (meta && Array.isArray(meta.tiles) && meta.tiles.length > 0) {
+        planetSource = {
+          type: "vector",
+          tiles: meta.tiles,
+          ...(meta.minzoom != null ? { minzoom: meta.minzoom } : {}),
+          ...(meta.maxzoom != null ? { maxzoom: meta.maxzoom } : {}),
+          ...(meta.bounds ? { bounds: meta.bounds } : {}),
+          ...(meta.attribution ? { attribution: meta.attribution } : {}),
+        };
+      }
+    })
+    .catch(() => {
+      warming = false;
+    });
+}
+
 // A winter atlas drawn from OpenMapTiles geometry, painted like a
 // watercolour: white snow, brown roads, a pale sea and Korean labels.
 export function winter() {
@@ -151,7 +183,9 @@ export function winter() {
   return {
     version: 8,
     sources: {
-      world: { type: "vector", url: "https://tiles.openfreemap.org/planet" },
+      world: planetSource
+        ? { ...planetSource }
+        : { type: "vector", url: PLANET_URL },
     },
     glyphs: "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf",
     layers,

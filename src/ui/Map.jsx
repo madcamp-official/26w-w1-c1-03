@@ -63,15 +63,24 @@ export default function SnowMap({
   pick,
   open,
   area = "",
+  active: isActive = true,
 }) {
   const reload = useRef(),
-    controls = useRef();
+    controls = useRef(),
+    resizeRef = useRef();
   const [notice, note] = useState(
     open && !cachedLocation() ? "내 위치를 찾는 중…" : "",
   );
   useEffect(() => {
-    reload.current?.();
-  }, [version]);
+    if (isActive) reload.current?.();
+  }, [version, isActive]);
+  useEffect(() => {
+    if (!isActive) return;
+    const id = requestAnimationFrame(() => {
+      resizeRef.current?.();
+    });
+    return () => cancelAnimationFrame(id);
+  }, [isActive]);
   useEffect(() => {
     if (!open) return;
     const q = area.trim();
@@ -285,6 +294,7 @@ export default function SnowMap({
         .on("tileerror", () => warn("지도 연결을 확인하세요"))
         .addTo(m);
       const group = L.layerGroup().addTo(m);
+      let moveTimer = null;
       const pin = (xy, title, url) =>
         L.marker(xy, {
           title,
@@ -440,16 +450,25 @@ export default function SnowMap({
             }
           });
         };
+        const scheduleUpdate = () => {
+          clearTimeout(moveTimer);
+          moveTimer = setTimeout(update, 120);
+        };
         m.on("click", () => {
           setSpot(null);
           setStack([]);
           setDrawerOpen(false);
         });
-        m.on("moveend", update);
+        m.on("moveend", scheduleUpdate);
         reload.current = update;
+        resizeRef.current = () => m.invalidateSize();
         update();
       }
-      cleanup = () => m.remove();
+      cleanup = () => {
+        clearTimeout(moveTimer);
+        resizeRef.current = null;
+        m.remove();
+      };
     }
     function atlas() {
       let m;
@@ -465,6 +484,7 @@ export default function SnowMap({
           dragRotate: false,
           pitchWithRotate: false,
           renderWorldCopies: false,
+          fadeDuration: 0,
           localIdeographFontFamily:
             "Malgun Gothic, Apple SD Gothic Neo, sans-serif",
           attributionControl: { compact: true },
@@ -493,7 +513,8 @@ export default function SnowMap({
       let pin,
         marks = [],
         spotMarks = [],
-        failed = false;
+        failed = false,
+        moveTimer = null;
       m.once("load", () =>
         (summer() ? ripple : decorate)(m, () => dead || failed).catch(() =>
           warn("지도 장식을 불러오지 못했어요."),
@@ -619,16 +640,25 @@ export default function SnowMap({
             );
           });
         };
+        const scheduleUpdate = () => {
+          clearTimeout(moveTimer);
+          moveTimer = setTimeout(update, 120);
+        };
         m.on("click", () => {
           setSpot(null);
           setStack([]);
           setDrawerOpen(false);
         });
         reload.current = update;
-        m.on("moveend", update);
+        resizeRef.current = () => m.resize();
+        m.on("moveend", scheduleUpdate);
         update();
       }
-      cleanup = () => m.remove();
+      cleanup = () => {
+        clearTimeout(moveTimer);
+        resizeRef.current = null;
+        m.remove();
+      };
     }
     atlas();
     return () => {
@@ -648,7 +678,7 @@ export default function SnowMap({
   return (
     <div className="mapbox atlas">
       <div ref={ref} className="map" />
-      {!summer() && <Snowfall />}
+      {!summer() && isActive && <Snowfall />}
       {open && (
         <>
           <div aria-hidden="true" className="garland" />
