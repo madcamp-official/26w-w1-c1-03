@@ -291,9 +291,14 @@ export default function App({ initialId = null, initialSeason = null }) {
     cross(scene);
     setTimeout(() => {
       change(next, true);
-      // 새 화면이 그려질 틈을 준 뒤에 걷습니다.
+      // 새 화면이 그려질 틈을 준 뒤에 새 로고 위치에 정확히 맞춰 걷습니다.
       setTimeout(() => {
-        cross({ ...scene, leaving: true });
+        const nextLogo = document.querySelector("header .logo");
+        const r = nextLogo?.getBoundingClientRect();
+        const nextBox = r
+          ? { left: r.left, top: r.top, height: r.height }
+          : scene.box;
+        cross({ ...scene, box: nextBox, leaving: true });
         setTimeout(() => {
           moving.current = false;
           cross(null);
