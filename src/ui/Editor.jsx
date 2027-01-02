@@ -9,6 +9,8 @@ import { FacePicker, NosePicker, WetPicker } from "./Sand";
 import { TidePreview } from "./Tide";
 import { say, summer } from "./season";
 import { toast } from "./toast";
+import { EraseToggle, MaskBrush } from "./Retouch";
+import { eraseMask, erasePeople, rememberErase, wantsErase } from "./retouch";
 import { api, Picture, read, notify } from "./main";
 
 const SnowMap = lazy(() => import("./Map"));
@@ -55,7 +57,61 @@ export default function Editor({ me, p, open, resumed }) {
     }
     if (summer() && !camera && !(shot > 0))
       toast("사진에 찍은 시각이 없어요. 찍은 때를 직접 맞춰 주세요.");
-    if (me.ai) await analyze(photo);
+    setBrush(false);
+    setCut({ original: photo });
+    if (erase) await cutPeople(photo);
+    else if (me.ai) await analyze(photo);
+  }
+  // 사람을 지우는 보정. 원본은 들고 있다가 끄면 그대로 되돌립니다.
+  const [erase, setErase] = useState(wantsErase);
+  const [cut, setCut] = useState({});
+  const [brush, setBrush] = useState(false);
+  const analyses = useRef(new Map());
+  async function takePhoto(photo) {
+    patch({ photo });
+    if (!me.ai) return;
+    // 이미 확인한 사진은 하루 분석 한도를 아끼려고 다시 보내지 않습니다.
+    const known = analyses.current.get(photo);
+    if (known) accept(known, photo);
+    else await analyze(photo);
+  }
+  async function cutPeople(original) {
+    wait(true);
+    setCut({ original, state: "working" });
+    try {
+      const { mask, photo } = await erasePeople(original);
+      setCut({ original, mask, photo, state: mask ? "done" : "none" });
+      await takePhoto(photo);
+    } catch (e) {
+      console.error("사람 지우기 실패:", e);
+      setCut({ original, state: "failed" });
+      patch({ photo: original });
+    } finally {
+      wait(false);
+    }
+  }
+  async function toggleErase(on) {
+    setErase(on);
+    rememberErase(on);
+    setBrush(false);
+    if (!cut.original || !b.photo) return;
+    if (!on) await takePhoto(cut.original);
+    else if (cut.photo) await takePhoto(cut.photo);
+    else await cutPeople(cut.original);
+  }
+  async function applyMask(mask) {
+    setBrush(false);
+    wait(true);
+    try {
+      const photo = await eraseMask(cut.original, mask);
+      const some = mask.some(Boolean);
+      setCut({ ...cut, mask, photo, state: some ? "done" : "none" });
+      await takePhoto(photo);
+    } catch {
+      toast("사진을 고치지 못했어요. 다시 시도해 주세요.", "error");
+    } finally {
+      wait(false);
+    }
   }
   const [b, set] = useState(() => ({
     maker: "made",
@@ -144,6 +200,19 @@ export default function Editor({ me, p, open, resumed }) {
       wait(false);
     }
   }
+  function accept(analysis, photo) {
+    if (summer())
+      set((v) => ({
+        ...v,
+        size: analysis.size,
+        status: analysis.status,
+        analysis,
+        shore: { ...v.shore, wet: analysis.wet ?? v.shore?.wet },
+      }));
+    else patch({ ...analysis, analysis });
+    if (photo) setVerifiedPhoto(photo);
+    setAi("done");
+  }
   async function analyze(photo) {
     wait(true);
     setAi("reading");
@@ -157,17 +226,8 @@ export default function Editor({ me, p, open, resumed }) {
         photo: target,
         ...(summer() && { season: "summer" }),
       });
-      if (summer())
-        set((v) => ({
-          ...v,
-          size: analysis.size,
-          status: analysis.status,
-          analysis,
-          shore: { ...v.shore, wet: analysis.wet ?? v.shore?.wet },
-        }));
-      else patch({ ...analysis, analysis });
-      if (photo) setVerifiedPhoto(photo);
-      setAi("done");
+      if (photo) analyses.current.set(photo, analysis);
+      accept(analysis, photo);
     } catch (e) {
       if (photo) setVerifiedPhoto("");
       setAi(e.message);
@@ -208,6 +268,7 @@ export default function Editor({ me, p, open, resumed }) {
     <form onSubmit={submit}>
       <h2>{say("눈사람 ") + (p.id ? "수정" : "등록")}</h2>
       {feedback && <p role="status">{feedback}</p>}
+      <EraseToggle on={erase} disabled={busy} change={toggleErase} />
       {cameraOpen ? (
         <CameraCapture
           onPhoto={(photo) => acceptPhoto(photo, true)}
@@ -254,7 +315,45 @@ export default function Editor({ me, p, open, resumed }) {
       )}
       {b.photo ? (
         <>
-          <SnowPhoto alt="등록 미리보기" src={b.photo} />
+          {brush ? (
+            <MaskBrush
+              photo={cut.original}
+              mask={cut.mask}
+              apply={applyMask}
+              cancel={() => setBrush(false)}
+            />
+          ) : (
+            <SnowPhoto alt="등록 미리보기" src={b.photo} />
+          )}
+          {erase && cut.state && !brush && (
+            <div className="erase-result">
+              <span role="status">
+                {
+                  {
+                    working: "사진에서 사람을 찾아 지우는 중이에요…",
+                    done:
+                      blocked && ai && ai !== "reading"
+                        ? say(
+                            "눈사람을 알아보지 못했어요. 눈사람까지 지워졌다면 손으로 고치거나 보정을 꺼 주세요.",
+                          )
+                        : "사람을 지운 사진이에요.",
+                    none: "지울 사람을 찾지 못해 사진을 그대로 뒀어요.",
+                    failed:
+                      "보정 도구를 불러오지 못했어요. 지울 곳을 직접 칠하거나, 보정을 끄고 원본을 올려 주세요.",
+                  }[cut.state]
+                }
+              </span>
+              {cut.state !== "working" && (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => setBrush(true)}
+                >
+                  손으로 고치기
+                </button>
+              )}
+            </div>
+          )}
           <small>
             직접 찍었거나 공유·변형할 권한이 있는 사진만 올려주세요. 피드와
             지도에는 캐릭터가, 상세 화면에는 실제 사진이 공개돼요.
@@ -615,7 +714,7 @@ export default function Editor({ me, p, open, resumed }) {
           b.shore?.wet != null && <TidePreview b={b} />
         ))}
       <button
-        disabled={cameraOpen || busy || blocked || lookup.endsWith("…")}
+        disabled={cameraOpen || busy || brush || blocked || lookup.endsWith("…")}
         className="primary"
       >
         {ai === "reading"
