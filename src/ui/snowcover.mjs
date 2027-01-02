@@ -183,6 +183,7 @@ export function atlasSnow(map, Marker) {
     turn = 0,
     crew = [],
     nearby = [],
+    placed = 0,
     asked = null,
     note = null,
     before = null;
@@ -279,7 +280,11 @@ export function atlasSnow(map, Marker) {
       minzoom: NEAR,
       paint: { "line-color": "#8fa3ad", "line-width": 1, "line-opacity": 0.6 },
     });
-    map.on("moveend", place);
+    map.on("moveend", () => place());
+    // 빠르게 줄이면 간격이 좁아져 한곳에 뭉치므로, 줌하는 동안에도 겹치는 눈사람을 바로 솎아 냅니다.
+    map.on("zoom", () => {
+      if (Math.abs(map.getZoom() - placed) >= 0.12) place(true);
+    });
     map.on("zoom", grow);
     map.on("resize", grow);
     grow();
@@ -313,7 +318,7 @@ export function atlasSnow(map, Marker) {
         map.setLayoutProperty(id, "visibility", on ? "none" : "visible");
     map.setLayoutProperty("snow-land", "visibility", on ? "visible" : "none");
   }
-  function stand(spots, size) {
+  function stand(spots, size, moving) {
     const { clientWidth: width, clientHeight: height } = map.getContainer(),
       box = { ...SIZES[size] };
     if (size === "far" && width <= 600)
@@ -336,13 +341,23 @@ export function atlasSnow(map, Marker) {
                 bottom: bottom - origin.top,
               };
             });
-    crew.forEach((m) => m.remove());
+    // 그대로 서 있을 눈사람은 다시 만들지 않아 깜빡이지 않고, 차림도 바뀌지 않습니다.
+    const standing = new Map(crew.map((m) => [m.key, m])),
+      worn = new Map(crew.map((m) => [m.place, m.look]));
     crew = pickSpots(spots, (s) => map.project([s.lng, s.lat]), {
       ...box,
       view: { width, height },
       covers,
-    }).map((s) =>
-      new Marker({
+      worn: (s) => worn.get([size, s.name, s.lat, s.lng].join()),
+    }).map((s) => {
+      const place = [size, s.name, s.lat, s.lng].join(),
+        key = [place, s.look, s.cm, s.air, scene.later].join();
+      const kept = standing.get(key);
+      if (kept) {
+        standing.delete(key);
+        return kept;
+      }
+      const marker = new Marker({
         element: crewElement(s, {
           later: scene.later,
           size,
@@ -351,11 +366,14 @@ export function atlasSnow(map, Marker) {
         anchor: "bottom",
       })
         .setLngLat([s.lng, s.lat])
-        .addTo(map),
-    );
+        .addTo(map);
+      return Object.assign(marker, { key, place, look: s.look });
+    });
+    standing.forEach((m) => m.remove());
     // 좁은 간격에서는 남쪽 표지판이 북쪽 눈사람 발치보다 앞에 옵니다.
     for (const m of crew)
       m.getElement().style.zIndex = Math.round(1000 - m.getLngLat().lat * 20);
+    if (moving) return;
     tell(spots);
     talk();
   }
@@ -423,15 +441,20 @@ export function atlasSnow(map, Marker) {
         air: scene.chill(lat, lng),
       };
     });
-  async function place() {
+  async function place(moving = false) {
     const mine = ++turn;
     if (!scene) return;
     const zoom = map.getZoom();
+    placed = zoom;
     if (zoom < NEAR) {
       nearby = [];
       if (zoom < MIDDLE)
-        stand(groupSpots(scene.regions, scene.field, scene.chill), "far");
-      else stand(spotsOf(scene.regions), "middle");
+        stand(
+          groupSpots(scene.regions, scene.field, scene.chill),
+          "far",
+          moving,
+        );
+      else stand(spotsOf(scene.regions), "middle", moving);
       return;
     }
     const b = map.getBounds(),
@@ -452,8 +475,9 @@ export function atlasSnow(map, Marker) {
       stand(
         files.flatMap((f, i) => spotsOf(f ?? [], seen[i].properties.group)),
         "near",
+        moving,
       );
-    else stand(spotsOf(scene.regions), "middle");
+    else stand(spotsOf(scene.regions), "middle", moving);
   }
   return (next) => {
     scene = next;

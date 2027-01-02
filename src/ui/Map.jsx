@@ -879,6 +879,14 @@ export default function SnowMap({
         reload.current = update;
         resizeRef.current = () => m.resize();
         m.on("moveend", scheduleUpdate);
+        // 빠르게 줄여도 표시가 한곳에 뭉치지 않게, 줌하는 동안에는 받아 둔 목록으로 바로 다시 묶습니다.
+        let drawn = m.getZoom();
+        m.on("zoom", () => {
+          const kept = lastFetchedRef.current;
+          if (!kept?.render || Math.abs(m.getZoom() - drawn) < 0.2) return;
+          drawn = m.getZoom();
+          kept.render(applyStatusFilter(kept.rows, statusFilterRef.current));
+        });
         update();
       }
       cleanup = () => {
