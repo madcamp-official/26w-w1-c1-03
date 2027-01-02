@@ -4,10 +4,13 @@ import {
   adminLoginResponse,
   adminPasswordOk,
   adminReady,
+  adminSlugConfigured,
+  adminSlugOk,
   ai,
   check,
   clean,
   clearCookie,
+  clearRateLimit,
   env,
   failure,
   hashPassword,
@@ -258,6 +261,28 @@ export async function handleAuthGet({ path, kind, params, session }) {
   return null;
 }
 
+const RESERVED_USERNAMES = new Set([
+  "admin",
+  "administrator",
+  "root",
+  "system",
+  "operator",
+  "snowlog",
+  "sandlog",
+  "manager",
+  "staff",
+  "official",
+  "support",
+]);
+
+function isReservedUsername(username) {
+  return (
+    RESERVED_USERNAMES.has(username) ||
+    username.startsWith("admin") ||
+    username.startsWith("system")
+  );
+}
+
 export async function handleAuthWrite({ req, method, path, session }) {
   if (method === "POST" && path === "demo" && !prod) {
     return await loginResponse(
@@ -266,13 +291,17 @@ export async function handleAuthWrite({ req, method, path, session }) {
     );
   }
   if (method === "POST" && path === "admin/login") {
+    const b = await req.json().catch(() => null);
+    if (adminSlugConfigured()) {
+      check(adminSlugOk(b?.slug), "경로 없음", 404);
+    }
     check(
       adminReady(),
       "관리자 로그인이 꺼져 있어요. 서버의 ADMIN_PASSWORD를 확인해 주세요.",
       503,
     );
-    const b = await req.json().catch(() => null);
     check(adminPasswordOk(b?.password), "비밀번호가 맞지 않아요.", 401);
+    clearRateLimit("admin", req);
     return await adminLoginResponse();
   }
   if (method === "POST" && path === "auth/register") {
@@ -282,6 +311,10 @@ export async function handleAuthWrite({ req, method, path, session }) {
     check(
       /^[a-z0-9_]{3,20}$/.test(username),
       "아이디는 영문 소문자·숫자·밑줄(_) 3~20자로 입력해 주세요.",
+    );
+    check(
+      !isReservedUsername(username),
+      "사용할 수 없는 아이디예요. 다른 아이디를 입력해 주세요.",
     );
     check(
       password.length >= 6 && password.length <= 72,

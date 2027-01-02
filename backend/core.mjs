@@ -88,18 +88,30 @@ export async function issueSessionJson(userId, payload, oldToken = null) {
   });
 }
 
-// 관리자 전용 계정. 비밀번호는 서버 환경 변수에만 두고, 짧거나 비어 있으면 로그인을 막습니다.
+// 관리자 전용 계정. 비밀번호와 비밀 주소 슬러그는 서버 환경 변수에만 둡니다.
 export const ADMIN_MIN_PASSWORD = 12;
+export const ADMIN_MIN_SLUG = 8;
 export const adminReady = () =>
   (env.ADMIN_PASSWORD || "").length >= ADMIN_MIN_PASSWORD;
+export const adminSlugConfigured = () =>
+  (env.ADMIN_SLUG || "").trim().length >= ADMIN_MIN_SLUG;
 
-export function adminPasswordOk(input) {
+function secretMatches(input, expected) {
   const digest = (x) => createHash("sha256").update(x).digest();
   return (
-    adminReady() &&
     typeof input === "string" &&
-    timingSafeEqual(digest(input), digest(env.ADMIN_PASSWORD))
+    typeof expected === "string" &&
+    timingSafeEqual(digest(input), digest(expected))
   );
+}
+
+export function adminPasswordOk(input) {
+  return adminReady() && secretMatches(input, env.ADMIN_PASSWORD);
+}
+
+export function adminSlugOk(input) {
+  const expected = (env.ADMIN_SLUG || "").trim();
+  return expected.length >= ADMIN_MIN_SLUG && secretMatches(input, expected);
 }
 
 const rateBuckets = (globalThis.__snowlogRate ??= new Map());
@@ -109,7 +121,13 @@ export function clientIp(req) {
   if (cf) return cf.trim();
   const xff = req.headers.get("x-forwarded-for");
   if (xff) return xff.split(",")[0].trim();
+  const realIp = req.headers.get("x-real-ip");
+  if (realIp) return realIp.trim();
   return "local";
+}
+
+export function clearRateLimit(bucket, req) {
+  rateBuckets.delete(`${bucket}:${clientIp(req)}`);
 }
 
 export function checkRateLimit(bucket, req, limit, windowMs = 60000) {
