@@ -275,7 +275,7 @@ export default function SnowMap({
       `${f.name} · ${summer() ? "여름" : "겨울"} 축제 보기`,
     );
     const icon = summer()
-      ? '<img class="festival-icon-img" src="/sand/festival-shell.png" alt="" />'
+      ? '<img class="festival-icon-img" src="/sand/festival-shell.png?v=2" alt="" />'
       : '<svg viewBox="0 0 24 24" aria-hidden="true">' +
         FESTIVAL_TREE_ICON +
         "</svg>";
