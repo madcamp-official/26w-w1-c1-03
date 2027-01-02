@@ -9,8 +9,8 @@ import { FacePicker, NosePicker, WetPicker } from "./Sand";
 import { TidePreview } from "./Tide";
 import { say, summer } from "./season";
 import { toast } from "./toast";
-import { EraseToggle, MaskBrush } from "./Retouch";
-import { eraseMask, erasePeople, rememberErase, wantsErase } from "./retouch";
+import { EraseToggle, MaskBrush } from "./Retouch.jsx";
+import { eraseMask, erasePeople, rememberErase, wantsErase } from "./retouch.js";
 import { api, Picture, read, notify } from "./main";
 
 const SnowMap = lazy(() => import("./Map"));

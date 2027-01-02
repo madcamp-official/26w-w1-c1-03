@@ -12,6 +12,7 @@ import {
   filename,
   freshSql,
   isAdmin,
+  isManagerAuthor,
   isOffSeason,
   isVerified,
   json,
@@ -64,10 +65,17 @@ async function getPost(id, uid) {
   check(/^\d{1,15}$/.test(id || ""), "게시물 번호가 올바르지 않습니다", 400);
   const p = await one(selectPost + " where f.id=$2", uid, id);
   check(p, "삭제된 게시물입니다", 404);
-  p.comments = await q(
-    "select c.id,content body,nickname from comments c join users u on u.id=c.user_id where snowman_id=$1 order by c.id",
+  const authorUser =
+    p.user_id && (await one("select role,kakao_id from users where id=$1", p.user_id));
+  p.authorManager = isManagerAuthor(authorUser?.role, authorUser?.kakao_id);
+  const rawComments = await q(
+    "select c.id,content body,u.nickname,u.role author_role,u.kakao_id author_kakao_id from comments c join users u on u.id=c.user_id where snowman_id=$1 order by c.id",
     id,
   );
+  p.comments = rawComments.map(({ author_role, author_kakao_id, ...c }) => ({
+    ...c,
+    manager: isManagerAuthor(author_role, author_kakao_id),
+  }));
   p.visitors = await q(
     "select u.nickname,(extract(epoch from v.created_at)*1000)::bigint visited_at from visits v join users u on u.id=v.user_id where v.snowman_id=$1 order by v.created_at desc limit 20",
     id,
