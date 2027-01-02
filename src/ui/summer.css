@@ -531,3 +531,9 @@ body:has(.crossing) header .logo {
 [data-season="summer"] .festival-highlights {
   color: #0c6d92;
 }
+[data-season="summer"] .festival-item-hi {
+  color: #0c6d92;
+}
+[data-season="summer"] .festival-item-actions a {
+  color: #0c6d92;
+}
