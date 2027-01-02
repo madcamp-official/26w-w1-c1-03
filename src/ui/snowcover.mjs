@@ -106,6 +106,13 @@ const SIZES = {
   middle: { width: 108, height: 98 },
   near: { width: 108, height: 98 },
 };
+// 전국이 담기는 단계(좁은 화면, 넓은 화면). 여기서 MIDDLE까지 눈사람이 조금씩 커져,
+// 시·군 눈사람으로 바뀌는 순간에 크기가 갑자기 달라지지 않습니다.
+const WHOLE = [5, 5.8];
+export const growth = (zoom, narrow) => {
+  const from = WHOLE[narrow ? 0 : 1];
+  return Math.min(1, Math.max(0, (zoom - from) / (MIDDLE - from)));
+};
 // 지역을 눌렀을 때 확대할 범위. 도는 시·군이, 시·군은 동이 보이는 단계까지는 들어갑니다.
 const ZOOMS = {
   far: [MIDDLE + 0.2, 8.6],
@@ -273,6 +280,9 @@ export function atlasSnow(map, Marker) {
       paint: { "line-color": "#8fa3ad", "line-width": 1, "line-opacity": 0.6 },
     });
     map.on("moveend", place);
+    map.on("zoom", grow);
+    map.on("resize", grow);
+    grow();
     map.on("click", ({ point }) => {
       const land = scene && landAt(point);
       if (!land) return;
@@ -282,6 +292,13 @@ export function atlasSnow(map, Marker) {
     map.on("mousemove", ({ point }) => {
       if (scene) map.getCanvas().style.cursor = landAt(point) ? "pointer" : "";
     });
+  }
+  function grow() {
+    const box = map.getContainer();
+    box.style.setProperty(
+      "--grow",
+      growth(map.getZoom(), box.clientWidth <= 600).toFixed(3),
+    );
   }
   function quiet(on) {
     if (on === !!before) return;

@@ -7,7 +7,13 @@ import { groupSpots, phrase, pickSpots, shiver } from "../src/ui/snowCrew.mjs";
 import { SWIMMERS } from "../src/ui/snowSea.mjs";
 import { iconOf, LOCALS } from "../src/ui/snowLocals.mjs";
 import { normalize } from "../src/lib/snowmoji.mjs";
-import { boxOf, regionAt, snowField, snowScene } from "../src/ui/snowcover.mjs";
+import {
+  boxOf,
+  growth,
+  regionAt,
+  snowField,
+  snowScene,
+} from "../src/ui/snowcover.mjs";
 
 const read = (path) =>
   JSON.parse(readFileSync(new URL("../public/" + path, import.meta.url)));
@@ -194,4 +200,16 @@ test("누른 자리의 시·군과 동을 찾고, 바다에서는 찾지 않음"
   assert.equal(dong.properties.name, "사직동");
   const [w, s, e, n] = boxOf(dong);
   assert(w < 126.97 && e > 126.97 && s < 37.574 && n > 37.574);
+});
+
+test("눈사람 크기는 확대하는 동안 이어서 커짐", () => {
+  for (const narrow of [true, false]) {
+    assert.equal(growth(5, narrow), 0);
+    assert.equal(growth(7.3, narrow), 1);
+    assert.equal(growth(12, narrow), 1);
+    for (let z = 4.5; z < 8; z += 0.05) {
+      const step = growth(z + 0.05, narrow) - growth(z, narrow);
+      assert(step >= 0 && step < 0.06, `${z}`);
+    }
+  }
 });
