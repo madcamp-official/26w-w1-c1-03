@@ -1188,9 +1188,13 @@ export default function ShareStudio({
         memo.trim() ||
         `${p.area ? `${p.area}에서 만난 ` : ""}${say("눈사람")} '${p.name}'`;
 
-      // 1. Chrome(안드로이드) · Safari(iOS) 등 OS 이미지 파일 직접 공유 지원 시:
+      // 1. 모바일 Chrome(안드로이드) · Safari(iOS) 등 OS 이미지 파일 직접 공유 지원 시:
       //    시스템 공유 시트에서 인스타그램 '스토리' / '채팅(DM)'을 바로 선택해 이미지 전송
-      if (navigator.canShare?.({ files: [file] })) {
+      //    (PC Windows/macOS의 navigator.share에는 인스타그램이 없으므로 forInstagram일 때는 PC에서 제외)
+      if (
+        (!forInstagram || env.isMobile) &&
+        navigator.canShare?.({ files: [file] })
+      ) {
         await navigator.share({ files: [file] });
         return;
       }
@@ -1211,7 +1215,7 @@ export default function ShareStudio({
         return;
       }
 
-      // 4. 데스크톱(Windows/macOS): 클립보드 이미지 복사 우선 + 인스타그램 DM 바로가기 안내 표시
+      // 4. 데스크톱(Windows/macOS): 클립보드 이미지 복사 우선 + 인스타그램 바로가기 안내 표시
       if (forInstagram) {
         if (navigator.clipboard?.write && typeof ClipboardItem !== "undefined") {
           try {
@@ -1219,23 +1223,17 @@ export default function ShareStudio({
               new ClipboardItem({ "image/png": sheet.blob }),
             ]);
             setIgGuide(
-              "폴라로이드 이미지를 복사했어요! 아래 버튼으로 인스타그램 DM을 열어 바로 붙여넣기(Ctrl+V)하세요.",
+              "폴라로이드 이미지를 클립보드에 복사했어요! 인스타그램 DM을 열어 Ctrl+V로 바로 붙여넣거나, PNG 저장 후 새 게시물로 올려보세요.",
             );
-            toast("이미지를 복사했어요! 인스타그램 DM에 붙여넣어 보세요.", "ok");
+            toast("폴라로이드 이미지를 복사했어요!", "ok");
             return;
           } catch {
-            // 아래 다운로드로 폴백
+            // 클립보드 권한 거부/미지원 시 아래 안내 + 수동 PNG 저장 버튼 제공
           }
         }
-        const a = document.createElement("a");
-        a.href = URL.createObjectURL(sheet.blob);
-        a.download = `${filePrefix}-${p.id}.png`;
-        a.click();
-        setTimeout(() => URL.revokeObjectURL(a.href), 5000);
         setIgGuide(
-          "폴라로이드 사진을 저장했어요! 아래 버튼으로 인스타그램을 열어 사진첩에서 올려보세요.",
+          "PC에서는 인스타그램 웹 정책상 자동 전송이 지원되지 않아요. 아래 ‘PNG 저장’ 후 인스타그램에서 올려주세요.",
         );
-        toast("폴라로이드 사진을 저장했어요!", "ok");
         return;
       }
 
