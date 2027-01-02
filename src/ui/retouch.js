@@ -1,4 +1,5 @@
 import { fill } from "../lib/erase.mjs";
+import { findShadows } from "../lib/shadow.mjs";
 import { findPeople } from "../lib/people.mjs";
 
 // 사진에서 사람을 지우는 보정. 사진은 기기 밖으로 나가지 않고, 모델 파일만 내려받습니다.
@@ -122,6 +123,13 @@ export async function erasePeople(photo, progress) {
     tools = undefined;
     throw e;
   }
-  const mask = findPeople(await toCanvas(photo), ready);
+  const view = await toCanvas(photo);
+  const mask = findPeople(view, ready);
+  if (mask) {
+    const { width: w, height: h } = view;
+    const { data } = view.getContext("2d").getImageData(0, 0, w, h);
+    const shadow = findShadows(data, w, h, mask);
+    for (let i = 0; i < mask.length; i++) mask[i] ||= shadow[i];
+  }
   return { mask, photo: await eraseMask(photo, mask, progress) };
 }
