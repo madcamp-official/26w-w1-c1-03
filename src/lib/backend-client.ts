@@ -9,6 +9,10 @@ const BACKEND_URL = (
 // 매 요청마다 연결 실패 로그가 쌓이지 않도록 짧은 재시도 간격을 둡니다.
 let fallbackUntil = 0;
 
+export function resetBackendFallback() {
+  fallbackUntil = 0;
+}
+
 export function getBackendUrl() {
   return BACKEND_URL;
 }
@@ -72,7 +76,14 @@ export async function forwardToBackend(
     headers: init.headers,
     body: init.body ? Buffer.from(init.body) : undefined,
   });
-  return handleApi(webReq);
+  const res = await handleApi(webReq);
+  const outHeaders = new Headers(res.headers);
+  outHeaders.set("x-snowlog-runtime", "in-process");
+  return new Response(res.body, {
+    status: res.status,
+    statusText: res.statusText,
+    headers: outHeaders,
+  });
 }
 
 export async function fetchBackendJson<T>(path: string): Promise<T | null> {

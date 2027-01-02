@@ -1,5 +1,5 @@
 import { base, check, checkRateLimit, failure, json, readSession } from "./core.mjs";
-import { isAiServiceConfigured } from "./ai-client.mjs";
+import { checkAiServiceHealth, isAiServiceConfigured } from "./ai-client.mjs";
 import { handleAuthGet, handleAuthWrite } from "./routes/auth.mjs";
 import { handlePhotoGet } from "./routes/photos.mjs";
 import { handleSharesGet, handleSharesWrite } from "./routes/shares.mjs";
@@ -12,11 +12,16 @@ export async function handleApi(req) {
     const pathname = url.pathname;
     const method = req.method;
 
-    if (method === "GET" && pathname === "/health") {
+    if (
+      method === "GET" &&
+      (pathname === "/health" || pathname === "/api/health")
+    ) {
+      const aiHealthy = await checkAiServiceHealth();
       return json({
         ok: true,
         service: "snowlog-api",
-        aiService: isAiServiceConfigured(),
+        aiConfigured: isAiServiceConfigured(),
+        aiService: aiHealthy,
         uptime: Math.round(process.uptime()),
       });
     }

@@ -32,6 +32,19 @@ export function isAiServiceConfigured() {
   return Boolean(aiServiceUrl());
 }
 
+export async function checkAiServiceHealth() {
+  const baseUrl = aiServiceUrl();
+  if (!baseUrl) return false;
+  try {
+    const res = await fetch(`${baseUrl}/health`, {
+      signal: AbortSignal.timeout(500),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
 async function callPythonAi(path, body) {
   const baseUrl = aiServiceUrl();
   if (!baseUrl) return { fallback: true };
