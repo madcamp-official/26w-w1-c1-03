@@ -128,15 +128,54 @@ const CAST = {
 };
 
 function Particle({ kind, x, y, dx, dy, color, delay }) {
+  const ref = useRef(null);
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    let raf = 0;
+    const duration = 880;
+    const start = performance.now() + delay;
+
+    // 일부 브라우저·GPU에서 SVG <g> 내부 CSS 변수(@keyframes var(--dx)) 보간이
+    // 무시되어 파티클이 고정되는 문제를 막기 위해 SVG transform/opacity 속성을 직접 갱신합니다.
+    const tick = (now) => {
+      if (now < start) {
+        raf = requestAnimationFrame(tick);
+        return;
+      }
+      const raw = (now - start) / duration;
+      const t = raw >= 1 ? 1 : raw;
+      const ease = 1 - (1 - t) * (1 - t) * (1 - t);
+      const curX = (dx * ease).toFixed(2);
+      const curY = (dy * ease).toFixed(2);
+      const curScale = (0.35 + 0.7 * ease).toFixed(3);
+      const curRot = (24 * ease).toFixed(2);
+      const curOpacity =
+        t < 0.18 ? t / 0.18 : Math.max(0, 1 - (t - 0.18) / 0.82);
+
+      el.setAttribute(
+        "transform",
+        `translate(${curX} ${curY}) scale(${curScale}) rotate(${curRot})`,
+      );
+      el.setAttribute("opacity", curOpacity.toFixed(3));
+
+      if (t < 1) {
+        raf = requestAnimationFrame(tick);
+      }
+    };
+
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [dx, dy, delay]);
+
   return (
     <g transform={`translate(${x} ${y})`} pointerEvents="none">
       <g
+        ref={ref}
         className="hero-burst"
-        style={{
-          "--dx": `${dx}px`,
-          "--dy": `${dy}px`,
-          animationDelay: `${delay}ms`,
-        }}
+        opacity="0"
+        transform="translate(0 0) scale(0.35) rotate(0)"
       >
         {kind === "heart" ? (
           <path
@@ -220,6 +259,12 @@ export default function Scene({ onSay }) {
   }, [isSummer]);
 
   function spawnBurst(cx, cy, extra = false) {
+    if (
+      typeof window !== "undefined" &&
+      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
+    ) {
+      return;
+    }
     const winterKinds = [
       ["heart", "#ee6c6c"],
       ["star", "#ffe58a"],
@@ -259,7 +304,7 @@ export default function Scene({ onSay }) {
     timersRef.current[tKey] = setTimeout(() => {
       setParticles((prev) => prev.filter((p) => !ids.has(p.id)));
       delete timersRef.current[tKey];
-    }, 950);
+    }, 1050);
   }
 
   function poke(member) {
