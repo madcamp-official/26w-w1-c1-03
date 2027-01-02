@@ -16,6 +16,8 @@ import {
   ZoomIn,
   ZoomOut,
   Mail,
+  Palette,
+  Type,
 } from "lucide-react";
 import { toast } from "./toast";
 import { brand, say, summer } from "./season";
@@ -406,6 +408,14 @@ function getShareEnv() {
   return { isMobile, isKakaoInApp, canNativeShare };
 }
 
+const STUDIO_TOOLS = [
+  { id: "sticker", label: "스티커", Icon: Sticker },
+  { id: "pen", label: "마커 펜", Icon: Pencil },
+  { id: "memo", label: "소개 글", Icon: Type },
+  { id: "tape", label: "마스킹 테이프", Icon: Sparkles },
+  { id: "bg", label: "배경색", Icon: Palette },
+];
+
 export default function ShareStudio({
   p,
   estimate,
@@ -457,6 +467,9 @@ export default function ShareStudio({
   const [penSize, setPenSize] = useState(9);
   const [memo, setMemo] = useState(() => (p.intro ? p.intro.trim() : ""));
   const [strokes, setStrokes] = useState([]);
+  const [tool, setTool] = useState(null);
+  // 그리거나 스티커를 끄는 동안에는 사진이 가려지지 않게 도구를 숨긴다
+  const [touching, setTouching] = useState(false);
   const [busy, setBusy] = useState(false);
   const [shareSheet, setShareSheet] = useState(null);
   const [igGuide, setIgGuide] = useState("");
@@ -851,6 +864,7 @@ export default function ShareStudio({
     if (dragRef.current || drawingRef.current !== null) return;
     e.preventDefault();
     e.currentTarget.setPointerCapture(e.pointerId);
+    setTouching(true);
     const pt = getPoint(e);
     const hit = hitSticker(pt);
     if (hit) {
@@ -905,6 +919,7 @@ export default function ShareStudio({
     if (dragRef.current) {
       if (e.pointerId !== dragRef.current.pointerId) return;
       dragRef.current = null;
+      setTouching(false);
       setStickers([...liveStickersRef.current]);
       try {
         e.currentTarget.releasePointerCapture(e.pointerId);
@@ -915,6 +930,7 @@ export default function ShareStudio({
     }
     if (drawingRef.current === null || e.pointerId !== drawingRef.current) return;
     drawingRef.current = null;
+    setTouching(false);
     setStrokes(
       liveStrokesRef.current.map((s) => ({ ...s, points: [...s.points] })),
     );
@@ -923,6 +939,12 @@ export default function ShareStudio({
     } catch {
       // ignore
     }
+  }
+
+  function undoStroke() {
+    // 다른 손가락으로 그리는 중이면 선이 끝난 뒤에 되돌린다
+    if (drawingRef.current !== null) return;
+    setStrokes((prev) => prev.slice(0, -1));
   }
 
   async function toBlob() {
@@ -1525,10 +1547,10 @@ export default function ShareStudio({
       </div>
 
       <p className="studio-tip">
-        <Pencil /> 스티커를 붙여 드래그로 옮기거나, 빈 곳에 손가락·마우스로 자유롭게 그려 보세요!
+        <Pencil /> 사진 오른쪽 도구를 눌러 꾸미고, 빈 곳에는 손가락·마우스로 바로 그려 보세요!
       </p>
 
-      <div className="studio-stage">
+      <div className={"studio-stage" + (touching ? " touching" : "")}>
         <canvas
           ref={canvasRef}
           width={CANVAS_W}
@@ -1539,335 +1561,346 @@ export default function ShareStudio({
           onPointerUp={onPointerUp}
           onPointerCancel={onPointerUp}
         />
-      </div>
+        <button
+          type="button"
+          className="studio-undo"
+          aria-label="그린 선 되돌리기"
+          disabled={!strokes.length}
+          onClick={undoStroke}
+        >
+          <Undo2 />
+          되돌리기
+        </button>
 
-      <div className="studio-tools">
-        <div className="studio-row">
-          <span className="studio-label">소개 한 줄</span>
-          <input
-            className="studio-memo"
-            maxLength={40}
-            placeholder={say("눈사람 소개나 한마디를 적어 보세요")}
-            value={memo}
-            onChange={(e) => setMemo(e.target.value)}
-          />
+        <div className="studio-rail" role="group" aria-label="꾸미기 도구">
+          {STUDIO_TOOLS.map(({ id, label, Icon }) => (
+            <button
+              key={id}
+              type="button"
+              aria-label={label}
+              title={label}
+              aria-expanded={tool === id}
+              className={tool === id ? "selected" : ""}
+              onClick={() => setTool(tool === id ? null : id)}
+            >
+              <Icon />
+            </button>
+          ))}
         </div>
 
-        <div className="studio-row">
-          <div className="studio-label-bar">
-            <span className="studio-label">
-              <Sticker /> 캐릭터 스티커
-            </span>
-            <div className="studio-pack-tabs" role="group" aria-label="스티커 종류">
-              {hasProfileTraits && (
-                <button
-                  type="button"
-                  className={stickerPack === "profile" ? "selected" : ""}
-                  onClick={() => setStickerPack("profile")}
-                >
-                  이 눈사람
-                </button>
-              )}
-              <button
-                type="button"
-                className={stickerPack === "winter" ? "selected" : ""}
-                onClick={() => setStickerPack("winter")}
-              >
-                {hasProfileTraits ? "기본 눈사람" : "눈사람"}
-              </button>
-              <button
-                type="button"
-                className={stickerPack === "summer" ? "selected" : ""}
-                onClick={() => setStickerPack("summer")}
-              >
-                {isSummer ? "이 모래성" : "모래성"}
-              </button>
-            </div>
+        {selectedSticker && (
+          <div className="sticker-edit-btns" role="group" aria-label="선택한 스티커 편집">
+            <button
+              type="button"
+              aria-label="스티커 작게"
+              onClick={() =>
+                updateSelectedSticker((s) => ({
+                  ...s,
+                  size: Math.max(84, s.size - 24),
+                }))
+              }
+            >
+              <ZoomOut />
+            </button>
+            <button
+              type="button"
+              aria-label="스티커 크게"
+              onClick={() =>
+                updateSelectedSticker((s) => ({
+                  ...s,
+                  size: Math.min(280, s.size + 24),
+                }))
+              }
+            >
+              <ZoomIn />
+            </button>
+            <button
+              type="button"
+              aria-label="왼쪽으로 기울이기"
+              onClick={() =>
+                updateSelectedSticker((s) => ({ ...s, rot: s.rot - 15 }))
+              }
+            >
+              <RotateCcw />
+            </button>
+            <button
+              type="button"
+              aria-label="오른쪽으로 기울이기"
+              onClick={() =>
+                updateSelectedSticker((s) => ({ ...s, rot: s.rot + 15 }))
+              }
+            >
+              <RotateCw />
+            </button>
+            <button
+              type="button"
+              aria-label="좌우 반전"
+              onClick={() =>
+                updateSelectedSticker((s) => ({ ...s, flip: !s.flip }))
+              }
+            >
+              <FlipHorizontal2 />
+            </button>
+            <button
+              type="button"
+              aria-label="선택 스티커 삭제"
+              onClick={removeSelectedSticker}
+            >
+              <Trash2 />
+            </button>
           </div>
-          <div className="studio-sticker-grid">
-            {stickerPack === "profile" && hasProfileTraits ? (
-              profileStickerItems.map((item) => (
-                <button
-                  key={`profile-${item.name}`}
-                  type="button"
-                  className={
-                    "sticker-pick" + (item.name === "original" ? " featured" : "")
-                  }
-                  onClick={() => addSticker("profile", item.name)}
-                >
-                  <svg viewBox="0 0 430 430" aria-hidden="true">
-                    <image
-                      href={item.href}
-                      x="0"
-                      y="0"
-                      width="430"
-                      height="430"
-                    />
-                  </svg>
-                  <span>{item.label}</span>
-                </button>
-              ))
-            ) : (
+        )}
+
+        {tool && (
+          <div
+            className="studio-tray"
+            role="group"
+            aria-label={STUDIO_TOOLS.find((t) => t.id === tool).label}
+          >
+            {tool === "sticker" && (
               <>
-                {stickerPack === "winter" && pinStickerUrl && (
-                  <button
-                    key="pin-profile"
-                    type="button"
-                    className="sticker-pick featured"
-                    onClick={() => addSticker("pin", "profile")}
-                  >
-                    <svg viewBox="0 0 128 128" aria-hidden="true">
-                      <image
-                        href={pinStickerUrl}
-                        x="0"
-                        y="0"
-                        width="128"
-                        height="128"
-                      />
-                    </svg>
-                    <span>이 눈사람</span>
-                  </button>
-                )}
-                {(() => {
-                  const baseList = STICKER_PACKS[stickerPack];
-                  const isOwnPack =
-                    (isSummer && stickerPack === "summer") ||
-                    (!isSummer && !hasProfileTraits && !pinStickerUrl && stickerPack === "winter");
-                  const ordered = isOwnPack
-                    ? [
-                        ...baseList.filter((i) => i.name === activeProfileMood),
-                        ...baseList.filter((i) => i.name !== activeProfileMood),
-                      ]
-                    : baseList;
-                  return ordered.map((item, idx) => {
-                    const isFeatured = isOwnPack && idx === 0;
-                    return (
+                <div className="studio-tray-bar">
+                  <div className="studio-pack-tabs" role="group" aria-label="스티커 종류">
+                    {hasProfileTraits && (
                       <button
-                        key={`${stickerPack}-${item.name}`}
                         type="button"
-                        className={"sticker-pick" + (isFeatured ? " featured" : "")}
-                        onClick={() => addSticker(stickerPack, item.name)}
+                        className={stickerPack === "profile" ? "selected" : ""}
+                        onClick={() => setStickerPack("profile")}
                       >
-                        {stickerPack === "summer" ? (
-                          <svg viewBox="0 0 470 470" aria-hidden="true">
-                            <image
-                              href={`/sand/${item.name}.svg`}
-                              x="0"
-                              y="0"
-                              width="470"
-                              height="470"
-                            />
-                            <g
-                              transform="translate(20 60)"
-                              dangerouslySetInnerHTML={{
-                                __html: noseSvg(item.name, sandNose),
-                              }}
-                            />
-                          </svg>
-                        ) : (
-                          <svg viewBox="0 0 430 430" aria-hidden="true">
-                            <image
-                              href={`/character/${item.name}.svg`}
-                              x="0"
-                              y="0"
-                              width="430"
-                              height="430"
-                            />
-                          </svg>
-                        )}
-                        <span>
-                          {isFeatured
-                            ? isSummer
-                              ? "이 모래성"
-                              : "이 눈사람"
-                            : item.label}
-                        </span>
+                        이 눈사람
                       </button>
-                    );
-                  });
-                })()}
+                    )}
+                    <button
+                      type="button"
+                      className={stickerPack === "winter" ? "selected" : ""}
+                      onClick={() => setStickerPack("winter")}
+                    >
+                      {hasProfileTraits ? "기본 눈사람" : "눈사람"}
+                    </button>
+                    <button
+                      type="button"
+                      className={stickerPack === "summer" ? "selected" : ""}
+                      onClick={() => setStickerPack("summer")}
+                    >
+                      {isSummer ? "이 모래성" : "모래성"}
+                    </button>
+                  </div>
+                  {stickers.length > 0 && (
+                    <button
+                      type="button"
+                      className="sticker-clear-all"
+                      onClick={() => {
+                        liveStickersRef.current = [];
+                        liveSelectedRef.current = null;
+                        setStickers([]);
+                        setSelectedStickerId(null);
+                        schedulePaint();
+                      }}
+                    >
+                      스티커 비우기
+                    </button>
+                  )}
+                </div>
+                <div className="studio-sticker-grid">
+                  {stickerPack === "profile" && hasProfileTraits ? (
+                    profileStickerItems.map((item) => (
+                      <button
+                        key={`profile-${item.name}`}
+                        type="button"
+                        className={
+                          "sticker-pick" + (item.name === "original" ? " featured" : "")
+                        }
+                        onClick={() => addSticker("profile", item.name)}
+                      >
+                        <svg viewBox="0 0 430 430" aria-hidden="true">
+                          <image
+                            href={item.href}
+                            x="0"
+                            y="0"
+                            width="430"
+                            height="430"
+                          />
+                        </svg>
+                        <span>{item.label}</span>
+                      </button>
+                    ))
+                  ) : (
+                    <>
+                      {stickerPack === "winter" && pinStickerUrl && (
+                        <button
+                          key="pin-profile"
+                          type="button"
+                          className="sticker-pick featured"
+                          onClick={() => addSticker("pin", "profile")}
+                        >
+                          <svg viewBox="0 0 128 128" aria-hidden="true">
+                            <image
+                              href={pinStickerUrl}
+                              x="0"
+                              y="0"
+                              width="128"
+                              height="128"
+                            />
+                          </svg>
+                          <span>이 눈사람</span>
+                        </button>
+                      )}
+                      {(() => {
+                        const baseList = STICKER_PACKS[stickerPack];
+                        const isOwnPack =
+                          (isSummer && stickerPack === "summer") ||
+                          (!isSummer && !hasProfileTraits && !pinStickerUrl && stickerPack === "winter");
+                        const ordered = isOwnPack
+                          ? [
+                              ...baseList.filter((i) => i.name === activeProfileMood),
+                              ...baseList.filter((i) => i.name !== activeProfileMood),
+                            ]
+                          : baseList;
+                        return ordered.map((item, idx) => {
+                          const isFeatured = isOwnPack && idx === 0;
+                          return (
+                            <button
+                              key={`${stickerPack}-${item.name}`}
+                              type="button"
+                              className={"sticker-pick" + (isFeatured ? " featured" : "")}
+                              onClick={() => addSticker(stickerPack, item.name)}
+                            >
+                              {stickerPack === "summer" ? (
+                                <svg viewBox="0 0 470 470" aria-hidden="true">
+                                  <image
+                                    href={`/sand/${item.name}.svg`}
+                                    x="0"
+                                    y="0"
+                                    width="470"
+                                    height="470"
+                                  />
+                                  <g
+                                    transform="translate(20 60)"
+                                    dangerouslySetInnerHTML={{
+                                      __html: noseSvg(item.name, sandNose),
+                                    }}
+                                  />
+                                </svg>
+                              ) : (
+                                <svg viewBox="0 0 430 430" aria-hidden="true">
+                                  <image
+                                    href={`/character/${item.name}.svg`}
+                                    x="0"
+                                    y="0"
+                                    width="430"
+                                    height="430"
+                                  />
+                                </svg>
+                              )}
+                              <span>
+                                {isFeatured
+                                  ? isSummer
+                                    ? "이 모래성"
+                                    : "이 눈사람"
+                                  : item.label}
+                              </span>
+                            </button>
+                          );
+                        });
+                      })()}
+                    </>
+                  )}
+                </div>
               </>
             )}
-          </div>
-          {selectedSticker && (
-            <div className="sticker-edit-bar">
-              <span>선택한 스티커</span>
-              <div className="sticker-edit-btns">
-                <button
-                  type="button"
-                  aria-label="스티커 작게"
-                  onClick={() =>
-                    updateSelectedSticker((s) => ({
-                      ...s,
-                      size: Math.max(84, s.size - 24),
-                    }))
-                  }
-                >
-                  <ZoomOut />
-                </button>
-                <button
-                  type="button"
-                  aria-label="스티커 크게"
-                  onClick={() =>
-                    updateSelectedSticker((s) => ({
-                      ...s,
-                      size: Math.min(280, s.size + 24),
-                    }))
-                  }
-                >
-                  <ZoomIn />
-                </button>
-                <button
-                  type="button"
-                  aria-label="왼쪽으로 기울이기"
-                  onClick={() =>
-                    updateSelectedSticker((s) => ({ ...s, rot: s.rot - 15 }))
-                  }
-                >
-                  <RotateCcw />
-                </button>
-                <button
-                  type="button"
-                  aria-label="오른쪽으로 기울이기"
-                  onClick={() =>
-                    updateSelectedSticker((s) => ({ ...s, rot: s.rot + 15 }))
-                  }
-                >
-                  <RotateCw />
-                </button>
-                <button
-                  type="button"
-                  aria-label="좌우 반전"
-                  onClick={() =>
-                    updateSelectedSticker((s) => ({ ...s, flip: !s.flip }))
-                  }
-                >
-                  <FlipHorizontal2 />
-                </button>
-                <button
-                  type="button"
-                  aria-label="선택 스티커 삭제"
-                  onClick={removeSelectedSticker}
-                >
-                  <Trash2 />
-                </button>
+            {tool === "pen" && (
+              <div className="studio-pen-bar">
+                <div className="pen-colors">
+                  {PEN_COLORS.map((c) => (
+                    <button
+                      key={c.id}
+                      type="button"
+                      aria-label={c.label + " 펜"}
+                      className={"pen-dot" + (penColor === c.color ? " active" : "")}
+                      style={{ background: c.color }}
+                      onClick={() => setPenColor(c.color)}
+                    />
+                  ))}
+                </div>
+                <div className="pen-actions">
+                  {PEN_SIZES.map((s) => (
+                    <button
+                      key={s.id}
+                      type="button"
+                      className={penSize === s.size ? "selected" : ""}
+                      onClick={() => setPenSize(s.size)}
+                    >
+                      {s.label}
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    aria-label="그린 그림 모두 지우기"
+                    disabled={!strokes.length}
+                    onClick={() => setStrokes([])}
+                  >
+                    <Trash2 />
+                  </button>
+                </div>
               </div>
-            </div>
-          )}
-          {stickers.length > 0 && (
-            <div className="sticker-footer">
-              <small>붙인 스티커 {stickers.length}개 · 사진 위에서 드래그해 옮기세요</small>
-              <button
-                type="button"
-                className="sticker-clear-all"
-                onClick={() => {
-                  liveStickersRef.current = [];
-                  liveSelectedRef.current = null;
-                  setStickers([]);
-                  setSelectedStickerId(null);
-                  schedulePaint();
-                }}
-              >
-                스티커 비우기
-              </button>
-            </div>
-          )}
-        </div>
-
-        <div className="studio-row">
-          <span className="studio-label">
-            <Sparkles /> 마스킹 테이프
-          </span>
-          <div className="studio-pills">
-            {tapes.map((t) => (
-              <button
-                key={t.id}
-                type="button"
-                className={tape === t.id ? "selected" : ""}
-                onClick={() => setTape(t.id)}
-              >
-                {t.label}
-              </button>
-            ))}
+            )}
+            {tool === "memo" && (
+              <input
+                className="studio-memo"
+                aria-label="소개 한 줄"
+                maxLength={40}
+                placeholder={say("눈사람 소개나 한마디를 적어 보세요")}
+                value={memo}
+                onChange={(e) => setMemo(e.target.value)}
+              />
+            )}
+            {tool === "tape" && (
+              <>
+                <div className="studio-pills">
+                  {tapes.map((t) => (
+                    <button
+                      key={t.id}
+                      type="button"
+                      className={tape === t.id ? "selected" : ""}
+                      onClick={() => setTape(t.id)}
+                    >
+                      {t.label}
+                    </button>
+                  ))}
+                </div>
+                {tape !== "none" && (
+                  <div className="studio-pills sub">
+                    {TAPE_PLACES.map((pl) => (
+                      <button
+                        key={pl.id}
+                        type="button"
+                        className={tapePlace === pl.id ? "selected" : ""}
+                        onClick={() => setTapePlace(pl.id)}
+                      >
+                        {pl.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </>
+            )}
+            {tool === "bg" && (
+              <div className="studio-pills">
+                {backgrounds.map((b) => (
+                  <button
+                    key={b.id}
+                    type="button"
+                    className={bg === b.id ? "selected" : ""}
+                    onClick={() => setBg(b.id)}
+                  >
+                    <i className="bg-swatch" style={{ background: b.color }} />
+                    {b.label}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
-          {tape !== "none" && (
-            <div className="studio-pills sub">
-              {TAPE_PLACES.map((pl) => (
-                <button
-                  key={pl.id}
-                  type="button"
-                  className={tapePlace === pl.id ? "selected" : ""}
-                  onClick={() => setTapePlace(pl.id)}
-                >
-                  {pl.label}
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-
-        <div className="studio-row">
-          <span className="studio-label">마커 펜 그리기</span>
-          <div className="studio-pen-bar">
-            <div className="pen-colors">
-              {PEN_COLORS.map((c) => (
-                <button
-                  key={c.id}
-                  type="button"
-                  aria-label={c.label + " 펜"}
-                  className={"pen-dot" + (penColor === c.color ? " active" : "")}
-                  style={{ background: c.color }}
-                  onClick={() => setPenColor(c.color)}
-                />
-              ))}
-            </div>
-            <div className="pen-actions">
-              {PEN_SIZES.map((s) => (
-                <button
-                  key={s.id}
-                  type="button"
-                  className={penSize === s.size ? "selected" : ""}
-                  onClick={() => setPenSize(s.size)}
-                >
-                  {s.label}
-                </button>
-              ))}
-              <button
-                type="button"
-                aria-label="실행 취소"
-                disabled={!strokes.length}
-                onClick={() => setStrokes((prev) => prev.slice(0, -1))}
-              >
-                <Undo2 />
-              </button>
-              <button
-                type="button"
-                aria-label="그린 그림 모두 지우기"
-                disabled={!strokes.length}
-                onClick={() => setStrokes([])}
-              >
-                <Trash2 />
-              </button>
-            </div>
-          </div>
-        </div>
-
-        <div className="studio-row">
-          <span className="studio-label">배경색</span>
-          <div className="studio-pills">
-            {backgrounds.map((b) => (
-              <button
-                key={b.id}
-                type="button"
-                className={bg === b.id ? "selected" : ""}
-                onClick={() => setBg(b.id)}
-              >
-                <i className="bg-swatch" style={{ background: b.color }} />
-                {b.label}
-              </button>
-            ))}
-          </div>
-        </div>
+        )}
       </div>
 
       <div className="studio-share-box">
