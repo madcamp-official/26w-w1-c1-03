@@ -621,6 +621,12 @@ function Village({ initialId, change, travel }) {
         if (!live) return;
         user(current);
         setAccountError(false);
+        if (!current.name && pageRef.current === 3) {
+          go(0);
+          if (location.pathname + location.search !== "/") {
+            history.replaceState(null, "", "/");
+          }
+        }
         if (!restored.current && pendingCamera() && location.pathname === "/") {
           restored.current = true;
           if (current.name) {
@@ -960,7 +966,13 @@ function Village({ initialId, change, travel }) {
           </h2>
           {page === 3 && (
             <button
-              onClick={() => api("/logout", {}).then(() => location.reload())}
+              onClick={() =>
+                api("/logout", {}).then(() => {
+                  clearFeedCache();
+                  history.replaceState(null, "", "/");
+                  location.reload();
+                })
+              }
             >
               로그아웃
             </button>

@@ -4834,7 +4834,7 @@ form.line button {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  margin: 0 0 10px;
+  margin: 12px 0;
 }
 
 .place-search-row {
