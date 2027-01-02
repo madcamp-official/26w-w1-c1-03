@@ -24,7 +24,9 @@ function isKakaoInApp() {
 
 function isMobileDevice() {
   if (typeof navigator === "undefined") return false;
-  return /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || "");
+  const ua = navigator.userAgent || "";
+  const isIpad = /Macintosh/i.test(ua) && (navigator.maxTouchPoints || 0) > 1;
+  return /Android|iPhone|iPad|iPod/i.test(ua) || isIpad;
 }
 
 export default function ShareActions({
@@ -42,6 +44,7 @@ export default function ShareActions({
 }: Props) {
   const [readyFile, setReadyFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
+  const [showIgOpen, setShowIgOpen] = useState(false);
   const [status, setStatus] = useState(
     viaInstagram
       ? "외부 브라우저로 열렸어요! 아래 버튼으로 인스타그램 스토리·DM에 바로 보내세요."
@@ -71,8 +74,15 @@ export default function ShareActions({
   async function shareToInstagram() {
     setBusy(true);
     setStatus("");
+    setShowIgOpen(false);
     try {
-      // 1. 카톡 인앱 브라우저는 파일 공유를 막으므로 크롬/사파리 외부 브라우저로 바로 전환
+      // 1. 이미 준비된 이미지 파일이 있으면 await 없이 OS 공유 시트를 즉시 호출해 사용자 제스처를 유지합니다.
+      if (readyFile && navigator.canShare?.({ files: [readyFile] })) {
+        await navigator.share({ files: [readyFile] });
+        return;
+      }
+
+      // 2. 카톡 인앱 브라우저는 파일 공유를 막으므로 크롬/사파리 외부 브라우저로 바로 전환
       if (isKakaoInApp()) {
         const target = `${window.location.origin}/share/${code}?via=ig`;
         setStatus("외부 브라우저(크롬·사파리)로 여는 중…");
@@ -80,8 +90,7 @@ export default function ShareActions({
         return;
       }
 
-      // 2. Chrome(안드로이드) · Safari(iOS) 등: 실제 폴라로이드 이미지 파일로 OS 공유 시트 열기
-      //    -> 인스타그램 '스토리' / '채팅(DM)' / '피드' 선택 시 이미지가 바로 전달됩니다.
+      // 3. 아직 파일이 준비 안 된 경우 즉시 내려받아 파일 공유 재시도
       let file = readyFile;
       if (!file) {
         const res = await fetch(imgSrc);
@@ -101,7 +110,7 @@ export default function ShareActions({
         return;
       }
 
-      // 3. 파일 공유 미지원 모바일 브라우저: 링크 공유 시트라도 열어 DM 전송 지원
+      // 4. 파일 공유 미지원 모바일 브라우저: 링크 공유 시트라도 열어 DM/카톡 전송 지원
       if (isMobileDevice() && navigator.share) {
         await navigator.share({
           title: `${name} · ${brand}`,
@@ -111,7 +120,7 @@ export default function ShareActions({
         return;
       }
 
-      // 4. PC / 데스크톱: 클립보드 이미지 복사 또는 저장 안내
+      // 5. PC / 데스크톱: 클립보드 이미지 복사 또는 저장 안내 + 인스타그램 DM 바로가기
       if (file && navigator.clipboard?.write && typeof ClipboardItem !== "undefined") {
         try {
           const img = await createImageBitmap(file);
@@ -127,8 +136,9 @@ export default function ShareActions({
             await navigator.clipboard.write([
               new ClipboardItem({ "image/png": pngBlob }),
             ]);
+            setShowIgOpen(true);
             setStatus(
-              "폴라로이드 이미지를 복사했어요! 인스타그램 DM 창에 붙여넣기(Ctrl+V)하세요.",
+              "폴라로이드 이미지를 복사했어요! 아래 버튼으로 인스타그램 DM을 열어 붙여넣기(Ctrl+V)하세요.",
             );
             return;
           }
@@ -141,6 +151,7 @@ export default function ShareActions({
       a.href = downloadSrc;
       a.download = downloadName;
       a.click();
+      setShowIgOpen(true);
       setStatus(
         "폴라로이드 사진을 저장했어요! 인스타그램 스토리나 DM에서 사진첩을 열어 올려보세요.",
       );
@@ -193,15 +204,15 @@ export default function ShareActions({
           <circle cx="12" cy="12" r="4" />
           <circle cx="17.5" cy="6.5" r="1.2" fill="currentColor" stroke="none" />
         </svg>
-        인스타그램 스토리 · DM으로 보내기
+        폴라로이드 바로 공유 (인스타 · 카톡)
       </button>
 
       {status && (
-        <p
+        <div
           role="status"
           style={{
             margin: 0,
-            padding: "9px 12px",
+            padding: "10px 12px",
             background: isSummer ? "#e3f7fa" : "#eef8fa",
             border: "1.5px solid #1b1a1c",
             borderRadius: 12,
@@ -210,10 +221,38 @@ export default function ShareActions({
             color: "#1b1a1c",
             textAlign: "center",
             lineHeight: 1.45,
+            display: "flex",
+            flexDirection: "column",
+            alignItems: "center",
+            gap: 8,
           }}
         >
-          {status}
-        </p>
+          <span>{status}</span>
+          {showIgOpen && (
+            <a
+              href="https://www.instagram.com/direct/inbox/"
+              target="_blank"
+              rel="noreferrer"
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                justifyContent: "center",
+                padding: "7px 14px",
+                background:
+                  "linear-gradient(135deg, #f9ce34 0%, #ee2a7b 55%, #6228d7 100%)",
+                color: "#ffffff",
+                border: "2px solid #1b1a1c",
+                borderRadius: 999,
+                boxShadow: "0 2px 0 #1b1a1c",
+                fontSize: 12.5,
+                fontWeight: 800,
+                textDecoration: "none",
+              }}
+            >
+              인스타그램 DM 열기 ↗
+            </a>
+          )}
+        </div>
       )}
 
       <div

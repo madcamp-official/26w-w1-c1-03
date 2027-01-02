@@ -385,6 +385,27 @@ function postUrl(id) {
   return location.origin + "/post/" + id;
 }
 
+function dataUrlToBlob(dataUrl) {
+  const [head, body] = dataUrl.split(",");
+  const mime = /data:([^;]+)/.exec(head)?.[1] || "image/jpeg";
+  const bin = atob(body);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return new Blob([bytes], { type: mime });
+}
+
+function getShareEnv() {
+  if (typeof navigator === "undefined") {
+    return { isMobile: false, isKakaoInApp: false, canNativeShare: false };
+  }
+  const ua = navigator.userAgent || "";
+  const isIpad = /Macintosh/i.test(ua) && (navigator.maxTouchPoints || 0) > 1;
+  const isMobile = /Android|iPhone|iPad|iPod/i.test(ua) || isIpad;
+  const isKakaoInApp = /KAKAOTALK/i.test(ua);
+  const canNativeShare = typeof navigator.share === "function";
+  return { isMobile, isKakaoInApp, canNativeShare };
+}
+
 export default function ShareStudio({
   p,
   estimate,
@@ -438,8 +459,17 @@ export default function ShareStudio({
   const [strokes, setStrokes] = useState([]);
   const [busy, setBusy] = useState(false);
   const [shareSheet, setShareSheet] = useState(null);
+  const [igGuide, setIgGuide] = useState("");
   const [copied, setCopied] = useState(false);
-  const canNativeShare = typeof navigator !== "undefined" && !!navigator.share;
+  const { isMobile, isKakaoInApp, canNativeShare } = getShareEnv();
+  const canInstantMobileShare = isMobile && canNativeShare;
+
+  // 카카오 공유 버튼 클릭 시 팝업 차단을 막기 위해 SDK를 미리 불러둡니다.
+  useEffect(() => {
+    if (kakaoKey) {
+      loadKakaoSdk(kakaoKey).catch(() => {});
+    }
+  }, [kakaoKey]);
 
   // 눈사람/모래성 사진 또는 SVG 일러스트를 캔버스용 이미지로 로드
   useEffect(() => {
@@ -905,8 +935,58 @@ export default function ShareStudio({
     return blob;
   }
 
+  function buildPolaroidFileSync() {
+    render(true);
+    const canvas = canvasRef.current;
+    const jpegUrl = canvas.toDataURL("image/jpeg", 0.92);
+    render(false);
+    const jpegBlob = dataUrlToBlob(jpegUrl);
+    return new File([jpegBlob], `${filePrefix}-${p.id}.jpg`, {
+      type: "image/jpeg",
+    });
+  }
+
+  async function shareDirectlyOnMobile() {
+    const title = `${p.name} · ${appName}`;
+    const desc =
+      memo.trim() ||
+      `${p.area ? `${p.area}에서 만난 ` : ""}${say("눈사람")} '${p.name}'`;
+
+    // 1. 모바일 브라우저(iOS Safari / Android Chrome 등)에서는
+    //    await 없이 동기적으로 파일을 만들어 OS 공유 시트를 즉시 엽니다.
+    //    (카톡·인스타 스토리/DM·메시지·사진 저장을 바로 선택 가능)
+    try {
+      const file = buildPolaroidFileSync();
+      if (navigator.canShare?.({ files: [file] })) {
+        await navigator.share({ files: [file] });
+        return;
+      }
+    } catch (e) {
+      if (e?.name === "AbortError") return;
+      // 파일 공유가 거절/미지원인 경우 아래 폴백 진행
+    }
+
+    // 2. 파일 공유가 안 되는 모바일 웹뷰(카톡 인앱 브라우저 제외)는 링크라도 바로 공유
+    if (!isKakaoInApp && typeof navigator.share === "function") {
+      try {
+        await navigator.share({
+          title,
+          text: desc,
+          url: postUrl(p.id),
+        });
+        return;
+      } catch (e) {
+        if (e?.name === "AbortError") return;
+      }
+    }
+
+    // 3. 카톡 인앱 브라우저 등 OS 공유 시트 미지원 환경은 전용 공유 시트로 폴백
+    await openShareSheet();
+  }
+
   async function openShareSheet() {
     setBusy(true);
+    setIgGuide("");
     try {
       render(true);
       const canvas = canvasRef.current;
@@ -943,8 +1023,40 @@ export default function ShareStudio({
         // 오프라인/일시 오류 시 기본 게시물 링크로 폴백
       }
 
+      const finalJpeg = jpegBlob || blob;
       setCopied(false);
-      setShareSheet({ url, imageUrl, previewUrl, blob, jpegBlob: jpegBlob || blob });
+      setShareSheet({
+        url,
+        imageUrl,
+        kakaoImageUrl: "",
+        previewUrl,
+        blob,
+        jpegBlob: finalJpeg,
+      });
+
+      // 카카오톡 버튼 클릭 시 대기/팝업 차단이 없도록 이미지를 백그라운드에서 미리 업로드합니다.
+      if (kakaoKey) {
+        loadKakaoSdk(kakaoKey)
+          .then((Kakao) => {
+            const file = new File([finalJpeg], `${filePrefix}-${p.id}.jpg`, {
+              type: "image/jpeg",
+            });
+            return Kakao.Share.uploadImage({ file: [file] });
+          })
+          .then((uploaded) => {
+            const cdnUrl = uploaded?.infos?.original?.url;
+            if (cdnUrl) {
+              setShareSheet((cur) =>
+                cur && cur.url === url
+                  ? { ...cur, kakaoImageUrl: cdnUrl }
+                  : cur,
+              );
+            }
+          })
+          .catch(() => {
+            // 서버 공개 이미지 URL(/api/photo/share/<code>)로 폴백
+          });
+      }
     } catch (e) {
       toast(e?.message || "공유 카드를 만들지 못했어요.", "error");
     } finally {
@@ -952,54 +1064,82 @@ export default function ShareStudio({
     }
   }
 
+  function buildKakaoPayload(sheet, imageUrl) {
+    return {
+      objectType: "feed",
+      content: {
+        title: p.name,
+        description:
+          memo.trim() ||
+          (p.area ? `${p.area}의 ${say("눈사람")}` : say("우리 동네 눈사람")),
+        imageUrl,
+        imageWidth: CANVAS_W,
+        imageHeight: CANVAS_H,
+        link: {
+          mobileWebUrl: sheet.url,
+          webUrl: sheet.url,
+        },
+      },
+      buttons: [
+        {
+          title: "폴라로이드 보기 · 저장",
+          link: {
+            mobileWebUrl: sheet.url,
+            webUrl: sheet.url,
+          },
+        },
+      ],
+    };
+  }
+
   async function shareKakao(sheet) {
+    // SDK와 HTTPS 이미지가 이미 준비돼 있으면 await 없이 즉시 호출해 팝업 차단을 방지합니다.
+    const readyImageUrl =
+      sheet.kakaoImageUrl ||
+      (sheet.imageUrl?.startsWith("https://") ? sheet.imageUrl : "");
+    if (window.Kakao?.isInitialized?.() && readyImageUrl) {
+      try {
+        window.Kakao.Share.sendDefault(buildKakaoPayload(sheet, readyImageUrl));
+        return;
+      } catch (e) {
+        toast(
+          e?.msg ||
+            e?.message ||
+            "카카오톡을 열지 못했어요. 링크 복사나 PNG 저장을 이용해 주세요.",
+          "error",
+        );
+        return;
+      }
+    }
+
     setBusy(true);
     try {
       const Kakao = await loadKakaoSdk(kakaoKey);
-      const shareUrl = sheet.url;
-      let imageUrl = sheet.imageUrl;
-      try {
-        const file = new File([sheet.blob], `${filePrefix}-${p.id}.png`, {
-          type: "image/png",
-        });
-        const uploaded = await Kakao.Share.uploadImage({ file: [file] });
-        if (uploaded?.infos?.original?.url) {
-          imageUrl = uploaded.infos.original.url;
+      let imageUrl = sheet.kakaoImageUrl || sheet.imageUrl;
+      if (!sheet.kakaoImageUrl) {
+        try {
+          const file = new File(
+            [sheet.jpegBlob || sheet.blob],
+            `${filePrefix}-${p.id}.jpg`,
+            { type: "image/jpeg" },
+          );
+          const uploaded = await Kakao.Share.uploadImage({ file: [file] });
+          if (uploaded?.infos?.original?.url) {
+            imageUrl = uploaded.infos.original.url;
+          }
+        } catch {
+          // 서버 스냅샷 이미지 URL 폴백
         }
-      } catch {
-        // 서버 스냅샷 이미지 URL 폴백
       }
       if (!imageUrl) {
         throw new Error("카카오 공유 이미지를 준비하지 못했어요.");
       }
-      Kakao.Share.sendDefault({
-        objectType: "feed",
-        content: {
-          title: p.name,
-          description:
-            memo.trim() ||
-            (p.area ? `${p.area}의 ${say("눈사람")}` : say("우리 동네 눈사람")),
-          imageUrl,
-          imageWidth: CANVAS_W,
-          imageHeight: CANVAS_H,
-          link: {
-            mobileWebUrl: shareUrl,
-            webUrl: shareUrl,
-          },
-        },
-        buttons: [
-          {
-            title: "폴라로이드 보기 · 저장",
-            link: {
-              mobileWebUrl: shareUrl,
-              webUrl: shareUrl,
-            },
-          },
-        ],
-      });
+      Kakao.Share.sendDefault(buildKakaoPayload(sheet, imageUrl));
     } catch (e) {
       toast(
-        e?.message || "카카오톡을 열지 못했어요. 링크 복사나 PNG 저장을 이용해 주세요.",
+        e?.msg ||
+          e?.message ||
+          "카카오톡을 열지 못했어요. 링크 복사나 PNG 저장을 이용해 주세요.",
         "error",
       );
     } finally {
@@ -1009,10 +1149,9 @@ export default function ShareStudio({
 
   async function sharePhotoFile(sheet, { forInstagram = false } = {}) {
     setBusy(true);
+    setIgGuide("");
     try {
-      const ua = typeof navigator !== "undefined" ? navigator.userAgent || "" : "";
-      const isKakaoInApp = /KAKAOTALK/i.test(ua);
-      const isMobile = /Android|iPhone|iPad|iPod/i.test(ua);
+      const env = getShareEnv();
 
       // 인스타그램 스토리·DM 호환성이 가장 높은 JPEG 파일 우선 생성 (폴백: PNG)
       const shareBlob = forInstagram && sheet.jpegBlob ? sheet.jpegBlob : sheet.blob;
@@ -1036,7 +1175,7 @@ export default function ShareStudio({
 
       // 2. 카톡 인앱 브라우저는 파일 공유를 차단하고 다운로드 경고를 띄우므로,
       //    저장된 /share/[code]?via=ig 페이지를 크롬/사파리 외부 브라우저로 바로 열어 인스타 스토리·DM 연결
-      if (forInstagram && isKakaoInApp && sheet.url.includes("/share/")) {
+      if (forInstagram && env.isKakaoInApp && sheet.url.includes("/share/")) {
         const sep = sheet.url.includes("?") ? "&" : "?";
         const target = `${sheet.url}${sep}via=ig`;
         toast("크롬·사파리로 열어 인스타그램 스토리·DM으로 연결할게요!", "ok");
@@ -1045,22 +1184,22 @@ export default function ShareStudio({
       }
 
       // 3. 그 외 모바일 브라우저: OS 공유 시트로 링크 공유(인스타 DM 등 선택 가능)
-      if (isMobile && navigator.share) {
+      if (env.isMobile && navigator.share) {
         await navigator.share({ title, text: desc, url: sheet.url });
         return;
       }
 
-      // 4. 데스크톱(Windows/macOS): 클립보드 이미지 복사 우선 (실패 시 PNG 저장)
+      // 4. 데스크톱(Windows/macOS): 클립보드 이미지 복사 우선 + 인스타그램 DM 바로가기 안내 표시
       if (forInstagram) {
         if (navigator.clipboard?.write && typeof ClipboardItem !== "undefined") {
           try {
             await navigator.clipboard.write([
               new ClipboardItem({ "image/png": sheet.blob }),
             ]);
-            toast(
-              "폴라로이드 이미지를 복사했어요! 인스타그램 DM에 바로 붙여넣기(Ctrl+V)하세요.",
-              "ok",
+            setIgGuide(
+              "폴라로이드 이미지를 복사했어요! 아래 버튼으로 인스타그램 DM을 열어 바로 붙여넣기(Ctrl+V)하세요.",
             );
+            toast("이미지를 복사했어요! 인스타그램 DM에 붙여넣어 보세요.", "ok");
             return;
           } catch {
             // 아래 다운로드로 폴백
@@ -1071,10 +1210,10 @@ export default function ShareStudio({
         a.download = `${filePrefix}-${p.id}.png`;
         a.click();
         setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-        toast(
-          "폴라로이드 사진을 저장했어요! 인스타그램 스토리나 DM에서 사진첩으로 올려보세요.",
-          "ok",
+        setIgGuide(
+          "폴라로이드 사진을 저장했어요! 아래 버튼으로 인스타그램을 열어 사진첩에서 올려보세요.",
         );
+        toast("폴라로이드 사진을 저장했어요!", "ok");
         return;
       }
 
@@ -1316,6 +1455,29 @@ export default function ShareStudio({
             </button>
           )}
         </div>
+
+        {igGuide && (
+          <div className="sheet-ig-guide" role="status">
+            <p>{igGuide}</p>
+            <div className="sheet-ig-actions">
+              <a
+                href="https://www.instagram.com/direct/inbox/"
+                target="_blank"
+                rel="noreferrer"
+                className="sheet-ig-open"
+              >
+                인스타그램 DM 열기 ↗
+              </a>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => downloadImage(shareSheet.blob)}
+              >
+                PNG 저장
+              </button>
+            </div>
+          </div>
+        )}
 
         <div className="sheet-footer-actions">
           {canNativeShare ? (
@@ -1713,12 +1875,25 @@ export default function ShareStudio({
           type="button"
           className="primary studio-share-main"
           disabled={busy}
-          onClick={openShareSheet}
+          onClick={canInstantMobileShare ? shareDirectlyOnMobile : openShareSheet}
         >
           <Share2 />
-          {busy ? "공유 링크 만드는 중…" : "공유하기 (링크 · 카톡 · SNS)"}
+          {busy
+            ? "공유 준비 중…"
+            : canInstantMobileShare
+              ? "바로 공유하기 (카톡 · 인스타 · 앱 선택)"
+              : "공유하기 (링크 · 카톡 · SNS)"}
         </button>
-        <div className="studio-share-sub">
+        <div
+          className={
+            "studio-share-sub" + (canInstantMobileShare ? " two-cols" : "")
+          }
+        >
+          {canInstantMobileShare && (
+            <button type="button" disabled={busy} onClick={openShareSheet}>
+              링크 · 카톡 카드
+            </button>
+          )}
           <button type="button" disabled={busy} onClick={() => downloadImage()}>
             <Download />
             PNG 저장
