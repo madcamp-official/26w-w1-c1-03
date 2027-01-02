@@ -1,5 +1,6 @@
 import { base, check, checkRateLimit, failure, json, readSession } from "./core.mjs";
 import { checkAiServiceHealth, isAiServiceConfigured } from "./ai-client.mjs";
+import { getTideDiagnostics } from "../src/lib/tide.mjs";
 import { handleAuthGet, handleAuthWrite } from "./routes/auth.mjs";
 import { handlePhotoGet } from "./routes/photos.mjs";
 import { handleSharesGet, handleSharesWrite } from "./routes/shares.mjs";
@@ -18,11 +19,13 @@ export async function handleApi(req) {
       (pathname === "/health" || pathname === "/api/health")
     ) {
       const aiHealthy = await checkAiServiceHealth();
+      const { lastMarineError } = getTideDiagnostics();
       return json({
         ok: true,
         service: "snowlog-api",
         aiConfigured: isAiServiceConfigured(),
         aiService: aiHealthy,
+        tideError: lastMarineError,
         uptime: Math.round(process.uptime()),
       });
     }

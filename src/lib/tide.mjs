@@ -1,8 +1,104 @@
 // 바닷물 높이를 읽고, 모래성에 물이 닿을 시간을 계산합니다.
+import dns from "node:dns";
+import https from "node:https";
+
+try {
+  dns.setDefaultResultOrder("ipv4first");
+} catch {
+  // 구버전 런타임에서는 무시합니다.
+}
+
 const min = 60000,
   hour = 60 * min,
   day = 24 * hour;
 const STEP = 10 * min;
+
+let lastMarineError = null;
+export const getTideDiagnostics = () => ({ lastMarineError });
+
+// Linux VM 등에서 IPv6(AAAA) 라우팅이 막혀 undici fetch가 실패할 때 IPv4로 직접 요청합니다.
+function httpsRequestV4(url, timeoutMs = 8000) {
+  return new Promise((resolve, reject) => {
+    const req = https.get(
+      url,
+      {
+        family: 4,
+        timeout: timeoutMs,
+        headers: {
+          Accept: "application/json",
+          "User-Agent": "Snowlog/1.0",
+        },
+      },
+      (res) => {
+        const chunks = [];
+        res.on("data", (chunk) => chunks.push(chunk));
+        res.on("end", () => {
+          const text = Buffer.concat(chunks).toString("utf8");
+          const status = res.statusCode || 500;
+          resolve({
+            ok: status >= 200 && status < 300,
+            status,
+            json: async () => JSON.parse(text),
+            text: async () => text,
+          });
+        });
+      },
+    );
+    req.on("timeout", () => {
+      req.destroy(new Error("ipv4 timeout"));
+    });
+    req.on("error", reject);
+  });
+}
+
+async function fetchResilient(url, request, timeoutMs = 8000) {
+  if (request !== fetch) {
+    return request(url, {
+      cache: "no-store",
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+  }
+  try {
+    const r = await fetch(url, {
+      cache: "no-store",
+      signal: AbortSignal.timeout(timeoutMs),
+      headers: { Accept: "application/json" },
+    });
+    if (r.ok || (r.status >= 400 && r.status < 500 && r.status !== 429)) {
+      return r;
+    }
+    // 429 / 5xx는 짧게 대기 후 IPv4로 1회 재시도
+    await new Promise((ok) => setTimeout(ok, 350));
+    return await httpsRequestV4(url, timeoutMs);
+  } catch (e) {
+    const causeCode = e?.cause?.code || e?.code || "";
+    try {
+      return await httpsRequestV4(url, timeoutMs);
+    } catch (e2) {
+      const code2 = e2?.code || "";
+      throw new Error(
+        `${e.message}${causeCode ? ` (${causeCode})` : ""} / v4: ${e2.message}${code2 ? ` (${code2})` : ""}`,
+      );
+    }
+  }
+}
+
+// countdown 다건 조회 시 marine-api 동시 폭주로 429가 나지 않도록 최대 2개씩 순차 처리합니다.
+let activeMarine = 0;
+const marineWaiters = [];
+async function withMarineSlot(fn) {
+  if (activeMarine >= 2) {
+    await new Promise((resolve) => marineWaiters.push(resolve));
+  }
+  activeMarine++;
+  try {
+    return await fn();
+  } finally {
+    activeMarine--;
+    const next = marineWaiters.shift();
+    if (next) next();
+  }
+}
 
 // 국립해양조사원 조석 예보지점: 코드, 위도, 경도
 const STATIONS = [
@@ -165,48 +261,49 @@ async function remember(key, life, work, now) {
   try {
     return await entry.value;
   } catch (e) {
-    // 실패하면 1분 뒤에 다시 묻습니다.
-    entry.life = min;
+    // 실패하면 15초 뒤에 다시 묻습니다.
+    entry.life = 15000;
     throw e;
   }
 }
 async function marine(lat, lng, from, now, request) {
   const grid = [lat.toFixed(2), lng.toFixed(2)];
-  const start = seoul(from);
+  const start = seoul(Math.min(from, now));
   return remember(
     "sea:" + grid + start,
     hour,
     async () => {
-      const url = new URL("https://marine-api.open-meteo.com/v1/marine");
-      url.search = new URLSearchParams({
-        latitude: grid[0],
-        longitude: grid[1],
-        hourly: "sea_level_height_msl,wave_height",
-        timeformat: "unixtime",
-        timezone: "Asia/Seoul",
-        start_date: start,
-        end_date: seoul(now + 5 * day),
-      });
-      const r = await request(url, {
-        cache: "no-store",
-        signal: AbortSignal.timeout(8000),
-      });
-      if (!r.ok) throw Error("marine " + r.status);
-      const { hourly: h, latitude, longitude } = await r.json();
-      const points = h.time
-        .map((s, i) => ({ t: s * 1000, h: h.sea_level_height_msl[i] }))
-        .filter((p) => Number.isFinite(p.h));
-      if (points.length < 24) return { sea: false };
-      return {
-        sea: true,
-        source: "open-meteo",
-        series: fromHourly(points),
-        waves: h.time
-          .map((s, i) => ({ t: s * 1000, h: h.wave_height[i] }))
-          .filter((p) => Number.isFinite(p.h)),
-        km: Math.round(km(+grid[0], +grid[1], latitude, longitude)),
-        stamp: now,
+      const run = async () => {
+        const url = new URL("https://marine-api.open-meteo.com/v1/marine");
+        url.search = new URLSearchParams({
+          latitude: grid[0],
+          longitude: grid[1],
+          hourly: "sea_level_height_msl,wave_height",
+          timeformat: "unixtime",
+          timezone: "Asia/Seoul",
+          start_date: start,
+          end_date: seoul(now + 5 * day),
+        });
+        const r = await fetchResilient(url, request, 8000);
+        if (!r.ok) throw Error("marine " + r.status);
+        const { hourly: h, latitude, longitude } = await r.json();
+        const points = h.time
+          .map((s, i) => ({ t: s * 1000, h: h.sea_level_height_msl[i] }))
+          .filter((p) => Number.isFinite(p.h));
+        if (points.length < 24) return { sea: false };
+        lastMarineError = null;
+        return {
+          sea: true,
+          source: "open-meteo",
+          series: fromHourly(points),
+          waves: h.time
+            .map((s, i) => ({ t: s * 1000, h: h.wave_height[i] }))
+            .filter((p) => Number.isFinite(p.h)),
+          km: Math.round(km(+grid[0], +grid[1], latitude, longitude)),
+          stamp: now,
+        };
       };
+      return request === fetch ? withMarineSlot(run) : run();
     },
     now,
   );
@@ -231,10 +328,7 @@ async function station(spot, from, now, key, request) {
             reqDate: date,
             numOfRows: 10,
           });
-          const r = await request(url, {
-            cache: "no-store",
-            signal: AbortSignal.timeout(8000),
-          });
+          const r = await fetchResilient(url, request, 8000);
           if (!r.ok) throw Error("khoa " + r.status);
           const data = await r.json(),
             body = (data.response ?? data).body;
@@ -284,7 +378,8 @@ export async function readTide(
   if (now - taken > 30 * day) return { sea: true, old: true };
   const from = taken - 15 * hour;
   const sea = await marine(lat, lng, from, now, request).catch((e) => {
-    console.error("바다 자료 조회 실패:", e.message);
+    lastMarineError = String(e?.message || e).slice(0, 160);
+    console.error("바다 자료 조회 실패:", lastMarineError);
     return null;
   });
   const spot = key && sea?.sea !== false && nearestStation(lat, lng);
