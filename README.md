@@ -4,7 +4,7 @@
 >
 > 몰입캠프 26W 1주차 · 1분반 3팀 | KAIST 이승빈 · 성균관대학교 이예섬
 
-**[서비스 열기](https://snowlog.madcamp-kaist.org/)** · [화면 둘러보기](#화면-둘러보기) · [핵심 기능](#핵심-기능) · [예측 모델](#소멸--밀물-예측) · [최적화](#성능-및-크로스-플랫폼-최적화) · [로컬 실행](#로컬-실행) · [데이터베이스](#데이터베이스) · [API 명세](#api-명세) · [설정 가이드](docs/setup.md)
+**[서비스 열기](https://snowlog.madcamp-kaist.org/)** · [화면 둘러보기](#화면-둘러보기) · [핵심 기능](#핵심-기능) · [예측 모델](#소멸--밀물-예측) · [아키텍처](#아키텍처--기술-스택) · [로컬 실행](#로컬-실행) · [데이터베이스](#데이터베이스) · [API 명세](#api-명세) · [백엔드 문서](docs/backend.md) · [설정 가이드](docs/setup.md)
 
 ![Snowlog 메인 피드](docs/home.png)
 
@@ -106,16 +106,30 @@
 
 ---
 
-## 기술 스택
+## 아키텍처 & 기술 스택
+
+**Next.js 프론트엔드(`:3000`) · 독립 Node.js 백엔드 API 서버(`backend/`, `:4000`) · 독립 Python AI 마이크로서비스(`ai-service/`, `:8000`)**가 물리적으로 분리된 3-티어 폴리글랏 구조입니다. 프론트엔드는 PostgreSQL에 직접 접속하지 않고 `BACKEND_URL`로 HTTP 통신하며, 백엔드는 사진 분석·방문 사진 비교를 Python AI 서버(`AI_SERVICE_URL`)로 위임합니다(Python 미실행 환경에서는 내장 폴백으로 무중단 동작). 상세 내용은 [docs/backend.md](docs/backend.md)를 참고하세요.
+
+```mermaid
+flowchart LR
+    B["브라우저 · 모바일"] --> FE["Frontend Server (:3000)\nNext.js App Router\nsrc/ui · SSR · /api 프록시"]
+    FE -->|"HTTP (BACKEND_URL)"| BE["Backend API Server (:4000)\nNode.js · backend/server.mjs\n/health · CORS · 도메인 라우터"]
+    BE --> DB[("PostgreSQL / PGlite")]
+    BE --> FS[(".uploads/ JPEG")]
+    BE -->|"HTTP (AI_SERVICE_URL)\n미실행 시 자동 폴백"| AI["AI Microservice (:8000)\nPython 3 · ai-service/server.py\n/health · /analyze · /verify-visit"]
+    AI --> GM["Google Gemini API"]
+```
 
 | 영역 | 기술 |
 |---|---|
-| Frontend & API | Next.js 16 (App Router), React 19, CSS, Node.js Route Handlers |
+| Frontend (`:3000`) | Next.js 16 (App Router), React 19, CSS, SSR OG 메타데이터, `/api` HTTP 프록시 |
+| Backend (`:4000`) | 독립 Node.js HTTP API 서버(`backend/`), 도메인 라우터(`auth`·`posts`·`board`·`shares`·`photos`), `/health`, CORS |
+| AI Service (`:8000`) | 독립 Python 3 마이크로서비스(`ai-service/server.py`, 외부 패키지 의존성 없음), Google Gemini API |
 | Database & Storage | PostgreSQL, `pg`, 개발용 PGlite, 로컬 JPEG 파일(`.uploads/`) |
 | Map | MapLibre GL JS + OpenFreeMap (WebGL 미지원 시 Leaflet 폴백) |
 | Media & Share | `sharp`, `exifr`, HTML5 Canvas, Web Share API, Kakao Share SDK |
 | Weather & Tide | Open-Meteo API, 국립해양조사원(KHOA) 조위 API + 연안 조석 모델 |
-| Auth & AI | Kakao OAuth · 행정구역 API, Guest 세션 로그인, Google Gemini |
+| Auth | Kakao OAuth · 행정구역 API, Guest 세션 로그인(7일 유지) |
 
 ---
 
@@ -135,11 +149,19 @@ npm.cmd ci
 npm.cmd run db:start
 ```
 
-**터미널 2 — 마이그레이션(초기 실사·게시판 시드 포함) 및 앱 실행**
+**터미널 2 — 마이그레이션(초기 실사·게시판 시드 포함) 및 3-서버 통합 실행**
 ```powershell
 npm.cmd run db:migrate
 npm.cmd run dev
 ```
+
+> `npm run dev` / `npm start`는 Python 감지 시 **AI 서버(`:8000`) → 백엔드(`:4000`) → 프론트엔드(`:3000`)** 순으로 헬스체크 후 자동 기동합니다. 각 서버를 별도 터미널·서버에서 독립 실행할 수도 있습니다.
+> ```powershell
+> npm.cmd run dev:ai    # Python AI 마이크로서비스 (:8000)
+> npm.cmd run dev:api   # Node.js 백엔드 API 서버 (:4000)
+> npm.cmd run dev:web   # Next.js 프론트엔드 서버 (:3000)
+> ```
+> 운영 독립 배포용 스크립트: `npm run start:ai` · `npm run start:api` · `npm run start:web`
 
 - [http://localhost:3000](http://localhost:3000)에서 **로그인 → 게스트로 시작하기**로 바로 시작할 수 있습니다.
 - `.env`의 `BASE_URL`이 실제 접속 주소와 일치해야 저장·공유 요청이 정상 동작합니다. 외부 PostgreSQL을 사용할 때는 `DATABASE_URL`을 설정하고 `db:start`를 생략하세요. 키 설정과 운영 가이드는 [docs/setup.md](docs/setup.md)에 정리되어 있습니다.
@@ -220,6 +242,7 @@ erDiagram
 
 | 분류 | Method | Endpoint | 설명 | 인증 |
 |---|---|---|---|---|
+| 헬스체크 | GET | `:4000/health`, `:8000/health` | Node.js 백엔드·Python AI 마이크로서비스 상태 확인 | 공개 |
 | 인증 | GET | `/api/me` | 로그인 상태, `guest` 여부, 연도 목록, 내 기록 요약(`myStats`) | 선택 |
 | 인증 | GET | `/api/auth/kakao`, `/api/auth/kakao/callback` | 카카오 OAuth 로그인 | 공개 |
 | 인증 | POST | `/api/guest` | 게스트 계정 생성 및 로그인(선택 닉네임, 7일 세션) | 공개 |
@@ -229,7 +252,7 @@ erDiagram
 | 반응·방문 | POST | `/api/posts/:id/like`, `comment`, `visit`, `history` | 좋아요, 댓글, GPS/사진 방문 인증, 상태 변화 기록 | 필요 |
 | 예측·날씨 | POST / GET | `/api/preview`, `/api/countdown`, `/api/forecast/:id`, `/api/sky` | 등록 전 예측, 카드 남은 시간, 상세 예측, 실시간 날씨 배경 | preview만 필요 |
 | AI·지역 | POST / GET | `/api/analyze`, `/api/area` | Gemini 사진 특징 분석, 좌표→행정구역 조회 | 필요 |
-| 공유·사진 | POST / GET | `/api/shares`, `/api/photo/{posts,history,art,pin,share}/:id` | 폴라로이드 공유 스냅샷 발급 및 이미지 제공 | 공개 |
+| 공유·사진 | POST / GET | `/api/shares`, `/api/shares/:code`, `/api/photo/{posts,history,art,pin,share}/:id` | 폴라로이드 공유 스냅샷 발급·메타데이터 조회 및 이미지 제공 | 공개 |
 | 게시판 | GET / POST | `/api/board` | 공지·Q&A·컴플레인 목록/검색, 게시글 작성 | 조회 공개 / 작성 필요 |
 | 게시판 | GET / PUT / DELETE | `/api/board/:id` | 상세 조회, 수정·완료 표시·삭제(작성자) | 조회 공개 / 변경 작성자 |
 | 게시판 | POST / DELETE | `/api/board/:id/reply`, `/api/board/:id/reply/:replyId` | 답변·댓글 등록 및 삭제(작성자) | 필요 |
@@ -238,7 +261,8 @@ erDiagram
 
 ## 검증
 
-- `npm test` — 융해·물때 예측, 계절 전환, 일러스트, 추천 혼합, 캐릭터·코 조합, 날씨 배경, 방문 인증, 근처 쉴 곳 등 **34개 단위 테스트**
+- `npm test` — 융해·물때 예측, 계절 전환, 일러스트, 추천 혼합, 캐릭터·코 조합, 날씨 배경, 방문 인증, 근처 쉴 곳 등 **34개 Node.js 단위 테스트**
+- `python -m unittest discover -s ai-service -v` — Python AI 마이크로서비스 분석·방문 비교 **5개 단위 테스트**
 - `npm run lint` — ESLint 정적 검사
 - `npm run build` — TypeScript 타입 검사 및 Next.js 프로덕션 빌드
 - `npm run test:api` — 로컬 개발 서버 API 스모크 테스트 ([scripts/smoke.mjs](scripts/smoke.mjs))

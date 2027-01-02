@@ -5,10 +5,12 @@
   "scripts": {
     "dev": "node --env-file-if-exists=.env scripts/run-stack.mjs dev",
     "dev:api": "node --watch --env-file-if-exists=.env backend/server.mjs",
+    "dev:ai": "python ai-service/server.py",
     "dev:web": "next dev",
     "build": "next build",
     "start": "node --env-file-if-exists=.env scripts/run-stack.mjs start",
     "start:api": "node --env-file-if-exists=.env backend/server.mjs",
+    "start:ai": "python ai-service/server.py",
     "start:web": "next start",
     "lint": "eslint",
     "db:start": "node --env-file=.env scripts/db-start.mjs",
