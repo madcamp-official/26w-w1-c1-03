@@ -19,6 +19,8 @@ import {
   Search,
   Clock3,
   Footprints,
+  Sparkles,
+  Camera,
 } from "lucide-react";
 import Art, { Character, characterUrl } from "./Art";
 import Scene from "./Scene";
@@ -832,19 +834,26 @@ function Village({ initialId, change, travel }) {
                     : "주변 위치 설정"}
                 </button>
               )}
-              <button
-                type="button"
-                role="switch"
-                aria-checked={artMode}
-                className={"art-toggle" + (artMode ? " on" : "")}
-                onClick={() => setArtMode((v) => !v)}
-              >
-                <span>그림</span>
-                <span className="switch-track" aria-hidden="true">
-                  <span className="switch-thumb" />
-                </span>
-                <span className="switch-state">{artMode ? "ON" : "OFF"}</span>
-              </button>
+              <div className="view-segment" role="group" aria-label="보기 방식 선택">
+                <button
+                  type="button"
+                  aria-pressed={artMode}
+                  className={artMode ? "selected" : ""}
+                  onClick={() => setArtMode(true)}
+                >
+                  <Sparkles />
+                  캐릭터
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={!artMode}
+                  className={!artMode ? "selected" : ""}
+                  onClick={() => setArtMode(false)}
+                >
+                  <Camera />
+                  실제 사진
+                </button>
+              </div>
             </div>
             {sort === "mix" && (
               <small>
@@ -877,19 +886,26 @@ function Village({ initialId, change, travel }) {
         {page === 2 && (
           <section className="nearby">
             <div className="nearby-controls">
-              <button
-                type="button"
-                role="switch"
-                aria-checked={artMode}
-                className={"art-toggle" + (artMode ? " on" : "")}
-                onClick={() => setArtMode((v) => !v)}
-              >
-                <span>그림</span>
-                <span className="switch-track" aria-hidden="true">
-                  <span className="switch-thumb" />
-                </span>
-                <span className="switch-state">{artMode ? "ON" : "OFF"}</span>
-              </button>
+              <div className="view-segment" role="group" aria-label="보기 방식 선택">
+                <button
+                  type="button"
+                  aria-pressed={artMode}
+                  className={artMode ? "selected" : ""}
+                  onClick={() => setArtMode(true)}
+                >
+                  <Sparkles />
+                  캐릭터
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={!artMode}
+                  className={!artMode ? "selected" : ""}
+                  onClick={() => setArtMode(false)}
+                >
+                  <Camera />
+                  실제 사진
+                </button>
+              </div>
             </div>
             <small>좋아요 1점 · 방문 인증 3점 · 동점이면 방문자가 많은 순</small>
           </section>

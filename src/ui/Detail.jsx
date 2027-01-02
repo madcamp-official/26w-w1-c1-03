@@ -9,6 +9,7 @@ import {
   Camera,
   Footprints,
   LocateFixed,
+  Navigation,
 } from "lucide-react";
 import { api, Picture, Badge, read, date, notify } from "./main";
 import { locate } from "./locate";
@@ -342,6 +343,33 @@ export default function Detail({ id, me, close, login, edit, change }) {
       <Suspense fallback={<p className="lazy-note">지도를 불러오는 중…</p>}>
         <SnowMap pos={[p.lat, p.lng]} mark={p} />
       </Suspense>
+      {p.status !== "사라짐" && Number.isFinite(+p.lat) && Number.isFinite(+p.lng) && (
+        <div className="detail-directions">
+          <div className="detail-directions-btns">
+            <a
+              className="dir-btn kakao"
+              href={`https://map.kakao.com/link/to/${encodeURIComponent(p.name)},${p.lat},${p.lng}`}
+              target="_blank"
+              rel="noreferrer"
+            >
+              <Navigation />
+              카카오맵 길찾기
+            </a>
+            <a
+              className="dir-btn naver"
+              href={`https://map.naver.com/v5/directions/-/${p.lng},${p.lat},${encodeURIComponent(p.name)}/-/walk`}
+              target="_blank"
+              rel="noreferrer"
+            >
+              <Navigation />
+              네이버지도 길찾기
+            </a>
+          </div>
+          {p.visibility !== "exact" && (
+            <small>대략적 위치(반경 약 1km) 기준으로 길찾기를 안내해요.</small>
+          )}
+        </div>
+      )}
       {p.visitors?.length > 0 && (
         <section className="visitors">
           <h4>
