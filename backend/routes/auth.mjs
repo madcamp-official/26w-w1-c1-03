@@ -1,5 +1,8 @@
 import { randomUUID } from "node:crypto";
 import {
+  adminLoginResponse,
+  adminPasswordOk,
+  adminReady,
   ai,
   check,
   clean,
@@ -141,6 +144,16 @@ export async function handleAuthWrite({ req, method, path, session }) {
       "demo-" + randomUUID(),
       "눈꽃" + Math.floor(Math.random() * 9999),
     );
+  }
+  if (method === "POST" && path === "admin/login") {
+    check(
+      adminReady(),
+      "관리자 로그인이 꺼져 있어요. 서버의 ADMIN_PASSWORD를 확인해 주세요.",
+      503,
+    );
+    const b = await req.json().catch(() => null);
+    check(adminPasswordOk(b?.password), "비밀번호가 맞지 않아요.", 401);
+    return await adminLoginResponse();
   }
   if (method === "POST" && path === "guest") {
     let rawName = "",

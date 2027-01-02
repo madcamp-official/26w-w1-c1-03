@@ -33,6 +33,15 @@ npm.cmd run dev -- --hostname 127.0.0.1
 4. [Google AI Studio](https://aistudio.google.com/apikey)에서 무료 등급 키를 만들어 .env의 GEMINI_API_KEY= 뒤에 붙여 넣습니다. 개발 서버는 저장하면 바로 반영하고, 배포 서버는 다시 시작합니다. GEMINI_MODEL을 비우면 gemini-3.8-flash를 사용합니다. 키가 있으면 사진을 골랐을 때 Google로 전송해 특징을 읽어 캐릭터를 만듭니다. 무료 등급으로 보낸 사진은 Google 서비스 개선에 쓰일 수 있습니다. AI_DAILY_LIMIT은 서버 전체의 하루 요청 한도이며 재시작하면 초기화됩니다. 모델별 무료 한도와 결제 설정은 Google AI Studio에서 확인하세요.
 5. 운영에는 영구 PostgreSQL의 DATABASE_URL, HTTPS BASE_URL, 카카오 키, 영구 파일 볼륨이 필요합니다. .uploads에 저장한 JPEG 파일과 DB를 함께 백업하세요. 일회성 파일시스템이나 여러 서버에 배포하려면 먼저 공용 저장소로 전환하세요. 운영에서는 db:start, db:seed를 실행하지 않습니다.
 
+## 관리자 계정
+
+카카오 로그인과 별개인 운영팀 계정입니다. 주소 뒤에 /admin 을 붙여 열고 비밀번호로 로그인합니다.
+
+1. 서버의 .env에 ADMIN_PASSWORD를 12자 이상으로 넣고 앱을 다시 시작합니다. `#`이나 공백이 있으면 따옴표로 감싸세요. 비어 있거나 짧으면 관리자 로그인이 꺼집니다.
+2. 비밀번호는 저장소, PR, 채팅에 적지 않습니다.
+3. 관리자는 공지를 쓰고, 다른 사람의 게시물, 댓글, 게시판 글, 답변을 지울 수 있습니다. 다른 사람의 글을 수정할 수는 없습니다. ADMIN_KAKAO_IDS에 적은 카카오 계정도 권한이 같습니다.
+4. 로그인은 하루 동안 유지되고, 한 IP에서 10분에 5번까지 시도할 수 있습니다. 공용 기기에서는 /admin 에서 로그아웃하세요. 비밀번호를 바꿔도 이미 로그인된 기기는 최대 하루 동안 유지됩니다.
+
 ## 자동 배포 확인
 
 운영 주소는 [Snowlog](https://snowlog.madcamp-kaist.org/)입니다. 운영 서버의 `BASE_URL`은 `https://snowlog.madcamp-kaist.org`이며 카카오 로그인 리다이렉트 URI는 `https://snowlog.madcamp-kaist.org/api/auth/kakao/callback`입니다. 로컬에서 카카오 로그인을 테스트하려면 개발용 콜백도 카카오 콘솔에 등록해야 합니다.

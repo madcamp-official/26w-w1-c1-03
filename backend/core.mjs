@@ -1,5 +1,5 @@
 import sharp from "sharp";
-import { randomUUID, createHash } from "node:crypto";
+import { randomUUID, createHash, timingSafeEqual } from "node:crypto";
 import { db } from "./db.mjs";
 import { noseOf } from "../src/lib/noses.mjs";
 import { analyzePhotoWithAi } from "./ai-client.mjs";
@@ -35,6 +35,20 @@ const adminIds = () =>
 
 export const isAdmin = (user) =>
   Boolean(user?.kakao_id && adminIds().has(String(user.kakao_id)));
+
+// 관리자 전용 계정. 비밀번호는 서버 환경 변수에만 두고, 짧거나 비어 있으면 로그인을 막습니다.
+export const ADMIN_MIN_PASSWORD = 12;
+export const adminReady = () =>
+  (env.ADMIN_PASSWORD || "").length >= ADMIN_MIN_PASSWORD;
+
+export function adminPasswordOk(input) {
+  const digest = (x) => createHash("sha256").update(x).digest();
+  return (
+    adminReady() &&
+    typeof input === "string" &&
+    timingSafeEqual(digest(input), digest(env.ADMIN_PASSWORD))
+  );
+}
 
 const rateBuckets = (globalThis.__snowlogRate ??= new Map());
 
@@ -185,7 +199,7 @@ export async function readSession(req) {
   };
 }
 
-export async function loginResponse(id, name) {
+async function createSession(id, name, maxAge) {
   const u = await one(
     "insert into users(kakao_id,nickname) values($1,$2) on conflict(kakao_id) do update set nickname=$2 returning id",
     id,
@@ -193,13 +207,26 @@ export async function loginResponse(id, name) {
   );
   const token = randomUUID();
   await q("delete from sessions where expires<now()");
-  await q("insert into sessions(token,user_id) values($1,$2)", token, u.id);
+  await q(
+    "insert into sessions(token,user_id,expires) values($1,$2,now()+$3*interval '1 second')",
+    token,
+    u.id,
+    maxAge,
+  );
+  return [serializeCookie("sid", token, { maxAge }), clearCookie("state")];
+}
+
+export async function loginResponse(id, name) {
   return redirect(base, {
     status: 303,
-    cookies: [
-      serializeCookie("sid", token, { maxAge: 604800 }),
-      clearCookie("state"),
-    ],
+    cookies: await createSession(id, name, 604800),
+  });
+}
+
+// 011_board.sql이 만든 운영팀 계정으로 로그인합니다. 권한이 크므로 하루만 유지합니다.
+export async function adminLoginResponse() {
+  return json(true, {
+    cookies: await createSession("system-admin", "Snowlog 운영팀", 86400),
   });
 }
 

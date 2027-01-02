@@ -401,9 +401,9 @@ export default function Board({ me, login }) {
             <ArrowLeft />
             목록으로
           </button>
-          {detail?.mine && (
+          {(detail?.mine || (detail && me?.admin)) && (
             <div className="board-owner-actions">
-              {detail.category !== "notice" && (
+              {detail.mine && detail.category !== "notice" && (
                 <button
                   type="button"
                   className={detail.resolved ? "secondary" : "primary"}
@@ -416,15 +416,17 @@ export default function Board({ me, login }) {
                     : cat?.resolvedLabel || "완료 표시"}
                 </button>
               )}
-              <button
-                type="button"
-                className="secondary"
-                disabled={busy}
-                onClick={() => startEdit(detail)}
-              >
-                <Pencil />
-                수정
-              </button>
+              {detail.mine && (
+                <button
+                  type="button"
+                  className="secondary"
+                  disabled={busy}
+                  onClick={() => startEdit(detail)}
+                >
+                  <Pencil />
+                  수정
+                </button>
+              )}
               <button
                 type="button"
                 className="secondary board-del"
@@ -483,7 +485,7 @@ export default function Board({ me, login }) {
                       <div className="board-reply-top">
                         <strong>{r.author}</strong>
                         <time>{formatDate(r.created)}</time>
-                        {r.mine && (
+                        {(r.mine || me?.admin) && (
                           <button
                             type="button"
                             className="board-reply-del"

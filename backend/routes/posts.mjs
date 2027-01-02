@@ -11,6 +11,7 @@ import {
   escapeLike,
   filename,
   freshSql,
+  isAdmin,
   isOffSeason,
   isVerified,
   json,
@@ -198,7 +199,7 @@ async function listPosts(params, uid) {
   return json(rows.map(publicRow));
 }
 
-async function mutatePost(id, uid, b, action) {
+async function mutatePost(id, uid, b, action, admin = false) {
   const season = seasonOf(
     id ? await one("select season from snowmen where id=$1", id) : b,
   );
@@ -213,6 +214,8 @@ async function mutatePost(id, uid, b, action) {
   ) {
     await verifySnowman(uid, photoBytes, true, season);
   }
+  // 제보는 누구나, 삭제는 작성자와 관리자가, 수정은 작성자만 할 수 있습니다.
+  const anyOwner = action === "history" || (action === "delete" && admin);
   const c = await db.connect();
   let fresh,
     removed = [];
@@ -223,18 +226,18 @@ async function mutatePost(id, uid, b, action) {
       id &&
       (
         await run(
-          action === "history"
+          anyOwner
             ? "select * from snowmen where id=$1 for update"
             : "select * from snowmen where user_id=$1 and id=$2 for update",
-          ...(action === "history" ? [id] : [uid, id]),
+          ...(anyOwner ? [id] : [uid, id]),
         )
       )[0];
     check(
       !id || old,
-      action === "history"
+      anyOwner
         ? "존재하지 않는 눈사람입니다"
         : "작성자만 변경할 수 있습니다",
-      action === "history" ? 404 : 403,
+      anyOwner ? 404 : 403,
     );
     if (action === "history" && old && old.user_id !== uid) {
       check(
@@ -532,7 +535,7 @@ export async function handlePostsGet({ path, kind, id, params, session }) {
   return null;
 }
 
-export async function handlePostsWrite({ req, method, path, kind, id, action, session }) {
+export async function handlePostsWrite({ req, method, path, kind, id, action, subId, session }) {
   if (path !== "preview" && path !== "analyze" && kind !== "posts") {
     return null;
   }
@@ -593,9 +596,26 @@ export async function handlePostsWrite({ req, method, path, kind, id, action, se
   if (kind === "posts") {
     if (method === "POST" && !id) return await mutatePost(null, uid, b, "new");
     check(/^\d{1,15}$/.test(id || ""), "게시물 번호가 올바르지 않습니다", 400);
+    if (method === "DELETE" && action === "comment") {
+      check(isAdmin(session.user), "관리자만 삭제할 수 있습니다", 403);
+      check(/^\d{1,15}$/.test(subId || ""), "댓글 번호가 올바르지 않습니다");
+      const del = await one(
+        "delete from comments where id=$1 and snowman_id=$2 returning id",
+        subId,
+        id,
+      );
+      check(del, "이미 삭제된 댓글입니다", 404);
+      return json(true);
+    }
     if (action) check(method === "POST", "POST 요청만 가능해요.", 405);
     if (method === "PUT" || method === "DELETE") {
-      return await mutatePost(id, uid, b, method === "PUT" ? "edit" : "delete");
+      return await mutatePost(
+        id,
+        uid,
+        b,
+        method === "PUT" ? "edit" : "delete",
+        isAdmin(session.user),
+      );
     }
     if (action === "history") return await mutatePost(id, uid, b, "history");
     if (action === "like") {

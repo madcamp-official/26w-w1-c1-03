@@ -88,6 +88,16 @@ export default function Detail({ id, me, close, login, edit, change }) {
       return false;
     }
   }
+  async function removeComment(c) {
+    if (!confirm("이 댓글을 삭제할까요?")) return;
+    try {
+      await api(path + "/comment/" + c.id, {}, "DELETE");
+      toast("댓글을 삭제했어요.", "ok");
+      reload((x) => x + 1);
+    } catch (e) {
+      notify(e);
+    }
+  }
   async function copyLink() {
     try {
       await navigator.clipboard.writeText(postUrl(p.id));
@@ -244,10 +254,10 @@ export default function Detail({ id, me, close, login, edit, change }) {
           링크 복사
         </button>
         {p.mine && !deleting && (
-          <>
-            <button onClick={() => edit(p)}>수정</button>
-            <button onClick={() => setDeleting(true)}>삭제</button>
-          </>
+          <button onClick={() => edit(p)}>수정</button>
+        )}
+        {(p.mine || me.admin) && !deleting && (
+          <button onClick={() => setDeleting(true)}>삭제</button>
         )}
       </div>
       {visitOpen && !p.visited && !visitClosed && (
@@ -301,9 +311,12 @@ export default function Detail({ id, me, close, login, edit, change }) {
           )}
         </section>
       )}
-      {p.mine && deleting && (
+      {(p.mine || me.admin) && deleting && (
         <div className="confirm-bar">
-          <span>게시물과 변화 기록을 모두 삭제할까요?</span>
+          <span>
+            {p.mine ? "" : "관리자 권한으로 다른 사람의 "}
+            게시물과 변화 기록을 모두 삭제할까요?
+          </span>
           <div className="confirm-btns">
             <button
               type="button"
@@ -423,6 +436,16 @@ export default function Detail({ id, me, close, login, edit, change }) {
       {p.comments.map((c) => (
         <p className="comment" key={c.id}>
           <b>{c.nickname}</b> {c.body}
+          {me.admin && (
+            <button
+              type="button"
+              className="comment-del"
+              aria-label={c.nickname + " 님의 댓글 삭제"}
+              onClick={() => removeComment(c)}
+            >
+              삭제
+            </button>
+          )}
         </p>
       ))}
       <form
